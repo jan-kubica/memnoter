@@ -104,8 +104,11 @@ test("backup diff separates adjacent changes and leaves rich blocks read-only", 
 test("edited document links do not block edits to the last paragraph", async () => {
   const { diffBackupNote } = await import("../src/lib/backup-edit-diff.ts");
   const pdfAppendix = "## Documents\n- [Slides](attachments/slides.pptx)";
-  for (const heading of ["Documents", "PDFs"]) {
-    const appendix = `## ${heading}\n- [New label](attachments/slides.pptx)`;
+  for (const appendix of [
+    "## Documents\n- [New label](attachments/slides.pptx)",
+    "## PDFs\n- [New label](attachments/slides.pptx)",
+    "## Documents\n- [Slides](moved.pptx)\n\n- [Handout](notes.pdf)",
+  ]) {
     const hunks = diffBackupNote({
       current: { type: "doc", content: [paragraph(text("Original"))] },
       edited: "Revised\n\n" + appendix, pdfAppendix, imagePath: () => "",

@@ -6,6 +6,8 @@ const owner = { moduleId: 'module', imageId: 'drawing' };
 function storage() {
   const data = new Map();
   return {
+    get length() { return data.size; },
+    key: index => [...data.keys()][index] ?? null,
     getItem: name => data.get(name) ?? null,
     setItem: (name, value) => data.set(name, value),
     removeItem: name => data.delete(name),
@@ -52,7 +54,12 @@ test('without Web Locks a stale editor cannot overwrite a new checkpoint', async
   const a = openDraft(owner, files);
   const b = openDraft(owner, files);
   assert.ok(a.checkpoint({ strokes: [1] }, null));
-  assert.equal(b.checkpoint({ strokes: [2] }, null), false);
+  assert.ok(b.checkpoint({ strokes: [2] }, null));
+  assert.equal(files.length, 2);
+  const previous = a.receipt();
+  assert.ok(a.checkpoint({ strokes: [1, 3] }, null));
+  await acknowledgeDraft(owner, previous, files);
+  assert.equal(files.length, 2);
   await acknowledgeDraft(owner, b.receipt(), files);
-  assert.deepEqual(JSON.parse(openDraft(owner, files).retained).document.strokes, [1]);
+  assert.deepEqual(JSON.parse(openDraft(owner, files).retained).document.strokes, [1, 3]);
 });

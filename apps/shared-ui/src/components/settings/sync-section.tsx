@@ -89,15 +89,18 @@ const SignIn = () => {
     }
   }
 
+  const sendCode = (address: string) => attempt(async () => {
+    const result = await startSignIn(server, address);
+    setCode("");
+    setDevCode(result.devCode ?? null);
+    setStep({ kind: "code", email: address, continueSignIn: codeSignIn(server, address) });
+  });
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
     if (step.kind === "email") {
-      void attempt(async () => {
-        const result = await startSignIn(server, email.trim());
-        setDevCode(result.devCode ?? null);
-        setStep({ kind: "code", email: email.trim(), continueSignIn: codeSignIn(server, email.trim()) });
-      });
+      void sendCode(email.trim());
     } else if (step.kind === "code") {
       void attempt(async () => {
         const session = await step.continueSignIn(code.trim());
@@ -158,6 +161,8 @@ const SignIn = () => {
             value={code}
             onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
           />
+          {error && <Button type="button" size="sm" variant="ghost" disabled={busy}
+            onClick={() => void sendCode(step.email)}>Send new code</Button>}
           {devCode && <p className="text-sm text-muted-foreground">Development code: {devCode}</p>}
         </div>
       )}

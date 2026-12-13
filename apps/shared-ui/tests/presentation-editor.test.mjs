@@ -96,8 +96,8 @@ test('presentation edits, slide operations and immediate close preserve the deck
     const bounds = await outline.boundingBox(); assert.ok(bounds);
     await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2); await page.mouse.down(); await page.mouse.move(bounds.x + bounds.width / 2 + 70, bounds.y + bounds.height / 2 + 40, { steps: 10 }); await page.mouse.up();
     await page.getByRole('button', { name: 'Slide 1', exact: true }).click();
-    await page.keyboard.press('Control+c');
-    await page.keyboard.press('Control+v');
+    await page.keyboard.press('ControlOrMeta+c');
+    await page.keyboard.press('ControlOrMeta+v');
     await page.waitForFunction(() => document.querySelectorAll('.presentation-slide').length === 3);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await page.waitForFunction(() => document.querySelectorAll('.presentation-slide').length === 2);

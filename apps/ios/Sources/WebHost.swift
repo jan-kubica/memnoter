@@ -507,6 +507,12 @@ private struct PdfViewStateRecord: Codable {
         try await next.value
     }
     func flush() async throws { guard ready else { return }; try await serialized(.flush) }
+    func flushForBackup() async throws {
+        let token = generation
+        guard ready else { throw URLError(.resourceUnavailable) }
+        try await serialized(.flush)
+        guard ready, generation == token else { throw URLError(.resourceUnavailable) }
+    }
     func openQuestions(_ scope: String?) async throws {
         guard ready else { throw URLError(.resourceUnavailable) }
         try await worksheetDrawing.cancel()

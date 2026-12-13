@@ -18,6 +18,10 @@ import WebKit
         XCTAssertNotEqual(session.generation, before)
         XCTAssertEqual(session.saveStatus, "")
         XCTAssertNotNil(session.onReady)
+        do {
+            try await session.flushForBackup()
+            XCTFail("An interrupted editor cannot confirm saved changes")
+        } catch let error as URLError { XCTAssertEqual(error.code, .resourceUnavailable) }
         try await session.flush()
     }
 

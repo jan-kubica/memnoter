@@ -54,7 +54,7 @@ async function counts() {
 test("slash insertion and contextual actions are scoped to tables", async () => {
   await fresh();
   await page.keyboard.type("/table");
-  await page.getByRole("option", { name: /^Table 3/ }).waitFor();
+  await page.getByRole("option", { name: /^Table(?:\s|$)/ }).waitFor();
   assert.equal(await page.getByRole("option", { name: "Add row below" }).count(), 0);
   await page.keyboard.press("Enter");
   assert.deepEqual(await counts(), { table: 1, tableRow: 3, tableHeader: 3, tableCell: 6 });
@@ -603,7 +603,8 @@ test('resize lines clip to the note viewport and track scrolling without a drag 
     });
     const last = page.locator('tr').nth(8).locator('td').last();
     const end = await last.boundingBox();
-    await page.mouse.move(end.x + end.width - 2, end.y + end.height / 2);
+    // Let Playwright wait until the cell can receive pointer events after scrolling.
+    await last.hover({ position: { x: end.width - 2, y: end.height / 2 } });
     await page.mouse.down();
     await page.mouse.move(end.x + end.width - 42, end.y + end.height / 2, { steps: 8 });
     await page.mouse.up();

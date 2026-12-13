@@ -4,7 +4,7 @@ type Owner = { moduleId: string; imageId: string };
 const key = (owner: Owner) => `portable-ink:${JSON.stringify([owner.moduleId, owner.imageId])}`;
 
 // Web Locks are origin-wide and released automatically if the webview disappears.
-// Older hosts without Web Locks still compare their last checkpoint before writing.
+// Hosts without Web Locks use immutable checkpoint keys instead.
 export async function withDrawingLock<T>(owner: Owner, edit: () => Promise<T>) {
   if (!navigator.locks) return edit();
   return navigator.locks.request(key(owner), { ifAvailable: true }, lock => {
@@ -15,14 +15,25 @@ export async function withDrawingLock<T>(owner: Owner, edit: () => Promise<T>) {
 
 export function openDraft(owner: Owner, storage = localStorage) {
   const name = key(owner);
-  let previous = storage.getItem(name);
-  const session = crypto.randomUUID();
+  // A window can recover one pending draft at a time. Never replace another
+  // writer's key in place. Acknowledgements only remove the exact version used.
+  let slot = name;
+  if (storage.getItem(name) === null) {
+    for (let i = 0; i < storage.length; i++) {
+      const candidate = storage.key(i);
+      if (candidate?.startsWith(name + ":")) { slot = candidate; break; }
+    }
+  }
+  let previous = storage.getItem(slot);
   return {
     retained: previous,
     checkpoint(document: InkDocument, base: string | null) {
-      if (!navigator.locks && storage.getItem(name) !== previous) return false;
-      const next = JSON.stringify({ document, base, draftId: session });
-      storage.setItem(name, next);
+      const draftId = crypto.randomUUID();
+      const next = JSON.stringify({ document, base, draftId });
+      const destination = navigator.locks ? name : name + ":" + draftId;
+      storage.setItem(destination, next);
+      if (slot !== destination && previous && storage.getItem(slot) === previous) storage.removeItem(slot);
+      slot = destination;
       previous = next;
       return true;
     },
@@ -30,7 +41,7 @@ export function openDraft(owner: Owner, storage = localStorage) {
       return previous ? JSON.parse(previous).draftId ?? null : null;
     },
     discard() {
-      if (storage.getItem(name) === previous) storage.removeItem(name);
+      if (storage.getItem(slot) === previous) storage.removeItem(slot);
     },
   };
 }
@@ -40,6 +51,7 @@ export function openDraft(owner: Owner, storage = localStorage) {
 export async function acknowledgeDraft(owner: Owner, draftId: string | null, storage = localStorage) {
   const remove = () => {
     const name = key(owner);
+    if (draftId) storage.removeItem(name + ":" + draftId);
     const saved = storage.getItem(name);
     if (saved && (JSON.parse(saved).draftId ?? null) === draftId) storage.removeItem(name);
   };

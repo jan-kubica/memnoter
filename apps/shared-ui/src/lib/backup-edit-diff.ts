@@ -61,9 +61,17 @@ export function diffBackupNote({
   // A user's own "Documents" heading alone does not identify an appendix.
   const pdfSuffix = "\n\n" + pdfAppendix;
   const samePdfs = !pdfAppendix || normalized === pdfAppendix || normalized.endsWith(pdfSuffix);
-  const appendix = pdfAppendix && !samePdfs
-    ? /(?:^|\n\n)(## (?:Documents|PDFs)\n(?:- \[.*\]\(attachments\/[^\n]+\)(?:\n|$))+)$/.exec(normalized)
-    : null;
+  // The exporter appends one extra heading after the note's own headings.
+  // A link's destination and blank lines can change independently of the note.
+  const headings = (source: string) => [...source.matchAll(/^## (?:Documents|PDFs)[ \t]*$/gm)];
+  const findAppendix = () => {
+    const candidates = headings(normalized);
+    if (candidates.length <= headings(jsonToMarkdown(current, imagePath)).length) return null;
+    const index = candidates[candidates.length - 1].index!;
+    const text = normalized.slice(index);
+    return /^## (?:Documents|PDFs)[ \t]*\n(?:[ \t]*\n)*- \[/.test(text) ? { index, text } : null;
+  };
+  const appendix = pdfAppendix && !samePdfs ? findAppendix() : null;
   const note = !pdfAppendix ? normalized
     : normalized === pdfAppendix ? ""
     : samePdfs ? normalized.slice(0, -pdfSuffix.length)
@@ -134,7 +142,7 @@ export function diffBackupNote({
   }
   if (!samePdfs) {
     hunks.push({ from: original.length, to: original.length, before: pdfAppendix,
-      after: appendix?.[1] ?? "",
+      after: appendix?.text ?? "",
       blocks: [], reason: "Document links are managed in Memnoter." });
   }
   if (!hunks.length) {

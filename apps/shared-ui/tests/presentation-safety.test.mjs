@@ -295,7 +295,7 @@ test('print skips hidden slides unless explicitly included', async () => {
     assert.ok(await page.evaluate(() => window.safetyEditor.exec({ type: 'setSlidesHidden', indices: [0], hidden: true }).ok));
     for (const [label, count] of [['Print / Save as PDF', 1], ['Print including hidden slides', 2]]) {
       await page.getByRole('button', { name: 'More presentation actions', exact: true }).click();
-      await page.getByRole('menuitem', { name: label, exact: true }).click();
+      await page.getByRole('menuitem', { name: label }).click();
       await page.waitForFunction(() => !!window.safetyFixture.print);
       const pages = await page.locator('#presentation-print section').allTextContents();
       assert.equal(pages.length, count);
