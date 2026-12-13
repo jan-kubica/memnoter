@@ -58,7 +58,7 @@ import { InsertLayoutMenus, insertWordNote } from "./insert-layout";
 import { checklist, ListPresets } from "./list-presets";
 import { StyleFontControls } from "./style-font";
 
-export function WordToolbar(props: WordControlsProps) {
+export function WordToolbar(props: WordControlsProps & { history?: ReactNode }) {
   const { editor, selection, mode, disabled, onComment, ready, findNavigation, canUndo, canRedo } = props;
   const [dialog, setDialog] = useState<"link" | "page" | "symbol" | "image" | "image-size" | null>(null);
   const [sectionScope, setSectionScope] = useState<"all" | "section">("all");
@@ -340,7 +340,7 @@ export function WordToolbar(props: WordControlsProps) {
               if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
             }}
           >
-
+            {props.history && <div className="word-tool-group whitespace-nowrap">{props.history}</div>}
             <div className="word-tool-group">
               <StyleFontControls editor={editor} selection={selection} disabled={readonly} run={run} controls="style" />
               {!compactFont && <StyleFontControls editor={editor} selection={selection} disabled={readonly} run={run} controls="font" />}
