@@ -355,7 +355,7 @@ test('Word text controls save OOXML', { timeout: 900_000 }, async t => {
       await saved(() => page.getByRole('button', { name: 'Update table of contents', exact: true }).click());
       assert.equal(((await xml()).match(/<w:t>Contents<\/w:t>/g) ?? []).length, 1);
       await page.locator('.layout-page').getByText('Revised Original paragraph', { exact: true }).first().click();
-      await page.keyboard.press('Home'); await page.keyboard.press('Shift+End'); await saved(() => menu('Paragraph style', 'Normal'));
+      await page.keyboard.press('Home'); await page.keyboard.press('Shift+End'); await saved(() => menu('Paragraph style', 'Normal text'));
       const beforeRemoval = await xml();
       const removed = await saved(() => menu('Insert', 'Update table of contents'));
       assert.equal((removed.match(/PAGEREF _Toc/g) ?? []).length, 2);
