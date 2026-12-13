@@ -20,9 +20,15 @@
 .bank-drag-preview {
   pointer-events: none;
 }
-/* Match saved-image menu sizing without changing shared menu primitives. */
-.bank-crop-menu [data-slot="dropdown-menu-item"] {
-  white-space: nowrap;
+/* Share the note image controls. Tab can reveal them without a pointer selection. */
+.bank-crop:not([data-selected]) > .note-image-controls:not(:focus-within, :has([data-popup-open], [data-open])) {
+  opacity: 0;
+  pointer-events: none;
+}
+/* Keep the selection outline above the seam between consecutive crops. */
+.bank-crop[data-selected] { z-index: 1; }
+.bank-crop[data-selected] .question-sheet-crop {
+  outline: 2px solid var(--control-accent);
 }
 
 .question-bank-page {
@@ -109,13 +115,6 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  /* The crop menu sits just outside the sheet's right edge, so it never covers the question text. */
-  .question-bank-page:not(.native-questions *) .question-sheet-body .bank-crop-actions { right: -3rem; top: 0; }
-  /* A narrow pane keeps room for that menu. */
-  .note-with-pdfs .question-bank-page:not(.native-questions *) { max-width: min(48rem, 100% - 4rem); }
-  @media (width < 70rem) {
-    .questions-all .question-bank-page:not(.native-questions *) { max-width: calc(100% - 4rem); }
-  }
   .question-bank-page:not(.bank-reorder-outline, .native-questions *) .bank-disclosure { opacity: 0; }
   .question-bank-page:not(.bank-reorder-outline, .native-questions *) :is(.bank-drag-row, .worksheet-question-heading):is(:hover, :focus-within) .bank-disclosure { opacity: 1; }
 }

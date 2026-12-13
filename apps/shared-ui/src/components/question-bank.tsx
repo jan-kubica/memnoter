@@ -5,7 +5,7 @@ import { ImageActionsMenu, ImagePreviewDialog } from "@/components/image-actions
 import { updatePdfPane, requestPdfPage, readOpenWorksheet, rememberWorksheet, setWorksheetOpen } from "@/lib/pdf-pane";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, ArrowDown, ArrowUp, ArrowUpDown, Crop, FilePlus2, Maximize2, Ellipsis, GripVertical, FileText, ListOrdered, Pencil, Trash2 } from "lucide-react";
+import { ChevronRight, ArrowDown, ArrowUp, ArrowUpDown, Crop, FilePlus2, Maximize2, Ellipsis, GripVertical, FileText, ListChecks, ListOrdered, Pencil, Trash2 } from "lucide-react";
 import { DndContext, DragOverlay, MeasuringStrategy, PointerSensor, useDndContext, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import { call, isNativeHost, postNativeEvent } from "@/lib/backend";
 import { QuestionCropImage } from "./question-crop-image";
@@ -29,7 +29,7 @@ function BankCrop({ moduleId, crop, alt, seam, disabled, onTrim, children }: { m
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [trimming, setTrimming] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
-  // Touch has no hover: like note images, a crop shows its "…" only once tapped.
+  // As in Notes, selecting the image reveals its actions.
   const [selected, setSelected] = useState(false);
   const figure = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -66,10 +66,10 @@ function BankCrop({ moduleId, crop, alt, seam, disabled, onTrim, children }: { m
       setTrimming(false);
     } finally { URL.revokeObjectURL(url); }
   };
-  return <figure ref={figure} data-selected={selected || undefined} className="group/crop relative w-full" onClick={event => { if (!(event.target as Element).closest("button")) setSelected(true); }}>
+  return <figure ref={figure} data-selected={selected || undefined} className="bank-crop relative w-fit max-w-full" onClick={event => { if (!(event.target as Element).closest("button")) setSelected(true); }}>
     <QuestionCropImage assetId={crop.assetId} alt={alt} seam={seam} onLoad={setImage} />
-    <div className="bank-crop-actions absolute right-1 top-1 opacity-0 group-hover/crop:opacity-100 focus-within:opacity-100 has-data-open:opacity-100">
-      <ImageActionsMenu label="Crop actions" className="bank-crop-menu min-w-60">
+    <div className="note-image-controls">
+      <ImageActionsMenu label="Crop actions">
         <DropdownMenuItem disabled={!image} onClick={() => setPreviewOpen(true)}><Maximize2 />Open image full screen</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={disabled || !image} onClick={() => setTrimming(true)}><Crop />Trim crop</DropdownMenuItem>
@@ -444,7 +444,7 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
     {reordering
       ? <Button size="sm" variant="ghost" aria-pressed disabled={reorderDisabled} onClick={() => changeMode(false)}>Done</Button>
       : <ToolButton label="Reorder questions" disabled={reorderDisabled} onClick={() => changeMode(true)}><ArrowUpDown /></ToolButton>}
-    <ToolButton label="New worksheet" disabled={worksheetDisabled} onClick={() => { setPicking(true); setSelectedQuestions(new Set()); }}><FilePlus2 /></ToolButton>
+    <ToolButton label="New worksheet" disabled={worksheetDisabled} onClick={() => { setPicking(true); setSelectedQuestions(new Set()); }}><ListChecks /></ToolButton>
     <span className="sr-only" role="status">{busy ? "Saving…" : ""}</span>
   </>;
   return <DndContext sensors={sensors} measuring={{ droppable: { strategy: MeasuringStrategy.Always } }} collisionDetection={args => {
@@ -603,7 +603,7 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
               <button type="button" aria-label={`${fileFolded ? "Expand" : "Fold"} ${name}`} aria-expanded={!fileFolded} className="flex min-h-8 min-w-0 items-center gap-1 hover:underline" onClick={() => toggle(foldKey)}>
                 <ChevronRight size={14} className={cn("bank-file-chevron w-4 shrink-0", !fileFolded && "rotate-90")} />
                 <FileText size={14} className="shrink-0" />
-                <span className="min-w-0 truncate">{name}</span>
+                <span className="min-w-0 truncate" title={name}>{name}</span>
               </button>
             </h3>
             {!picking && <ToolButton label={`Create worksheet from ${name}`} disabled={worksheetDisabled} className="shrink-0" onClick={() => {
