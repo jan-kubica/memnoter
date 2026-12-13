@@ -32,7 +32,7 @@ export const tableCommands = {
   addColumnBefore: "addColumnLeft", addColumnAfter: "addColumnRight", deleteRow: "deleteRow", deleteColumn: "deleteColumn", deleteTable: "deleteTable",
 } as const;
 
-type Placement = { kind: "table"; rect: TablePlacement; tablePos: number; caret: boolean; toolbar: { left: number; top: number; maxWidth: number } | null } | { kind: "image"; left: number; top: number };
+type Placement = { kind: "table"; rect: TablePlacement; fullWidth: boolean; tablePos: number; caret: boolean; toolbar: { left: number; top: number; maxWidth: number } | null } | { kind: "image"; left: number; top: number };
 
 export function ContextTools({ editor, selection, disabled, run, onCaption, onImageProperties, onReplaceImage, onImageSize }: Pick<WordControlsProps, "editor" | "selection" | "disabled"> & {
   run: (command: Command) => void;
@@ -53,7 +53,8 @@ export function ContextTools({ editor, selection, disabled, run, onCaption, onIm
   const activeView = editor.current?.getEditorRef()?.getActiveView();
   const scrollRoot = editor.current?.getScrollRoot();
   const schedulePlacement = useRef(() => {});
-  useLayoutEffect(() => { schedulePlacement.current(); }, [selection]);
+  const showTableActions = placement?.kind === "table" && placement.caret;
+  useLayoutEffect(() => { schedulePlacement.current(); }, [selection, showTableActions]);
   useLayoutEffect(() => {
     const view = editor.current?.getEditorRef()?.getActiveView();
     const host = view?.dom.closest(".word-editor");
@@ -95,7 +96,7 @@ export function ContextTools({ editor, selection, disabled, run, onCaption, onIm
       if (tablePos === undefined || right <= left || bottom <= top) { setPlacement(null); return; }
       const toolbarBounds = overlay.current?.querySelector('[role="toolbar"]')?.getBoundingClientRect();
       const toolbarHeight = toolbarBounds?.height ?? 40;
-      const toolbarWidth = toolbarBounds?.width ?? 320;
+      const toolbarWidth = toolbarBounds?.width ?? 400;
       let toolbarTop: number | null = bounds.top - toolbarHeight - 2 >= clipTop
         ? bounds.top - toolbarHeight - 2
         : bounds.bottom + 20 + toolbarHeight <= clipBottom
@@ -106,9 +107,11 @@ export function ContextTools({ editor, selection, disabled, run, onCaption, onIm
         toolbarTop = caret.bottom + 8 + toolbarHeight <= clipBottom ? caret.bottom + 8
           : caret.top - toolbarHeight - 8 >= clipTop ? caret.top - toolbarHeight - 8 : null;
       }
-      const next: Placement = { kind: "table", tablePos, rect: { left, right, top, bottom }, caret: focused && target === active && (current.state.selection.empty || !!context.hasMultiCellSelection), toolbar: toolbarTop === null ? null : { left: Math.max(clipLeft, Math.min(left, clipRight - toolbarWidth)), top: toolbarTop, maxWidth: clipRight - clipLeft } };
+      const content = target.closest(".layout-page-content");
+      const fullWidth = !!content && bounds.width >= content.getBoundingClientRect().width - 1;
+      const next: Placement = { kind: "table", tablePos, fullWidth, rect: { left, right, top, bottom }, caret: focused && target === active && (current.state.selection.empty || !!context.hasMultiCellSelection), toolbar: toolbarTop === null ? null : { left: Math.max(clipLeft, Math.min(left, clipRight - toolbarWidth)), top: toolbarTop, maxWidth: clipRight - clipLeft } };
       setPlacement(previous => previous?.kind === "table" && previous.tablePos === next.tablePos
-        && previous.caret === next.caret && previous.rect.left === left && previous.rect.right === right
+        && previous.fullWidth === fullWidth && previous.caret === next.caret && previous.rect.left === left && previous.rect.right === right
         && previous.rect.top === top && previous.rect.bottom === bottom
         && previous.toolbar?.left === next.toolbar?.left && previous.toolbar?.top === next.toolbar?.top
         && previous.toolbar?.maxWidth === next.toolbar?.maxWidth ? previous : next);
@@ -150,36 +153,40 @@ export function ContextTools({ editor, selection, disabled, run, onCaption, onIm
     view.dispatch(view.state.tr.setSelection(CellSelection.create(view.state.doc, lastCell)));
     run(command(column ? "addColumnAfter" : "addRowAfter"));
   };
+  const justification = table?.table && expectTableAttrs(table.table).justification;
   const tableCaption = placement?.kind === "table" && captionCommandLabel(editor.current, placement.tablePos);
   return <>
     {placement && createPortal(placement.kind === "table" ? <TableControlsView ref={overlay} placement={placement.rect} caret={placement.caret} toolbarPosition={placement.toolbar} append={append}>
-      <TableActionButtons enabled={enabled} run={action => run(command(action))} />
-      <DropdownMenu open={tableMenuOpen} onOpenChange={setTableMenuOpen}>
-        <IconTooltip label="More table options"><DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label="More table options" />}><MoreHorizontal /></DropdownMenuTrigger></IconTooltip>
-        <DropdownMenuContent finalFocus={finalFocus}>
-          <DropdownMenuGroup>
+      <TableActionButtons enabled={enabled} run={action => run(command(action))}
+        alignment={justification === "end" ? "right" : justification === "start" ? "left" : justification ?? "left"}
+        fullWidth={placement.fullWidth} align={value => run(commands.setTableProperties({ justification: value }))}>
+        <DropdownMenu open={tableMenuOpen} onOpenChange={setTableMenuOpen}>
+          <IconTooltip label="More table options"><DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label="More table options" />}><MoreHorizontal /></DropdownMenuTrigger></IconTooltip>
+          <DropdownMenuContent finalFocus={finalFocus}>
+            <DropdownMenuGroup>
 
-            <ColourPicker submenu label="Cell shading" icon={<PaintBucket aria-hidden="true" className="size-4 shrink-0" />} colour={table?.cellBackgroundColor} disabled={disabled} none="None" onChange={value => { run(commands.setCellFillColor(value)); setTableMenuOpen(false); }} />
-            <ColourPicker submenu label="Border colour" icon={<Pipette aria-hidden="true" className="size-4 shrink-0" />} disabled={disabled} none="Automatic" onChange={value => { run(commands.setTableBorderColor(value ?? "000000")); setTableMenuOpen(false); }} />
-            <DropdownMenuSub><DropdownMenuSubTrigger><Grid2x2 aria-hidden="true" className="size-4 shrink-0" />Table borders</DropdownMenuSubTrigger><DropdownMenuSubContent>
-              {item("All borders", Grid3x3, () => run(commands.setTableBorders("all", { style: "single", size: 4, color: { rgb: "000000" } })))}
-              {item("Outside borders", Square, () => run(commands.setTableBorders("outside")))}
-              {item("Inside borders", Columns3, () => run(commands.setTableBorders("inside")))}
-              {item("Remove borders", Grid2x2X, () => run(commands.setTableBorderPreset("none")))}
-            </DropdownMenuSubContent></DropdownMenuSub>
-          </DropdownMenuGroup><DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            {item("Distribute columns", ArrowLeftRight, () => run(commands.distributeColumns()))}
-            {item("Fit columns to content", FoldHorizontal, () => run(commands.autoFitContents()))}
-            {item("Repeat header row", PanelTop, () => run(commands.toggleHeaderRow()))}
-            {tableCaption && item(tableCaption, Subtitles, () => onCaption(placement.tablePos), wordKeys.caption)}
-            {item("Table properties", TableProperties, () => {
-              tableSelection.current = editor.current?.getEditorRef()?.getActiveView()?.state.selection ?? null;
-              tableProperties.current = table?.table ? expectTableAttrs(table.table) : undefined; setProperties(true);
-            })}
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+              <ColourPicker submenu label="Cell shading" icon={<PaintBucket aria-hidden="true" className="size-4 shrink-0" />} colour={table?.cellBackgroundColor} disabled={disabled} none="None" onChange={value => { run(commands.setCellFillColor(value)); setTableMenuOpen(false); }} />
+              <ColourPicker submenu label="Border colour" icon={<Pipette aria-hidden="true" className="size-4 shrink-0" />} disabled={disabled} none="Automatic" onChange={value => { run(commands.setTableBorderColor(value ?? "000000")); setTableMenuOpen(false); }} />
+              <DropdownMenuSub><DropdownMenuSubTrigger><Grid2x2 aria-hidden="true" className="size-4 shrink-0" />Table borders</DropdownMenuSubTrigger><DropdownMenuSubContent>
+                {item("All borders", Grid3x3, () => run(commands.setTableBorders("all", { style: "single", size: 4, color: { rgb: "000000" } })))}
+                {item("Outside borders", Square, () => run(commands.setTableBorders("outside")))}
+                {item("Inside borders", Columns3, () => run(commands.setTableBorders("inside")))}
+                {item("Remove borders", Grid2x2X, () => run(commands.setTableBorderPreset("none")))}
+              </DropdownMenuSubContent></DropdownMenuSub>
+            </DropdownMenuGroup><DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              {item("Distribute columns", ArrowLeftRight, () => run(commands.distributeColumns()))}
+              {item("Fit columns to content", FoldHorizontal, () => run(commands.autoFitContents()))}
+              {item("Repeat header row", PanelTop, () => run(commands.toggleHeaderRow()))}
+              {tableCaption && item(tableCaption, Subtitles, () => onCaption(placement.tablePos), wordKeys.caption)}
+              {item("Table properties", TableProperties, () => {
+                tableSelection.current = editor.current?.getEditorRef()?.getActiveView()?.state.selection ?? null;
+                tableProperties.current = table?.table ? expectTableAttrs(table.table) : undefined; setProperties(true);
+              })}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </TableActionButtons>
     </TableControlsView> : <div ref={overlay} className="fixed z-40" style={{ left: placement.left, top: placement.top }} onMouseDown={event => event.preventDefault()}>
       <ImageActionsMenu label="Image actions" finalFocus={finalFocus}>
         <WordImageMenuItems onCaption={() => onCaption()} editor={editor} disabled={disabled} run={run} onImageSize={onImageSize} onImageProperties={onImageProperties} onReplaceImage={onReplaceImage} />
