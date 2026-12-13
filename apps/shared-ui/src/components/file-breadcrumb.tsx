@@ -98,7 +98,7 @@ export function FileBreadcrumb() {
   return (
     <>
       {!desktop && <div id={WORKSHEET_CRUMB_SLOT} className="flex min-w-0 items-center empty:hidden" />}
-      <div className={cn("min-w-0 overflow-hidden", worksheet && !desktop && "hidden")}>
+      <div className={cn("min-w-0 overflow-hidden", desktop && "-ml-1.5 pl-1.5", worksheet && !desktop && "hidden")}>
         <Breadcrumb>
           <FileBreadcrumbList>
             {moduleId || isFiles || isReview || isQuestions ? (
