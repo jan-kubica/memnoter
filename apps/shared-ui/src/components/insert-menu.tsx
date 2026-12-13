@@ -393,7 +393,7 @@ export const InsertMenu = forwardRef<InsertMenuHandle, InsertMenuProps>(
                     isSelected(index) && "bg-accent text-accent-foreground",
                     index === selected && anchor !== null && anchor !== selected && "bg-primary/15",
                   )}
-                  onMouseEnter={event => {
+                  onMouseMove={event => {
                     if (rangeSelectable && (event.shiftKey || anchor !== null)) return;
                     setSelected(index);
                   }}
@@ -402,7 +402,7 @@ export const InsertMenu = forwardRef<InsertMenuHandle, InsertMenuProps>(
                     else command(item);
                   }}
                 >
-                  <span className={cn("flex min-w-0 items-center gap-1.5", wide ? "flex-1" : "mr-auto shrink-0")}>
+                  <span className={cn("flex min-w-0 items-center gap-1.5", wide ? "flex-1" : "mr-auto")}>
                     {item.icon && <item.icon aria-hidden="true" className="size-4 shrink-0" />}
                     <span className="truncate" onPointerEnter={({ currentTarget }) => { currentTarget.title = currentTarget.scrollWidth > currentTarget.clientWidth ? item.title : ""; }}>
                       {item.label ?? item.title}

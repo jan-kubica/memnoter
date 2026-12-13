@@ -19,7 +19,7 @@ import { Button } from "./ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 
 export function FileBreadcrumbList({ children }: { children: ReactNode }) {
-  return <BreadcrumbList className="flex-nowrap gap-x-2.5 whitespace-nowrap [&>[data-slot=breadcrumb-item]]:min-w-0 [&>[data-slot=breadcrumb-item]]:overflow-hidden [&>[data-slot=breadcrumb-item]>*]:block [&>[data-slot=breadcrumb-item]>*]:overflow-hidden [&>[data-slot=breadcrumb-item]>*]:min-w-0 [&>[data-slot=breadcrumb-item]>*]:max-w-full [&>[data-slot=breadcrumb-separator]]:shrink-0">{children}</BreadcrumbList>;
+  return <BreadcrumbList className="flex-nowrap gap-x-2.5 @max-[20rem]/path:gap-x-[7px] whitespace-nowrap [&>[data-slot=breadcrumb-item]]:min-w-0 [&>[data-slot=breadcrumb-item]]:overflow-hidden [&>[data-slot=breadcrumb-item]>*]:block [&>[data-slot=breadcrumb-item]>*]:overflow-hidden [&>[data-slot=breadcrumb-item]>*]:min-w-0 [&>[data-slot=breadcrumb-item]>*]:max-w-full [&>[data-slot=breadcrumb-separator]]:shrink-0">{children}</BreadcrumbList>;
 }
 
 const sectionNumbers = new WeakMap<PMNode, Map<number, string>>();
@@ -137,13 +137,13 @@ export function NoteSectionBreadcrumbs({ editor, sectionPath, windowDragRegion, 
       {visibleSections.map((crumb, index) => (
         <Fragment key={crumb.pos}>
           <BreadcrumbSeparator>{index === 0 && hiddenSections.length === 0 ? "›" : "/"}</BreadcrumbSeparator>
-          <BreadcrumbItem>
+          <BreadcrumbItem className={crumb === focusedSection ? undefined : "shrink-[2]"}>
             {crumb === focusedSection ? (
               <BreadcrumbPage data-tauri-drag-region={windowDragRegion ? "deep" : undefined}><SectionTitle {...crumb} /></BreadcrumbPage>
             ) : (
               <BreadcrumbLink
                 render={
-                  <button type="button" onClick={() => editor?.commands.showSection(crumb.pos)}>
+                  <button type="button" className="rounded-sm focus-visible:outline-hidden focus-visible:inset-ring-2 focus-visible:inset-ring-ring" onClick={() => editor?.commands.showSection(crumb.pos)}>
                     <SectionTitle {...crumb} />
                   </button>
                 }

@@ -25,7 +25,7 @@ import { ModuleSectionMenu, useModuleSectionNavigation, type ModuleSection } fro
 function DocumentTitle({ doc }: { doc: DocumentRecord }) {
   const [open, setOpen] = useState(false);
   return <>
-    <button type="button" className="block max-w-full truncate text-left hover:text-foreground" aria-label="Rename document" onClick={() => setOpen(true)}><MiddleTruncate text={documentName(doc.name)} /></button>
+    <button type="button" className="block max-w-full truncate rounded-sm text-left hover:text-foreground focus-visible:outline-hidden focus-visible:inset-ring-2 focus-visible:inset-ring-ring" aria-label="Rename document" onClick={() => setOpen(true)}><MiddleTruncate text={documentName(doc.name)} /></button>
     {open && <RenameDocumentDialog doc={doc} onClose={() => setOpen(false)} />}
   </>;
 }
@@ -81,7 +81,7 @@ export function FileBreadcrumb() {
     <>
       {!desktop && <div id={WORKSHEET_CRUMB_SLOT} className="flex min-w-0 items-center empty:hidden" />}
       <div className={cn("w-full min-w-0 overflow-hidden", desktop && "-ml-1.5 pl-1.5", worksheet && !desktop && "hidden")}>
-        <Breadcrumb>
+        <Breadcrumb className="@container/path">
           <FileBreadcrumbList>
             {moduleId || isFiles || isReview || isQuestions ? (
               <>

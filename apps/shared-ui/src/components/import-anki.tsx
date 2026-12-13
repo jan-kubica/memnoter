@@ -1,3 +1,4 @@
+import { MiddleTruncate } from "./middle-truncate";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -117,17 +118,17 @@ export function ImportAnkiDialog({ onImported }: { onImported: (id: string) => P
     const nested = node.children.filter(child => child.total);
     const open = !collapsed.has(node.key);
     return <div key={node.key}>
-      <div className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 py-1 sm:grid-cols-[1.25rem_minmax(0,1fr)_11rem]" style={{ paddingInlineStart: `min(${depth}rem, 20%)` }}>
+      <div className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 py-1 @min-[24rem]/decks:grid-cols-[1.25rem_minmax(0,1fr)_11rem]" style={{ paddingInlineStart: `min(${depth}rem, 20%)` }}>
         {nested.length
           ? <button type="button" aria-label={`${open ? "Collapse" : "Expand"} ${node.name}`} aria-expanded={open} onClick={() => toggle(node.key)} className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted">
               <ChevronRight className={cn("size-4 transition-transform", open && "rotate-90")} />
             </button>
           : <span className="size-5 shrink-0" aria-hidden />}
         <span className="flex min-w-0 items-baseline gap-2">
-          <span className="min-w-0 truncate" title={node.key}>{node.name}</span>
+          <MiddleTruncate text={node.name} title={node.key} />
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{countLabel(node.total, "card")}</span>
         </span>
-        <select aria-label={`Role for ${node.key}`} value={role} disabled={busy} onChange={e => changeRole(node, e.target.value as DeckRole)} className="form-menu-select col-start-2 h-8 w-full min-w-0 rounded-md bg-muted px-2 text-foreground sm:col-start-3">
+        <select aria-label={`Role for ${node.key}`} value={role} disabled={busy} onChange={e => changeRole(node, e.target.value as DeckRole)} className="form-menu-select col-start-2 h-8 w-full min-w-0 rounded-md bg-muted px-2 text-foreground @min-[24rem]/decks:col-start-3">
           <option value="module">Module</option>
           {ancestor && <><option value="heading">Heading</option><option value="merge">Merge into parent</option></>}
           <option value="skip">Skip</option>
@@ -157,9 +158,9 @@ export function ImportAnkiDialog({ onImported }: { onImported: (id: string) => P
           <DialogTitle>Import Anki deck</DialogTitle>
           <p className="text-muted-foreground">Step {step + 1} of 3, {["Choose decks", "Name modules and folders", "Review"][step]}</p>
         </DialogHeader>
-        <div key={step} className="min-h-0 space-y-3 overflow-y-auto overscroll-contain text-sm">
+        <div key={step} className="@container/decks min-h-0 space-y-3 overflow-y-auto overscroll-contain text-sm">
           {step === 0 && <>
-            <p className="truncate font-medium" title={session?.fileName}>{session?.fileName}</p>
+            <p className="font-medium"><MiddleTruncate text={session?.fileName ?? ""} /></p>
             {tree.some(node => node.total) ? <div>{tree.map(node => renderNode(node, false))}</div>
               : <p className="text-muted-foreground">This package contains no cards.</p>}
           </>}

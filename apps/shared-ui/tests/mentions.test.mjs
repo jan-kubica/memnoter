@@ -277,13 +277,13 @@ test('remote source changes refresh backlinks', async () => {
     await page.goto(`http://localhost:${server.httpServer.address().port}/m2`);
     await page.locator('.tiptap h1').hover();
     await page.getByRole('button', { name: '1 incoming reference to Cells', exact: true }).click();
-    await page.getByRole('dialog').getByText('› Original source', { exact: true }).waitFor();
+    await page.getByRole('dialog').getByText('Original source', { exact: true }).waitFor();
     await page.evaluate(async bytes => {
       const update = { id: 9000, bytes }; window.remoteContents.m1.updates.push(update);
       (await import('/src/lib/sync/apply-remote.ts')).onRemote({ updates: [{ moduleId: 'm1', update }], modulesChanged: false, deleted: [], reviewsChanged: false, filesChanged: false });
     }, bytes);
-    await page.getByRole('dialog').getByText('› Renamed remotely', { exact: true }).waitFor({ timeout: 5000 });
-    assert.equal(await page.getByRole('dialog').getByText('› Original source', { exact: true }).count(), 0);
+    await page.getByRole('dialog').getByText('Renamed remotely', { exact: true }).waitFor({ timeout: 5000 });
+    assert.equal(await page.getByRole('dialog').getByText('Original source', { exact: true }).count(), 0);
   } finally { await browser?.close(); await server.close(); }
 });
 
@@ -446,7 +446,7 @@ test('insert and follow image, PDF page, question and worksheet mentions', async
     await page.waitForURL(url => url.pathname === '/questions' && url.searchParams.get('worksheet') === 'a1');
     const header = page.locator('header');
     await header.getByText('Study practice worksheet', { exact: true }).waitFor();
-    await header.getByRole('button', { name: 'Question 1: Study cell structure', exact: true }).waitFor();
+    await header.getByRole('button', { name: 'Question Study cell structure', exact: true }).waitFor();
     await pause(page);
     await page.close();
   } finally { await server.close(); }

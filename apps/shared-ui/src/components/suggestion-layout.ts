@@ -2,8 +2,8 @@ import { flip, shift, size } from "@floating-ui/dom";
 import type { Editor } from "@tiptap/core";
 
 // Native toolbars cover the WebView without necessarily resizing it.
-// Use one flip decision with those insets for both slash and LaTeX menus.
-export function suggestionLayout(editor: Editor) {
+// Use one flip decision with those insets for slash, mention and LaTeX menus.
+export function suggestionLayout(editor: Editor, verticalPadding = 8) {
   const padding = () => {
     const style = getComputedStyle(editor.view.dom);
     return {
@@ -18,7 +18,7 @@ export function suggestionLayout(editor: Editor) {
       flip(() => ({ padding: padding(), crossAxis: false })),
       shift({ padding: 8 }),
       size(() => ({ padding: padding(), apply({ availableHeight, elements }) {
-        elements.floating.style.setProperty("--suggestion-max-height", `${Math.max(0, availableHeight - 8)}px`);
+        elements.floating.style.setProperty("--suggestion-max-height", `${Math.max(0, availableHeight - verticalPadding)}px`);
       } })),
     ] },
   };

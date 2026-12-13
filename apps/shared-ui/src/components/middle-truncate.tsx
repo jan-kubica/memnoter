@@ -6,8 +6,8 @@ export function MiddleTruncate({ text, title = text }: { text: string; title?: s
   const [visible, setVisible] = useState(text);
   useLayoutEffect(() => {
     const element = ref.current;
-    const context = document.createElement("canvas").getContext("2d");
-    if (!element || !context) return;
+    if (!element) return;
+    let context: CanvasRenderingContext2D | null = null;
     let active = true;
     const fit = () => {
       if (!active) return;
@@ -16,6 +16,8 @@ export function MiddleTruncate({ text, title = text }: { text: string; title?: s
       const width = element.clientWidth;
       const full = element.scrollWidth;
       if (full <= width) { setVisible(text); return; }
+      context ??= document.createElement("canvas").getContext("2d");
+      if (!context) return;
       const style = getComputedStyle(element);
       context.font = style.font || `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
       // Canvas ignores letter spacing and font features; scale to the layout.

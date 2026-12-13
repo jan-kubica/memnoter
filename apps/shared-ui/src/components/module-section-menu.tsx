@@ -92,10 +92,10 @@ export function ModuleSectionMenu({ page, moduleId, onNotes, onSectionRoot }: {
     )}
     <DropdownMenuContent align="start">
       <DropdownMenuRadioGroup value={page} onValueChange={value => { void navigateSection(value as ModuleSection, moduleId); }}>
-        <SectionTooltip section="notes"><DropdownMenuRadioItem value="notes" showIndicator={false} closeOnClick onClick={() => { if (page === "notes") onNotes?.(); }}><FileText aria-hidden="true" />Notes</DropdownMenuRadioItem></SectionTooltip>
-        <SectionTooltip section="files"><DropdownMenuRadioItem value="files" showIndicator={false} closeOnClick onClick={() => { if (page === "files") void navigateSection("files", moduleId); }}><Files aria-hidden="true" />Files</DropdownMenuRadioItem></SectionTooltip>
-        {bankEnabled && <SectionTooltip section="questions"><DropdownMenuRadioItem value="questions" showIndicator={false} closeOnClick><CircleHelp aria-hidden="true" />Questions</DropdownMenuRadioItem></SectionTooltip>}
-        <SectionTooltip section="review"><DropdownMenuRadioItem value="review" showIndicator={false} closeOnClick><Layers aria-hidden="true" />Review</DropdownMenuRadioItem></SectionTooltip>
+        <SectionTooltip section="notes"><DropdownMenuRadioItem value="notes" closeOnClick onClick={() => { if (page === "notes") onNotes?.(); }}><FileText aria-hidden="true" />Notes</DropdownMenuRadioItem></SectionTooltip>
+        <SectionTooltip section="files"><DropdownMenuRadioItem value="files" closeOnClick onClick={() => { if (page === "files") void navigateSection("files", moduleId); }}><Files aria-hidden="true" />Files</DropdownMenuRadioItem></SectionTooltip>
+        {bankEnabled && <SectionTooltip section="questions"><DropdownMenuRadioItem value="questions" closeOnClick><CircleHelp aria-hidden="true" />Questions</DropdownMenuRadioItem></SectionTooltip>}
+        <SectionTooltip section="review"><DropdownMenuRadioItem value="review" closeOnClick><Layers aria-hidden="true" />Review</DropdownMenuRadioItem></SectionTooltip>
       </DropdownMenuRadioGroup>
     </DropdownMenuContent>
   </DropdownMenu>;

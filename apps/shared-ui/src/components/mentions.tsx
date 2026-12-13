@@ -8,7 +8,7 @@ import { NodeViewWrapper, ReactNodeViewRenderer, ReactRenderer, useEditorState, 
 import { Extension, type Editor, type Range } from "@tiptap/core";
 import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { shift, size } from "@floating-ui/dom";
+import { suggestionLayout } from "./suggestion-layout";
 import Suggestion, { exitSuggestion, type SuggestionProps } from "@tiptap/suggestion";
 import { useNavigate } from "@tanstack/react-router";
 import { useSelector } from "@tanstack/react-store";
@@ -240,7 +240,7 @@ const MentionMenu = forwardRef<InsertMenuHandle, SuggestionProps<InsertItem, Ins
       candidates.push({ id: `whole:${pdf.id}`, title: wholeDocumentTitle, group: "",
         label: <span className="flex items-center gap-1.5 font-medium">
           <documentKinds.pdf.icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          {wholeDocumentTitle}
+          <span className="truncate">{wholeDocumentTitle}</span>
         </span>,
         target: { kind: "file", id: pdf.id, nodeId: null, locator: null } });
       for (let page = 1; page <= pageCount && candidates.length < maxResults; page++) {
@@ -453,12 +453,8 @@ export const MentionSuggest = Extension.create({
       handleKeyDown: (_view, event) => event.key === "Escape" && (renderer?.ref?.onKeyDown({ event }) ?? false),
     } });
     return [previewKeys, Suggestion<InsertItem, InsertItem>({ editor: this.editor, pluginKey: mentionSuggestKey, char: "@", allowSpaces: true,
-      floatingUi: { middleware: [
-        shift({ padding: 8 }),
-        size({ padding: 8, apply({ availableHeight, elements }) {
-          elements.floating.style.setProperty("--suggestion-max-height", `${Math.max(96, availableHeight - 32)}px`);
-        } }),
-      ] },
+      // Reserve the outer menu and the PDF preview's own padding.
+      ...suggestionLayout(this.editor, 16),
       // MentionMenu filters the warm catalog. Skip Suggestion’s async items lifecycle.
       minQueryLength: Infinity,
       allow: ({ state, range }) => {

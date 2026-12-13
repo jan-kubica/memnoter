@@ -102,7 +102,7 @@ const ModuleMenu = ({ name, moduleId, children }: { name: string; moduleId: stri
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger
             render={
-              <SidebarMenuAction ref={trigger} aria-label={`Actions for ${name}`}
+              <SidebarMenuAction ref={trigger} aria-label={`Actions for ${name || "Untitled module"}`}
                 className="pointer-fine:opacity-0 peer-hover/module-row:opacity-100 peer-focus-visible/module-row:opacity-100 peer-has-[:focus-visible]/module-row:opacity-100 hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 any-pointer-coarse:opacity-100" />
             }
           >
@@ -125,7 +125,7 @@ const ModuleMenu = ({ name, moduleId, children }: { name: string; moduleId: stri
       onOpenChange={setRenameOpen}
     />
     <DeleteModule
-      moduleName={name}
+      moduleName={name || "Untitled module"}
       moduleId={moduleId}
       open={deleteOpen}
       onOpenChange={setDeleteOpen}
@@ -143,7 +143,7 @@ function ModuleEntry({ module, isActive }: { module: Module; isActive: boolean }
 
   return <ModuleMenu moduleId={module.id} name={module.name}>
     <div className="peer/module-row relative">
-    <button type="button" aria-label={`${expanded ? "Collapse" : "Expand"} sections of ${module.name}`}
+    <button type="button" aria-label={`${expanded ? "Collapse" : "Expand"} sections of ${module.name || "Untitled module"}`}
       aria-expanded={expanded} aria-controls={expanded ? sectionsId : undefined}
       className="absolute top-1 left-0 z-10 flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-ring"
       onPointerDown={event => event.stopPropagation()}
@@ -157,10 +157,10 @@ function ModuleEntry({ module, isActive }: { module: Module; isActive: boolean }
         event.preventDefault();
         openSidebarSection(module.id, { kind: "document" }, router);
       }}>
-      <MiddleTruncate text={module.name} />
+      <MiddleTruncate text={module.name || "Untitled module"} />
     </SidebarMenuButton>
     </div>
-    {expanded && <ul id={sectionsId} aria-label={`Sections of ${module.name}`} className="mt-0.5 space-y-0.5 pl-5"
+    {expanded && <ul id={sectionsId} aria-label={`Sections of ${module.name || "Untitled module"}`} className="mt-0.5 space-y-0.5 pl-5"
       onPointerDown={event => event.stopPropagation()}>
       {loading && <li className="px-2 py-1 text-xs text-muted-foreground" role="status">Loading sections…</li>}
       {error && <li className="px-2 py-1 text-xs text-muted-foreground" role="alert">Could not load sections.</li>}
@@ -250,7 +250,7 @@ const AppSidebar = () => {
                     ? <ModuleEntry key={module.id} module={module} isActive={isActive} />
                     : <ModuleMenu key={module.id} moduleId={module.id} name={module.name}>
                       <SidebarMenuButton className="peer/module-row" isActive={isActive} render={<Link to="/$moduleId" params={{ moduleId: module.id }} />}>
-                        <MiddleTruncate text={module.name} />
+                        <MiddleTruncate text={module.name || "Untitled module"} />
                       </SidebarMenuButton>
                     </ModuleMenu>;
                 }} />

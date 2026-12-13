@@ -1,3 +1,4 @@
+import { MiddleTruncate } from "./middle-truncate";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
 const noteName = (path: string) => path.split("/").pop()!.replace(/\.md$/i, "");
@@ -101,7 +102,7 @@ export function ImportNoteList({ order, excluded, disabled, onReorder, onInclude
           else if (index < preview.from && index >= preview.to) offset = preview.heights[preview.from];
         }
         return <li key={path} className={`relative ${active ? "z-10" : "motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-in-out"}`} style={{ transform: `translateY(${offset}px)` }}>
-          {(index === 0 || folderName(path) !== folderName(order[index - 1])) && <p className="h-7 truncate pt-2 text-xs font-medium text-muted-foreground" title={folderName(path)}>{folderName(path)}</p>}
+          {(index === 0 || folderName(path) !== folderName(order[index - 1])) && <p className="h-7 pt-2 text-xs font-medium text-muted-foreground"><MiddleTruncate text={folderName(path)} /></p>}
           <div className={`relative flex h-8 touch-none select-none items-center gap-2 rounded-md px-2 has-[button:focus-visible]:inset-ring-2 has-[button:focus-visible]:inset-ring-ring ${active || picked?.path === path ? "floating-surface shadow-md" : "hover:bg-accent"} ${excluded.includes(path) ? "text-muted-foreground" : ""} ${disabled ? "" : "cursor-grab active:cursor-grabbing"}`}
             onPointerDown={event => start(event, path, index)}
             onPointerMove={event => { const current = drag.current; if (current?.pointerId === event.pointerId) { current.y = event.clientY; if (Math.abs(current.y - current.startY) > 4) current.active = true; } }}
@@ -110,7 +111,7 @@ export function ImportNoteList({ order, excluded, disabled, onReorder, onInclude
             <button type="button" disabled={disabled} aria-label={`Reorder ${noteName(path)}`} aria-describedby="import-sort-keys" aria-pressed={picked?.path === path} data-handle-index={index} className="sr-only" onKeyDown={event => keyboard(event, path, index)} />
             <label className="grid min-w-0 flex-1 cursor-inherit grid-cols-[1rem_minmax(0,1fr)] gap-2 leading-5" onClick={event => { if (preview?.active) event.preventDefault(); }}>
               <input type="checkbox" className={importCheckboxClass} disabled={disabled} checked={!excluded.includes(path)} onChange={event => onInclude(path, event.target.checked)} />
-              <span className="truncate" title={path}>{noteName(path)}</span>
+              <MiddleTruncate text={noteName(path)} title={path} />
             </label>
             {preview?.active && preview.to === index && !active && <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-primary ${preview.to > preview.from ? "bottom-0" : "top-0"}`} />}
           </div>

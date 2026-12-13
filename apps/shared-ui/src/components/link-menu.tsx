@@ -149,6 +149,12 @@ export function LinkField({
     <form
       ref={form}
       className="flex items-center gap-0.5"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        onCancel();
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         onApply(value);
@@ -171,12 +177,6 @@ export function LinkField({
         autoCapitalize="off"
         autoCorrect="off"
         onChange={(event) => setValue(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            onCancel();
-          }
-        }}
       />
       <IconButton label="Apply link" hint="Enter" type="submit">
         <Check />
