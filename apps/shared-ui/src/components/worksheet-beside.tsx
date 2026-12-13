@@ -74,15 +74,15 @@ function NativeBesidePicker({ onChoose, onClose }: { onChoose: (target: Target) 
   const pdfs = documents.filter(doc => doc.kind === "pdf" && `${documentName(doc.name)} ${doc.moduleName}`.toLowerCase().includes(query));
 
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent className="gap-2 sm:max-w-md">
-      <DialogTitle className="pr-8">{source ? `Images in ${documentName(source.name)}` : "Open beside"}</DialogTitle>
+    <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-2 overflow-y-auto overscroll-contain sm:max-w-md">
+      <DialogTitle className="line-clamp-2 pr-8 [overflow-wrap:anywhere]">{source ? `Images in ${documentName(source.name)}` : "Open beside"}</DialogTitle>
       {source ? <>
         <Button variant="ghost" className="min-h-11 w-fit" onClick={() => setSource(null)}><ChevronLeft /> Back</Button>
         <div className="max-h-[50dvh] overflow-auto"><ReferenceImages source={source} onChoose={onChoose} /></div>
       </> : <>
         <Input aria-label="Search notes and files" placeholder="Search notes and files" value={search} onChange={event => setSearch(event.target.value)} />
         <div className="max-h-[50dvh] overflow-auto overscroll-contain">
-          {(notesError || filesError) && <p role="alert" className="p-2 text-sm text-destructive">{(notesError ?? filesError)?.message}</p>}
+          {(notesError || filesError) && <p role="alert" className="p-2 text-sm text-destructive [overflow-wrap:anywhere]">{(notesError ?? filesError)?.message}</p>}
           {(loadingNotes || loadingFiles) && <p role="status" className="p-2 text-sm text-muted-foreground">Loading notes and files…</p>}
           {notes.map(module => {
             const title = module.name || "Untitled note";

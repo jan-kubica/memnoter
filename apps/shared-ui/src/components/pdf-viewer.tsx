@@ -222,8 +222,14 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
   const areaMenu = useRef<HTMLDivElement>(null);
   const annotationPosition = useCallback((bounds: DOMRect) => {
     const host = root.current?.getBoundingClientRect();
+    const viewport = container.current?.getBoundingClientRect();
+    const minTop = viewport && host ? viewport.top - host.top + 8 : 40;
+    const menuHeight = areaMenu.current ? areaMenu.current.scrollHeight + 2 : 232;
+    const below = bounds.bottom - (host?.top ?? 0) + 6;
+    const above = bounds.top - (host?.top ?? 0) - menuHeight - 6;
+    const maxTop = (host?.height ?? 400) - menuHeight - 8;
     return { left: Math.max(8, Math.min((host?.width ?? 280) - (areaMenu.current?.offsetWidth ?? 256) - 8, bounds.left - (host?.left ?? 0))),
-      top: Math.max(40, Math.min((host?.height ?? 400) - 240, bounds.bottom - (host?.top ?? 0) + 6)) };
+      top: Math.max(minTop, Math.min(maxTop, below > maxTop && above >= minTop ? above : below)) };
   }, []);
   const openAnnotation = useCallback((id: string, bounds: DOMRect, page: number) => {
     setAnnotationEditor({ kind: "existing", id, anchorPage: page, ...annotationPosition(bounds) });
@@ -640,14 +646,31 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
   }, [doc.available, error]);
   const textMenu = useRef<HTMLDivElement>(null);
   const scrollingContent = useRef<HTMLDivElement>(null);
-  const [textAction, setTextAction] = useState<{ left: number; top: number } | null>(null);
+  type TextAnchor = { left: number; top: number; bottom: number };
+  const [textAction, setTextAction] = useState<TextAnchor | null>(null);
+  useEffect(() => {
+    if (!textAction && annotationEditor?.kind !== "area") setShowHighlightColors(false);
+  }, [textAction, annotationEditor?.kind]);
   useLayoutEffect(() => {
     const menu = textMenu.current;
     const viewport = container.current, host = scrollingContent.current;
     if (!menu || !viewport || !host || !textAction) return;
-    // `left` is in the scrolling content's coordinates, so clamp to the part of it in view.
-    const visibleLeft = viewport.getBoundingClientRect().left - host.getBoundingClientRect().left;
-    menu.style.left = `${Math.max(visibleLeft + 8, Math.min(textAction.left, visibleLeft + viewport.clientWidth - menu.offsetWidth - 8))}px`;
+    // Position against the visible pane, then let the menu scroll with the text.
+    const position = () => {
+      const pane = viewport.getBoundingClientRect(), content = host.getBoundingClientRect();
+      const left = pane.left - content.left + 8, top = pane.top - content.top + 8;
+      menu.style.maxWidth = `${Math.max(0, viewport.clientWidth - 16)}px`;
+      menu.style.maxHeight = `${Math.max(0, viewport.clientHeight - 16)}px`;
+      const above = textAction.top - menu.offsetHeight - 6;
+      const below = textAction.bottom + 6;
+      menu.style.left = `${Math.max(left, Math.min(textAction.left, left + viewport.clientWidth - menu.offsetWidth - 16))}px`;
+      menu.style.top = `${Math.max(top, Math.min(above >= top ? above : below, top + viewport.clientHeight - menu.offsetHeight - 16))}px`;
+    };
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(menu);
+    observer.observe(viewport);
+    return () => observer.disconnect();
   }, [textAction]);
   useEffect(() => {
     const reader = content.current;
@@ -656,7 +679,7 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
     if (!reader || !viewport || !host) return;
     let frame = 0;
     let dragging = false;
-    let dragPosition: { left: number; top: number } | null = null;
+    let dragPosition: TextAnchor | null = null;
     const startDrag = (event: PointerEvent) => {
       if (event.button !== 0 || event.pointerType === "touch") return;
       dragging = true;
@@ -687,10 +710,10 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
         const bounds = host.getBoundingClientRect();
         // Keep the menu in the same scrolling coordinate space as the selection.
         const live = { left: selected.anchor.left - bounds.left,
-          top: Math.max(0, selected.anchor.top - bounds.top - 32) };
+          top: selected.anchor.top - bounds.top, bottom: selected.anchor.bottom - bounds.top };
         if (dragging) dragPosition ??= live;
         const position = dragPosition ?? live;
-        setTextAction(previous => previous?.left === position.left && previous.top === position.top ? previous : position);
+        setTextAction(previous => previous?.left === position.left && previous.top === position.top && previous.bottom === position.bottom ? previous : position);
       });
     };
     const key = (event: KeyboardEvent) => { if (event.key === "Escape") clear(); };
@@ -739,10 +762,11 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
     const observer = new ResizeObserver(reposition);
     if (root.current) observer.observe(root.current);
     if (areaMenu.current) observer.observe(areaMenu.current);
+    if (viewport) observer.observe(viewport);
     viewport?.addEventListener("scroll", reposition);
     window.addEventListener("resize", reposition);
     return () => { observer.disconnect(); viewport?.removeEventListener("scroll", reposition); window.removeEventListener("resize", reposition); };
-  }, [annotationEditor, annotations.annotations, annotationPosition, zoom]);
+  }, [annotationEditor, annotations.annotations, annotationPosition, zoom, showHighlightColors]);
   const annotateText = (kind: "highlight" | "comment", color = highlightColor) => {
     if (selecting || cropping || pinching || pending || writeBlocked || !annotations.ready || !content.current) return;
     const selected = readPdfTextSelection(content.current, doc) ?? (nativeSelectionMenu ? savedTextSelection.current : null);
@@ -1024,7 +1048,7 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
   return <div ref={root} data-document-destinations data-pdf-ios={IS_IOS || undefined} data-pdf-ipad={IS_IPAD || undefined} tabIndex={-1} onKeyDown={event => {
     if (event.key === "Escape" && annotationEditor?.kind === "area") setAnnotationEditor(null);
   }} className="pdf-viewer @container/pdf relative flex h-full min-h-0 min-w-0 flex-col bg-background">
-    {annotationEditor?.kind === "area" && <div ref={areaMenu} role="group" aria-label="PDF area actions" className={`${surfaceClass} pdf-floating-menu absolute z-30 w-max max-w-[calc(100%-1rem)] p-1`} style={annotationEditor}>
+    {annotationEditor?.kind === "area" && <div ref={areaMenu} role="group" aria-label="PDF area actions" className={`${surfaceClass} pdf-floating-menu absolute z-30 w-max max-w-[calc(100%-1rem)] overflow-y-auto p-1`} style={{ left: annotationEditor.left, top: annotationEditor.top, maxHeight: `calc(100% - ${annotationEditor.top + 8}px)` }}>
       <div className="flex flex-wrap items-center justify-center gap-0.5">
         <IconTooltip label="Highlight area" hint={pdfShortcutHint("text.highlight")}><button type="button" className={cn(menuRowClass, "w-auto shrink-0")} aria-label="Highlight area" disabled={!annotations.ready || writeBlocked} onClick={() => highlightArea()}><Highlighter className="@max-[23rem]/pdf:hidden" aria-hidden="true" />Highlight</button></IconTooltip>
         <ToolButton size="icon-xs" label="Highlight colour" pressed={showHighlightColors} aria-expanded={showHighlightColors} disabled={!annotations.ready || writeBlocked} onClick={() => setShowHighlightColors(value => !value)}>
@@ -1123,14 +1147,14 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
       {!pages.length && <p className="p-8 text-center text-sm text-muted-foreground">Loading PDF</p>}
       <div ref={scrollingContent} className="relative">
         <div ref={content} className="grid min-w-full w-max justify-items-center" style={{ rowGap: PAGE_GAP, paddingBottom: PAGE_GAP, paddingInline: IS_IOS && !IS_IPAD ? undefined : PDF_CANVAS_MARGIN * zoom, minWidth: IS_IOS && !IS_IPAD ? undefined : `calc(100% + ${PDF_CANVAS_MARGIN * 2 * zoom}px)` }}>{sizes.map((size, index) => <PdfPage retryPage={failed.has(index) ? retry : undefined} canvasMarks={canvasOptions} find={find} key={index} page={pages[index]} pageNumber={index + 1} width={size.width} height={size.height} zoom={zoom} active={activeSet.has(index)} annotations={annotations.annotations} onAnnotationOpen={openAnnotation} quoteRegions={worksheetReference ? undefined : quoteRegions.get(index + 1)} onQuoteNavigate={navigateToQuote} quoteNavigationDisabled={selecting || cropping || pinching} selecting={selecting && !pending && !cropping && !pinching} onCancel={cancelSelection} onSelect={selectRegion} />)}</div>
-        {!nativeSelectionMenu && textAction && !annotationEditor && !pending && !selecting && !cropping && !pinching && <div ref={textMenu} role="group" aria-label="PDF text actions" className={`${surfaceClass} pdf-floating-menu absolute z-30 w-max max-w-[calc(100%-1rem)] p-1`} style={textAction}>
-          <div className="flex items-center gap-0.5 overflow-x-auto">
-            {canQuoteText && <IconTooltip label="Quote text" hint={pdfShortcutHint("pdf.quote.text")}><button type="button" className={cn(menuRowClass, "w-auto shrink-0")} aria-label="Quote text" onPointerDown={event => event.preventDefault()} onClick={quoteText}><Quote aria-hidden="true" />Quote</button></IconTooltip>}
-            <IconTooltip label="Highlight" hint={formatKeys(action("text.highlight").keys)}><button type="button" className={cn(menuRowClass, "w-auto shrink-0")} aria-keyshortcuts="Meta+Shift+H Control+Shift+H" disabled={!annotations.ready || writeBlocked} onPointerDown={event => event.preventDefault()} onClick={() => annotateText("highlight")}><Highlighter aria-hidden="true" />Highlight</button></IconTooltip>
+        {!nativeSelectionMenu && textAction && !annotationEditor && !pending && !selecting && !cropping && !pinching && <div ref={textMenu} role="group" aria-label="PDF text actions" className={`${surfaceClass} pdf-floating-menu absolute z-30 w-max max-w-[calc(100%-1rem)] overflow-y-auto p-1`}>
+          <div className="flex flex-wrap items-center justify-center gap-0.5">
+            {canQuoteText && <IconTooltip label="Quote text" hint={pdfShortcutHint("pdf.quote.text")}><button type="button" className={cn(menuRowClass, "w-auto shrink-0")} aria-label="Quote text" onPointerDown={event => event.preventDefault()} onClick={quoteText}><Quote className="@max-[23rem]/pdf:hidden" aria-hidden="true" />Quote</button></IconTooltip>}
+            <IconTooltip label="Highlight" hint={formatKeys(action("text.highlight").keys)}><button type="button" className={cn(menuRowClass, "w-auto shrink-0")} aria-keyshortcuts="Meta+Shift+H Control+Shift+H" disabled={!annotations.ready || writeBlocked} onPointerDown={event => event.preventDefault()} onClick={() => annotateText("highlight")}><Highlighter className="@max-[23rem]/pdf:hidden" aria-hidden="true" />Highlight</button></IconTooltip>
             <ToolButton size="icon-xs" label="Highlight colour" pressed={showHighlightColors} aria-expanded={showHighlightColors} disabled={!annotations.ready || writeBlocked} onPointerDown={event => event.preventDefault()} onClick={() => setShowHighlightColors(value => !value)}>
               <span className="size-2 rounded-full" style={{ backgroundColor: pdfHighlightColors[highlightColor].value }} /><ChevronDown className="size-3" />
             </ToolButton>
-            <IconTooltip label="Comment" hint={pdfShortcutHint("pdf.comment.text")}><button type="button" className={cn(menuRowClass, "w-auto shrink-0")} disabled={!annotations.ready || writeBlocked} onPointerDown={event => event.preventDefault()} onClick={() => annotateText("comment")}><MessageSquare aria-hidden="true" />Comment</button></IconTooltip>
+            <IconTooltip label="Comment" hint={pdfShortcutHint("pdf.comment.text")}><button type="button" className={cn(menuRowClass, "w-auto shrink-0")} disabled={!annotations.ready || writeBlocked} onPointerDown={event => event.preventDefault()} onClick={() => annotateText("comment")}><MessageSquare className="@max-[23rem]/pdf:hidden" aria-hidden="true" />Comment</button></IconTooltip>
           </div>
           {showHighlightColors && <div className="mt-1 px-1"><PdfHighlightColors color={highlightColor} disabled={!annotations.ready || writeBlocked} onChange={color => { chooseHighlightColor(color); annotateText("highlight", color); }} /></div>}
         </div>}

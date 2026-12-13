@@ -89,9 +89,18 @@ export function ContextTools({ editor, selection, disabled, run, onCaption, onIm
         ? host.querySelector<HTMLElement>(`.layout-page ${paintedImage}${paintedStartSelector(selectedImage)}`)
         : hovered?.isConnected ? hovered : focused ? active : null;
       const bounds = target?.getBoundingClientRect();
-      if (!target || !bounds || bounds.bottom < clipTop || bounds.top > clipBottom) { setPlacement(null); return; }
+      if (!target || !bounds || bounds.bottom < clipTop || bounds.top > Math.min(innerHeight, clip.bottom)) { setPlacement(null); return; }
       if (!target.matches('.layout-table')) {
-        setPlacement({ kind: "image", left: Math.max(clipLeft, Math.min(bounds.right - 32, clipRight - 32)), top: Math.max(clipTop, bounds.top + 4) });
+        // The table clip reserves space for edge buttons. Images have only
+        // the 28px menu trigger, inset 8px as in Notes.
+        const right = Math.min(innerWidth, clip.right);
+        const bottom = Math.min(innerHeight, clip.bottom);
+        if (bounds.right <= clipLeft || bounds.left >= right) { setPlacement(null); return; }
+        setPlacement({
+          kind: "image",
+          left: Math.max(clipLeft, Math.min(bounds.right, right) - 36),
+          top: Math.max(clipTop, Math.min(bounds.top + 8, bottom - 36)),
+        });
         return;
       }
       const tablePos = readPaintedStart(target);

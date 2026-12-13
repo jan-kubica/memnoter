@@ -86,16 +86,16 @@ export function QuestionCropDialog({ moduleId, draft, onClose, onSaved }: { modu
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   });
-  return <section ref={bar} role="dialog" aria-label="Add crop to question bank" className="question-crop-bar absolute inset-x-3 bottom-3 z-40 mx-auto flex max-w-3xl items-center gap-3 rounded-xl floating-surface bg-popover p-2 text-popover-foreground shadow-lg">
+  return <section ref={bar} role="dialog" aria-label="Add crop to question bank" className="question-crop-bar absolute inset-x-3 bottom-3 z-40 mx-auto @container/crop flex max-h-[calc(100%-1.5rem)] max-w-3xl flex-wrap items-center gap-3 overflow-y-auto overscroll-contain rounded-xl floating-surface bg-popover p-2 text-popover-foreground shadow-lg">
     <img src={draft.url} alt="Selected crop" className="h-12 w-16 shrink-0 rounded bg-white object-contain" />
-    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 @max-[22rem]/crop:order-last @max-[22rem]/crop:basis-full">
       {list.length > 0 && <DropdownMenu open={picking} onOpenChange={setPicking} modal={false}>
         <DropdownMenuTrigger render={<Button size="xs" variant="outline" className="max-w-full" />} aria-label={targetName ? `Target ${targetName}, change` : "Choose a question to add to"}>
           {targetName ? <MiddleTruncate text={targetName} /> : <span className="truncate text-muted-foreground">Add to…</span>}
           <ChevronsUpDown className="size-3 opacity-60" />
         </DropdownMenuTrigger>
         <DropdownMenuContent anchor={bar} side="top" align="center" aria-labelledby={undefined} aria-label="Choose where crops go" className="question-crop-target-menu max-h-[min(14rem,var(--available-height))] data-open:animate-none data-closed:animate-none">
-          {list.map(item => <DropdownMenuItem key={`${item.questionId}:${item.partId}`} style={{ paddingInlineStart: item.depth ? 6 + item.depth * 12 : undefined }} aria-current={item === selected} className="justify-between aria-[current=true]:bg-accent aria-[current=true]:text-accent-foreground" onClick={() => { setBankTarget({ moduleId, questionId: item.questionId, partId: item.partId }); setPicked(true); }}>
+          {list.map(item => <DropdownMenuItem key={`${item.questionId}:${item.partId}`} style={{ paddingInlineStart: item.depth ? Math.min(6 + item.depth * 12, 72) : undefined }} aria-current={item === selected} className="justify-between aria-[current=true]:bg-accent aria-[current=true]:text-accent-foreground" onClick={() => { setBankTarget({ moduleId, questionId: item.questionId, partId: item.partId }); setPicked(true); }}>
             <span className="min-w-0 truncate">{item.label}</span>
             {item.depth === 0 && <span className="min-w-0 truncate text-xs font-normal text-muted-foreground">{sourceName(item.source)}</span>}
           </DropdownMenuItem>)}
@@ -110,6 +110,6 @@ export function QuestionCropDialog({ moduleId, draft, onClose, onSaved }: { modu
       ))}
       {(error || query.error) && <p role="alert" className="w-full px-2 text-xs text-destructive [overflow-wrap:anywhere]">{error || query.error?.message}</p>}
     </div>
-    <Button size="xs" variant="ghost" className="text-muted-foreground" disabled={busy} onClick={onClose}>Discard{!isNativeHost() && <Kbd>Esc</Kbd>}</Button>
+    <Button size="xs" variant="ghost" className="text-muted-foreground @max-[22rem]/crop:ml-auto" disabled={busy} onClick={onClose}>Discard{!isNativeHost() && <Kbd>Esc</Kbd>}</Button>
   </section>;
 }

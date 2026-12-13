@@ -205,7 +205,7 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
     <Dialog open={confirmFinish} onOpenChange={open => { if (!finishing) setConfirmFinish(open); }}>
       <DialogContent><DialogTitle>Finish worksheet?</DialogTitle>
         <p className="text-sm text-muted-foreground">Answers become read-only.</p>
-        {finishError && <p role="alert" className="text-sm text-destructive">{finishError}</p>}
+        {finishError && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{finishError}</p>}
         <div className="flex flex-wrap justify-end gap-2"><Button variant="ghost" disabled={finishing} onClick={() => setConfirmFinish(false)}>Cancel</Button><Button disabled={finishing} onClick={() => void finish()}>{finishing ? "Finishing…" : "Finish"}</Button></div>
       </DialogContent>
     </Dialog>
@@ -235,9 +235,9 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
         {questionCount <= 3 ? attempt.questions.map((question, number) => <Button key={`${question.revisionId}:${number}`} size="xs" className="min-w-6 max-w-[min(10vw,10rem)] px-1.5 tabular-nums" title={describeQuestion(number)} variant={number === currentIndex ? "default" : "ghost"} aria-label={describeQuestion(number)} aria-current={number === currentIndex ? "step" : undefined} onClick={() => goToQuestion(number)}><span className="truncate">{questionLabels[number]}</span></Button>)
           : <DropdownMenu>
             <DropdownMenuTrigger render={<Button size="xs" variant="ghost" className="gap-1 tabular-nums" aria-label={`Choose question, ${label}, ${currentIndex + 1} of ${questionCount}`}><span className="max-w-[min(15vw,10rem)] truncate">{label}</span><span>({currentIndex + 1}/{questionCount})</span><ChevronDown className="size-3" /></Button>} />
-            <DropdownMenuContent align="end" className="max-h-[min(20rem,var(--available-height))]">
+            <DropdownMenuContent align="end" className="max-h-[min(20rem,var(--available-height))] max-w-[min(24rem,var(--available-width))]">
               <DropdownMenuRadioGroup value={String(currentIndex)} onValueChange={value => goToQuestion(Number(value))}>
-                {attempt.questions.map((question, number) => <DropdownMenuRadioItem key={`${question.revisionId}:${number}`} value={String(number)} showIndicator={false} closeOnClick><span className="min-w-0 truncate">{describeQuestion(number)}</span></DropdownMenuRadioItem>)}
+                {attempt.questions.map((question, number) => <DropdownMenuRadioItem key={`${question.revisionId}:${number}`} value={String(number)} showIndicator={false} title={describeQuestion(number)} closeOnClick><span className="min-w-0 truncate">{describeQuestion(number)}</span></DropdownMenuRadioItem>)}
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>}
@@ -246,10 +246,10 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
       {!finished && <Button size="xs" className="ml-1 rounded-full px-3" disabled={finishing} onClick={() => setConfirmFinish(true)}>Finish</Button>}
     </div>, slots.actions)}
     <header className="space-y-2 empty:hidden">
-      {answers.error && <p role="alert" className="text-sm text-destructive">{answers.error} Your draft is retained.</p>}
-      {answers.backupError && <p role="alert" className="text-sm text-destructive">{answers.backupError}</p>}
+      {answers.error && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{answers.error} Your draft is retained.</p>}
+      {answers.backupError && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{answers.backupError}</p>}
     </header>
-    {!pin ? <p role="alert">This worksheet has no questions.</p> : !outline || !revision || revision.questionId !== pin.questionId ? <p role="alert" className="text-sm text-destructive">The pinned question revision is unavailable. Return to questions and try reopening the worksheet.</p> : <article aria-label={`Question ${label}`}>
+    {!pin ? <p role="alert">This worksheet has no questions.</p> : !outline || !revision || revision.questionId !== pin.questionId ? <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">The pinned question revision is unavailable. Return to questions and try reopening the worksheet.</p> : <article aria-label={`Question ${label}`}>
       {outline.map((part, partIndex) => {
         const key = answerKey(attemptId, pin.revisionId, part.id);
         const foldKey = JSON.stringify([moduleId, key]);
@@ -294,7 +294,7 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
           </div>
           {part.leaf && <div hidden={collapsed} className="question-sheet-answer">
             {answerEditor(part.id, part.label)}
-            {answers.errors[key] && <p role="alert" className="text-sm text-destructive">Couldn't save: {answers.errors[key]} <Button size="sm" variant="ghost" disabled={answers.saving} onClick={() => void retryAnswer(pin.revisionId, part.id)}>Retry</Button><Button size="sm" variant="ghost" disabled={answers.saving} onClick={() => answers.discardAnswer(pin.revisionId, part.id)}>Discard</Button></p>}
+            {answers.errors[key] && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">Couldn't save: {answers.errors[key]} <Button size="sm" variant="ghost" disabled={answers.saving} onClick={() => void retryAnswer(pin.revisionId, part.id)}>Retry</Button><Button size="sm" variant="ghost" disabled={answers.saving} onClick={() => answers.discardAnswer(pin.revisionId, part.id)}>Discard</Button></p>}
           </div>}
         </section>;
       })}
