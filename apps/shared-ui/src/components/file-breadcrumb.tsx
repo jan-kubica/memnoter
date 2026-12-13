@@ -1,5 +1,5 @@
 import { FileBreadcrumbList, NoteSectionBreadcrumbs, useNoteBreadcrumb } from "./file-breadcrumb-parts";
-import { documentKinds, documentDownloadName } from "@/lib/document-kinds";
+import { documentDownloadName } from "@/lib/document-kinds";
 import { MiddleTruncate } from "./middle-truncate";
 import { closeOpenWorksheet, useAnyWorksheetOpen, WORKSHEET_CRUMB_SLOT } from "@/lib/pdf-pane";
 import { useDocuments } from "@/lib/use-documents";
@@ -98,7 +98,7 @@ export function FileBreadcrumb() {
   return (
     <>
       {!desktop && <div id={WORKSHEET_CRUMB_SLOT} className="flex min-w-0 items-center empty:hidden" />}
-      <div className={cn("w-full min-w-0 overflow-hidden", worksheet && !desktop && "hidden")}>
+      <div className={cn("w-full min-w-0 overflow-hidden", desktop && "-ml-1.5 pl-1.5", worksheet && !desktop && "hidden")}>
         <Breadcrumb>
           <FileBreadcrumbList>
             {moduleId || isFiles || isReview || isQuestions ? (
@@ -118,7 +118,11 @@ export function FileBreadcrumb() {
                 </BreadcrumbItem>
                 {pdf && <>
                   <BreadcrumbSeparator>›</BreadcrumbSeparator>
-                  <BreadcrumbItem className="min-w-0"><BreadcrumbPage aria-disabled={documentKinds[pdf.kind].editable ? undefined : true} role={documentKinds[pdf.kind].editable ? undefined : "link"} className="truncate whitespace-nowrap">{documentKinds[pdf.kind].editable ? <DocumentTitle key={pdf.id} doc={pdf} /> : <MiddleTruncate text={documentName(pdf.name)} />}</BreadcrumbPage></BreadcrumbItem>
+                  <BreadcrumbItem className="min-w-0">
+                    <BreadcrumbPage aria-disabled={undefined} role={undefined} className="truncate whitespace-nowrap">
+                      <DocumentTitle key={pdf.id} doc={pdf} />
+                    </BreadcrumbPage>
+                  </BreadcrumbItem>
                 </>}
               </>
             ) : (

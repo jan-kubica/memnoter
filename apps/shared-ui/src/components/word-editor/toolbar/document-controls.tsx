@@ -14,7 +14,7 @@ import { toast } from "sonner";
 
 import { formatKeys } from "@/lib/shortcuts";
 
-export function WordDocumentControls(props: WordControlsProps & { beside?: ReactNode; paneHistory?: boolean }) {
+export function WordDocumentControls(props: WordControlsProps & { beside?: ReactNode; paneHistory?: boolean; zoomInMenu: boolean }) {
   const {
     editor,
     mode,
@@ -66,11 +66,6 @@ export function WordDocumentControls(props: WordControlsProps & { beside?: React
     <WordFocus value={() => editor.current?.getEditorRef()?.getActiveView()?.dom ?? false}>
       <div className="flex shrink-0 items-center gap-1" aria-label="Document controls">
         {props.paneHistory && <WordHistory {...props} />}
-        <div className="word-header-zoom flex items-center gap-1 mr-3">
-          <ToolButton label="Zoom out" hint={formatKeys("Mod--")} disabled={zoom <= 25} onClick={() => onZoom(Math.max(.25, zoom / 100 - .1))}><ZoomOut /></ToolButton>
-          <span className="min-w-8 text-center text-[11px] tabular-nums text-muted-foreground" aria-label="Zoom level">{zoom}%</span>
-          <ToolButton label="Zoom in" hint={formatKeys("Mod-=")} disabled={zoom >= 300} onClick={() => onZoom(Math.min(3, zoom / 100 + .1))}><ZoomIn /></ToolButton>
-        </div>
         <Menu
           label={mode === "editing" ? "Editing" : mode === "suggesting" ? "Suggesting" : "Viewing"}
           disabled={disabled}
@@ -88,20 +83,17 @@ export function WordDocumentControls(props: WordControlsProps & { beside?: React
         >
           <MessageSquare />
         </ToolButton>
-        {props.beside}
         <Menu label="More" icon={<MoreHorizontal className="size-4" />} chevron={false}>
           {item("Find", Search, () => editor.current?.openFind(), undefined, wordKeys.find)}
           <MenuItem label="Find and replace" icon={Replace} action={() => editor.current?.openReplace()} disabled={disabled || mode === "viewing"} hint={wordKeys.replace} />
           {item("Outline", ListTree, () => setOutline(!outline), outline)}
           {item("Ruler", Ruler, () => setRuler(!ruler), ruler)}
           <DropdownMenuSeparator />
-          <div className="word-menu-zoom items-center gap-1 px-1.5 py-1">
+          {props.zoomInMenu && <div className="flex items-center gap-1 px-1.5 py-1">
             <Search aria-hidden="true" className="size-3.5 shrink-0" />
             <span className="mr-auto text-sm">Zoom</span>
-            <ToolButton label="Zoom out" hint={formatKeys("Mod--")} disabled={zoom <= 25} onClick={() => onZoom(Math.max(.25, zoom / 100 - .1))}><ZoomOut /></ToolButton>
-            <span className="min-w-10 text-center text-xs tabular-nums">{zoom}%</span>
-            <ToolButton label="Zoom in" hint={formatKeys("Mod-=")} disabled={zoom >= 300} onClick={() => onZoom(Math.min(3, zoom / 100 + .1))}><ZoomIn /></ToolButton>
-          </div>
+            <WordZoom zoom={zoom} onZoom={onZoom} />
+          </div>}
           {item("Fit width", MoveHorizontal, onFitWidth, fitWidth)}
           {item("Actual size", Scan, () => onZoom(1), !fitWidth && zoom === 100)}
           <DropdownMenuSeparator />
@@ -123,6 +115,7 @@ export function WordDocumentControls(props: WordControlsProps & { beside?: React
           })}
           {item("Print / Save as PDF", Printer, onPrint)}
         </Menu>
+        {props.beside}
         {count && (
           <Dialog
             open
@@ -150,6 +143,14 @@ export function WordDocumentControls(props: WordControlsProps & { beside?: React
   );
 }
 
+
+export function WordZoom({ zoom, onZoom }: Pick<WordControlsProps, "zoom" | "onZoom">) {
+  return <>
+    <ToolButton label="Zoom out" hint={formatKeys("Mod--")} disabled={zoom <= 25} onClick={() => onZoom(Math.max(.25, zoom / 100 - .1))}><ZoomOut /></ToolButton>
+    <span className="min-w-8 text-center text-[11px] tabular-nums text-muted-foreground" aria-label="Zoom level">{zoom}%</span>
+    <ToolButton label="Zoom in" hint={formatKeys("Mod-=")} disabled={zoom >= 300} onClick={() => onZoom(Math.min(3, zoom / 100 + .1))}><ZoomIn /></ToolButton>
+  </>;
+}
 
 export function WordHistory(props: WordControlsProps) {
   const readonly = props.disabled || props.mode === "viewing";

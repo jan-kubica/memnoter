@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { AlignLeft, AlignCenter, AlignRight, Columns3, Rows3, Minus, BetweenHorizontalStart, BetweenHorizontalEnd, BetweenVerticalStart, BetweenVerticalEnd, Merge, Split, Trash2 } from "lucide-react";
 import { yUndoPluginKey } from "@tiptap/y-tiptap";
@@ -84,42 +84,45 @@ export function TableBubbleActions({ editor, embedded = false, notesShortcuts = 
   const enabled = useEditorState({ editor, selector: ({ editor }) =>
     tableActions.map(([, command]) => editor.can()[command]()),
   });
+  return <TableActionButtons embedded={embedded} notesShortcuts={notesShortcuts}
+    alignment={alignment} fullWidth={fullWidth} align={value => alignTable(editor, value)}
+    enabled={command => enabled[tableActions.findIndex(action => action[1] === command)]}
+    run={command => editor.chain().focus()[command]().run()} />;
+}
+
+export type TableAction = typeof tableActions[number][1];
+
+export function TableActionButtons({ enabled, run, align, alignment, fullWidth, embedded = false, notesShortcuts = false, children }: {
+  enabled: (command: TableAction) => boolean;
+  run: (command: TableAction) => void;
+  align: (value: typeof tableAlignments[number][0]) => void;
+  alignment: string;
+  fullWidth: boolean;
+  embedded?: boolean;
+  notesShortcuts?: boolean;
+  children?: ReactNode;
+}) {
   // Clip the first divider on each wrapped row; each group keeps its divider attached.
   return <div className={embedded ? "contents" : "min-w-0 max-w-full overflow-hidden py-1 -my-1"}><div className={embedded ? "table-action-groups contents" : "flex flex-wrap items-center gap-0.5 -ml-[11px]"}>
     <div role="group" aria-label="Table alignment" className="flex items-center gap-0.5">
       <span aria-hidden="true" className="h-4 w-px bg-border mx-1" />
       {tableAlignments.map(([value, label, Icon]) => <IconTooltip key={value} label={label} hint={notesShortcuts ? formatKeys(action(`table.align.${value}`).keys) : undefined}>
-        <Button size="icon-sm" variant="ghost" aria-label={label} aria-pressed={alignment === value} disabled={fullWidth} className={alignment === value ? "bg-accent text-accent-foreground" : ""} onClick={() => alignTable(editor, value)}><Icon /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label={label} aria-pressed={alignment === value} disabled={fullWidth} className={alignment === value ? "bg-accent text-accent-foreground" : ""} onClick={() => align(value)}><Icon /></Button>
       </IconTooltip>)}
     </div>
     {[tableActions.slice(0, 2), tableActions.slice(2, 6), tableActions.slice(6)].map((group, groupIndex) => {
-      const visible = group.filter(([, command]) => (command !== "mergeCells" && command !== "splitCell") || enabled[tableActions.findIndex(action => action[1] === command)]);
+      const visible = group.filter(([, command]) => (command !== "mergeCells" && command !== "splitCell") || enabled(command));
       if (!visible.length) return null;
       return <div key={groupIndex} className="flex items-center gap-0.5">
         <span aria-hidden="true" className="h-4 w-px bg-border mx-1" />
         {visible.map(([label, command, icon]) => <IconTooltip key={command} label={label} hint={notesShortcuts ? formatKeys(action(`table.${command}`).keys) : undefined}>
           <Button size="icon-sm" variant="ghost" aria-label={label}
-            disabled={!enabled[tableActions.findIndex(action => action[1] === command)]} onClick={() => editor.chain().focus()[command]().run()}>
+            disabled={!enabled(command)} onClick={() => run(command)}>
             {icon}
           </Button>
         </IconTooltip>)}
+        {groupIndex === 2 && children}
       </div>;
-    })}</div></div>;
-}
-
-export type TableAction = typeof tableActions[number][1];
-
-export function TableActionButtons({ enabled, run }: {
-  enabled: (command: TableAction) => boolean;
-  run: (command: TableAction) => void;
-}) {
-  return tableActions.map(([label, command, icon]) => (
-    (command === "mergeCells" || command === "splitCell") && !enabled(command) ? null :
-    <IconTooltip key={command} label={label}>
-      <Button size="icon-sm" variant="ghost" aria-label={label}
-        disabled={!enabled(command)} onClick={() => run(command)}>
-        {icon}
-      </Button>
-    </IconTooltip>
-  ));
+    })}
+  </div></div>;
 }

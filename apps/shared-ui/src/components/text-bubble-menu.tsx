@@ -298,7 +298,7 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false, not
         }
         return true;
       }}
-      className={`${surfaceClass} z-40 flex max-w-[calc(100vw-1rem)] flex-wrap items-center gap-x-2 gap-y-0.5 p-1 ${active.inTable ? "table-selection-toolbar" : ""}`}
+      className={`${surfaceClass} z-40 flex max-w-[calc(100vw-1rem)] flex-wrap items-center gap-x-2 gap-y-0.5 px-1 ${notesShortcuts ? "py-0.5" : "py-1"} ${active.inTable ? "table-selection-toolbar" : ""}`}
       // Keep the editor selection while clicking menu buttons.
       onMouseDown={(event) => event.preventDefault()}
       onContextMenu={event => {

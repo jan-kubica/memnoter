@@ -24,6 +24,7 @@ import { connectChecklist } from "./checklist";
 import { connectImageTransactions } from "./image-transactions";
 import { folioComponents } from "./folio-components";
 import { ReviewTools } from "./review";
+import { IS_MAC } from "@/lib/platform";
 import { WordHistory } from "./toolbar/document-controls";
 import { WordToolbar, WordDocumentControls, type WordControlsProps } from "./toolbar";
 const engineMessages = await loadFolioMessages("en");
@@ -62,9 +63,10 @@ type ChromeControls = Omit<WordControlsProps, "selection" | "canUndo" | "canRedo
 function Chrome({ store, controls, header, tools, beside, fullscreen, title }: { store: ReturnType<typeof selectionStore>; controls: ChromeControls; header: HTMLElement | null; tools: ReactNode; beside: ReactNode; fullscreen?: boolean; title: string }) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const props = { ...controls, ...snapshot };
-  const documentControls = <WordDocumentControls {...props} beside={beside} paneHistory={!fullscreen} />;
-  const historyHost = fullscreen ? document.getElementById("history-actions") : null;
-  return <>{historyHost && createPortal(<WordHistory {...props} />, historyHost)}{fullscreen && header ? createPortal(<>{tools}{documentControls}</>, header) : <div className="word-reader-tools">{tools}{title && <span className="word-reader-title">{title}</span>}{documentControls}</div>}<WordToolbar {...props} /></>;
+  const [zoomInMenu, setZoomInMenu] = useState(false);
+  const documentControls = <WordDocumentControls {...props} zoomInMenu={zoomInMenu} beside={beside} paneHistory={!fullscreen} />;
+  const historyHost = fullscreen && !IS_MAC ? document.getElementById("history-actions") : null;
+  return <>{historyHost && createPortal(<WordHistory {...props} />, historyHost)}{fullscreen && header ? createPortal(<>{tools}{documentControls}</>, header) : <div className="word-reader-tools">{tools}{title && <span className="word-reader-title">{title}</span>}{documentControls}</div>}<WordToolbar {...props} setZoomInMenu={setZoomInMenu} history={fullscreen && IS_MAC && <WordHistory {...props} />} /></>;
 }
 type WordEditorProps = { doc: DocumentRecord; fullscreen?: boolean; leading?: ReactNode; trailing?: ReactNode };
 export function WordEditor(props: WordEditorProps) { return <WordEditorSession key={props.doc.id} {...props} />; }

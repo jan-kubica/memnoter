@@ -2214,7 +2214,7 @@ body {
   flex-wrap: wrap;
   max-width: calc(100vw - 16px);
   gap: 2px;
-  padding: 4px;
+  padding: 2px 4px;
   border-radius: 8px;
 }
 .table-selection-toolbar {

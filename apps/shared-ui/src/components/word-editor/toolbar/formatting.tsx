@@ -1,3 +1,4 @@
+import { WordZoom } from "./document-controls";
 import { toast } from "sonner";
 import { Suspense, useRef, useState, useLayoutEffect, type ReactNode } from "react";
 import { FolioUIProvider } from "@stll/folio-react";
@@ -59,7 +60,7 @@ import { InsertLayoutMenus, insertWordNote } from "./insert-layout";
 import { checklist, ListPresets } from "./list-presets";
 import { StyleFontControls } from "./style-font";
 
-export function WordToolbar(props: WordControlsProps) {
+export function WordToolbar(props: WordControlsProps & { history?: ReactNode; setZoomInMenu: (value: boolean) => void }) {
   const { editor, selection, mode, disabled, onComment, ready, findNavigation, canUndo, canRedo } = props;
   const [dialog, setDialog] = useState<"link" | "page" | "symbol" | "image" | "image-size" | null>(null);
   const symbolTarget = useRef<ReturnType<typeof captureSymbolTarget>>(null);
@@ -67,6 +68,9 @@ export function WordToolbar(props: WordControlsProps) {
   const imageInput = useRef<HTMLInputElement>(null);
   const row = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1200);
+  const zoomInMenu = width < 980;
+  const { setZoomInMenu } = props;
+  useLayoutEffect(() => setZoomInMenu(zoomInMenu), [zoomInMenu, setZoomInMenu]);
   const [collapse, setCollapse] = useState(0);
   useLayoutEffect(() => {
     const element = row.current;
@@ -366,7 +370,7 @@ export function WordToolbar(props: WordControlsProps) {
               if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
             }}
           >
-
+            {props.history && <div className="word-tool-group whitespace-nowrap">{props.history}</div>}
             <div className="word-tool-group">
               <StyleFontControls editor={editor} selection={selection} disabled={readonly} run={run} controls="style" />
               {!compactFont && <StyleFontControls editor={editor} selection={selection} disabled={readonly} run={run} controls="font" />}
@@ -410,6 +414,9 @@ export function WordToolbar(props: WordControlsProps) {
                 <SubMenu label="Spacing" icon={AlignVerticalSpaceAround}>{spacingItems}</SubMenu>
               </Menu>}
             </div>
+            {!zoomInMenu && <div className="ml-auto flex shrink-0 items-center gap-1">
+              <WordZoom zoom={props.zoom} onZoom={props.onZoom} />
+            </div>}
           </div>
           <WordContextMenu onCaption={openCaption} editor={editor} selection={selection} disabled={readonly} run={run} onImage={openImage} onLink={openLink} onComment={onComment} onReplaceImage={replaceImage} onImageSize={imageSize} onImageProperties={imageProperties} />
           <WordLinkMenu editor={editor} selection={selection} editing={dialog === "link"} setEditing={open => setDialog(open ? "link" : null)} run={run} />
