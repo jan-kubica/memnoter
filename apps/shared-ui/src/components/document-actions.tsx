@@ -1,5 +1,5 @@
 import { DocumentIcon, documentKinds, documentDownloadName } from "@/lib/document-kinds";
-import { useId, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Ellipsis, FolderInput, FolderPlus, Maximize2, PanelRight, Pencil, Trash2 } from "lucide-react";
 import { deleteDocument, renameDocument, type DocumentRecord } from "@/lib/documents";
@@ -9,12 +9,9 @@ import { documentsKey } from "@/lib/use-documents";
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from "./ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from "./ui/dialog";
-import { Field, FieldError, FieldGroup } from "./ui/field";
-import { Input } from "./ui/input";
-import { Label } from "./ui/label";
+import { NameDialog } from "./name-dialog";
 import { Button } from "./ui/button";
 export function RenameDocumentDialog({ doc, onClose }: { doc: DocumentRecord; onClose: () => void }) {
-  const id = useId();
   const client = useQueryClient();
   const [original] = useState(() => documentName(doc.name));
   const [name, setName] = useState(original);
@@ -29,26 +26,17 @@ export function RenameDocumentDialog({ doc, onClose }: { doc: DocumentRecord; on
       onClose();
     },
   });
-  return <Dialog open onOpenChange={open => { if (!open && !mutation.isPending) onClose(); }}><DialogContent showCloseButton={!mutation.isPending}>
-    <form onSubmit={event => {
-      event.preventDefault();
-      if (mutation.isPending || !name.trim()) return;
-      // The input already contains the stem. A second suffix may belong to the name.
+  return <NameDialog open renaming subject={documentKinds[doc.kind].subject} name={name}
+    pending={mutation.isPending} error={mutation.error?.message} onClose={onClose}
+    onNameChange={value => {
+      if (mutation.isError) mutation.reset();
+      setName(value);
+    }}
+    onSave={() => {
+      // Only the stem is editable. A second suffix may belong to the name.
       if (name === original) return onClose();
       mutation.mutate(documentDownloadName(name.trim(), doc.kind));
-    }}>
-      <DialogHeader><DialogTitle>{doc.kind === "pdf" ? "Rename PDF" : "Rename document"}</DialogTitle></DialogHeader>
-      <FieldGroup className="pb-2 pt-4">
-        <Field data-invalid={!!mutation.error}>
-          <Label htmlFor={id}>Name</Label>
-          <Input id={id} autoFocus value={name} onChange={event => { if (mutation.isError) mutation.reset(); setName(event.target.value); }} disabled={mutation.isPending} required
-            aria-invalid={!!mutation.error} aria-describedby={mutation.error ? `${id}-error` : undefined} />
-          <FieldError id={`${id}-error`}>{mutation.error?.message}</FieldError>
-        </Field>
-      </FieldGroup>
-      <DialogFooter><DialogClose render={<Button variant="outline" disabled={mutation.isPending}>Cancel</Button>} /><Button type="submit" disabled={mutation.isPending || !name.trim()}>{mutation.isPending ? "Renaming…" : "Rename"}</Button></DialogFooter>
-    </form>
-  </DialogContent></Dialog>;
+    }} />;
 }
 
 type RowMenuItems = (
@@ -100,8 +88,8 @@ export function DocumentActions({ doc, children, disabled, highlight, onOpen, al
     {action === "rename" && <RenameDocumentDialog doc={doc} onClose={() => setAction(null)} />}
     <Dialog open={action === "delete"} onOpenChange={open => { if (!open && !mutation.isPending) setAction(null); }}><DialogContent showCloseButton={!mutation.isPending}>
       <form onSubmit={event => { event.preventDefault(); if (!mutation.isPending) mutation.mutate(); }}>
-        <DialogHeader><DialogTitle>Delete {documentKinds[doc.kind].editable ? "document" : "PDF"}?</DialogTitle>
-          <DialogDescription>“{documentName(doc.name)}” will be removed from every device. This cannot be undone.</DialogDescription>
+        <DialogHeader><DialogTitle>Delete {documentKinds[doc.kind].subject}?</DialogTitle>
+          <DialogDescription>“{doc.name}” will be removed from every device. This cannot be undone.</DialogDescription>
         </DialogHeader>
         {mutation.error && <p role="alert" className="py-2 text-sm text-destructive">{mutation.error.message}</p>}
         <DialogFooter><DialogClose render={<Button variant="outline" disabled={mutation.isPending}>Cancel</Button>} /><Button type="submit" variant="destructive" disabled={mutation.isPending}>{mutation.isPending ? "Deleting…" : documentKinds[doc.kind].editable ? "Delete document" : "Delete PDF"}</Button></DialogFooter>

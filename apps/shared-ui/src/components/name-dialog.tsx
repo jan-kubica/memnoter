@@ -6,7 +6,7 @@ import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
 export function NameDialog({ subject, open, renaming, name, onNameChange, onClose, onSave, pending, error, placeholder }: {
-  subject: "folder" | "module";
+  subject: string;
   open: boolean;
   renaming: boolean;
   name: string;

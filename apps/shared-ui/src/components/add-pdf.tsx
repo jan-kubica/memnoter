@@ -34,9 +34,9 @@ export function receiveDocumentDrop(event: DragEvent, moduleId?: string | null) 
 }
 export const addFilesLabel = "Add files…";
 export const newDocumentLabels = {
-  docx: "New Word document",
-  pptx: "New PowerPoint presentation",
-  latex: "New LaTeX document",
+  docx: `New ${documentKinds.docx.subject}`,
+  pptx: `New ${documentKinds.pptx.subject}`,
+  latex: `New ${documentKinds.latex.subject}`,
 };
 
 const PICK_PDFS_EVENT = "memnoter:pick-pdfs";
@@ -57,7 +57,7 @@ export function AddPdf() {
   const navigate = useNavigate();
   const location = useRouterState({ select: state => state.location });
   const matches = useRouterState({ select: state => state.matches });
-  const { data: modules = [] } = useModules();
+  const { data: modules = [], isPending, error, refetch } = useModules();
   const client = useQueryClient();
   const { data: documents = [] } = useDocuments();
   useEffect(() => {
@@ -182,10 +182,15 @@ export function AddPdf() {
           </Button>}
           {modules.map(module => <Button key={module.id} variant="ghost" className="min-w-0 justify-start" disabled={busy}
             onClick={() => void add(module.id, pending?.files ?? [], pending?.create)}>
-            <FolderInput className="text-muted-foreground" /><MiddleTruncate text={module.name} />
+            <FolderInput className="text-muted-foreground" /><MiddleTruncate text={module.name || "Untitled module"} />
           </Button>)}
         </div>}
-        {moduleRequired && !modules.length && <p className="text-sm text-muted-foreground">Create a module first.</p>}
+        {isPending && <p role="status" className="text-sm text-muted-foreground">Loading modules…</p>}
+        {error && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+          Could not load modules.
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => void refetch()}>Retry</Button>
+        </div>}
+        {moduleRequired && !modules.length && !isPending && !error && <p className="text-sm text-muted-foreground">Create a module first.</p>}
       </DialogContent>
     </Dialog>
   </>;

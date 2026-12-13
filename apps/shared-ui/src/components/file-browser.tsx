@@ -877,7 +877,7 @@ export function FileBrowser({
               <FileRootDropTarget scope={moduleId} enabled={canDropAtRoot(moduleId)} tall />
             </div> : <div className="space-y-5">
               {orderedScopes.map((scope, index, list) => {
-                const title = docsByModule.get(scope)?.[0]?.moduleName || modules.find(module => module.id === scope)?.name || "Unassigned";
+                const title = scope === null ? "Unassigned" : (modules.find(module => module.id === scope)?.name ?? docsByModule.get(scope)?.[0]?.moduleName) || "Untitled module";
                 return <section key={scope ?? "unassigned"} aria-label={title} className="relative">
                   {scope !== null && <h2 className="relative mb-1 text-sm font-semibold">
                     {(scope && renderModuleHeading?.(scope, title, `${rowInteraction} block truncate rounded-md px-2 py-1.5`))
@@ -941,7 +941,7 @@ export function FileBrowser({
         {destinations(null, 1)}
         {moduleDestinations.map(({ id, name }) => <Button key={id ?? "unassigned"} variant="ghost" disabled={busy} className="w-full justify-start"
           onClick={() => moveToScope(moving, id)}>
-          <FolderInput className="text-muted-foreground" /><MiddleTruncate text={name} />
+          <FolderInput className="text-muted-foreground" /><MiddleTruncate text={name || "Untitled module"} />
         </Button>)}
       </div>}
       {moving && (folderMutation.error || folderPlaceMutation.error || documentMove.error) && <p role="alert" className="text-sm text-destructive">{(folderMutation.error ?? folderPlaceMutation.error ?? documentMove.error)?.message}</p>}

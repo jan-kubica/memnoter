@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { navigateColours } from "./colour-navigation";
 import { useContext, useState, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { menuRowClass, surfaceClass } from "@/components/ui/surface";
@@ -41,7 +43,7 @@ export function Picker({
     </Popover.Root>
   );
 }
-export const colourSwatchClass = "size-5 max-w-full rounded-sm shadow-sm inset-ring inset-ring-foreground/15 outline-none hover:ring-2 hover:ring-primary focus-visible:ring-2 focus-visible:ring-primary aria-pressed:ring-2 aria-pressed:ring-foreground aria-pressed:ring-offset-1 aria-pressed:ring-offset-popover";
+export const colourSwatchClass = "colour-swatch size-5 max-w-full rounded-sm shadow-sm inset-ring inset-ring-foreground/15 outline-none hover:ring-2 hover:ring-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:aria-pressed:ring-primary aria-pressed:ring-2 aria-pressed:ring-foreground aria-pressed:ring-offset-1 aria-pressed:ring-offset-popover";
 
 const palette = [
   "000000",
@@ -152,11 +154,11 @@ export function ColourPicker({
 }) {
   const [open, setOpen] = useState(false);
   const content = (close: () => void) => (
-        <div className={`w-60 max-w-full ${className ?? ""}`}>
+        <div onKeyDown={navigateColours} className={`w-60 max-w-full [&>.grid]:grid-cols-[repeat(auto-fit,minmax(1.25rem,1fr))] ${className ?? ""}`}>
           {beforePalette?.(close)}
           <button
             type="button"
-            className={`${menuRowClass} mb-2`}
+            className={cn(menuRowClass, "mb-2 whitespace-normal text-left")}
             onClick={() => {
               onChange(null);
               close();
@@ -170,6 +172,7 @@ export function ColourPicker({
                 key={value}
                 type="button"
                 aria-label={`#${value}`}
+                title={`#${value}`}
                 aria-pressed={colour?.toUpperCase() === value}
                 className={colourSwatchClass}
                 style={{ backgroundColor: `#${value}` }}
@@ -181,7 +184,7 @@ export function ColourPicker({
             ))}
           </div>
           {!highlight && (
-            <label className="mt-3 flex items-center justify-between text-sm">
+            <label className="mt-3 flex flex-wrap items-center justify-between gap-1 whitespace-normal text-sm">
               Custom colour
               <input
                 type="color"

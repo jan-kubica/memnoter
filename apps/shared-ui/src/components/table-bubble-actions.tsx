@@ -84,7 +84,7 @@ export function TableActionButtons({ enabled, run, align, alignment, fullWidth, 
     <div role="group" aria-label="Table alignment" className="flex items-center gap-0.5">
       <span aria-hidden="true" className="h-4 w-px bg-border mx-1" />
       {tableAlignments.map(([value, label, Icon]) => <IconTooltip key={value} label={label} hint={notesShortcuts ? formatKeys(action(`table.align.${value}`).keys) : undefined}>
-        <Button size="icon-sm" variant="ghost" aria-label={label} aria-pressed={alignment === value} disabled={fullWidth} className={alignment === value ? "bg-accent text-accent-foreground" : ""} onClick={() => align(value)}><Icon /></Button>
+        <Button size="icon-sm" variant={alignment === value ? "pressed" : "ghost"} aria-label={label} aria-pressed={alignment === value} disabled={fullWidth} className="focus-visible:ring-0 focus-visible:inset-ring-2 focus-visible:inset-ring-ring" onClick={() => align(value)}><Icon /></Button>
       </IconTooltip>)}
     </div>
     {[tableActions.slice(0, 2), tableActions.slice(2, 6), tableActions.slice(6)].map((group, groupIndex) => {
@@ -94,6 +94,7 @@ export function TableActionButtons({ enabled, run, align, alignment, fullWidth, 
         <span aria-hidden="true" className="h-4 w-px bg-border mx-1" />
         {visible.map(([label, command, icon]) => <IconTooltip key={command} label={label} hint={notesShortcuts ? formatKeys(action(`table.${command}`).keys) : undefined}>
           <Button size="icon-sm" variant="ghost" aria-label={label}
+            className={`focus-visible:ring-0 focus-visible:inset-ring-2 focus-visible:inset-ring-ring ${groupIndex === 2 ? "hover:bg-destructive/10 hover:text-destructive focus-visible:text-destructive" : ""}`}
             disabled={!enabled(command)} onClick={() => run(command)}>
             {icon}
           </Button>

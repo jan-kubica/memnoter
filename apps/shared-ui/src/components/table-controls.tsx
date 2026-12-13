@@ -48,7 +48,8 @@ export function TableControls({ editor, notesShortcuts }: { editor: Editor; note
     const over = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (overlay.current?.contains(target)) return;
+      // Don't retarget a focused button when the pointer crosses another table.
+      if (overlay.current?.contains(target) || overlay.current?.contains(document.activeElement)) return;
       const table = root.contains(target) ? target.closest("table") : null;
       if (!table && hovered?.isConnected) {
         const rect = hovered.getBoundingClientRect();
@@ -59,7 +60,18 @@ export function TableControls({ editor, notesShortcuts }: { editor: Editor; note
       hovered = table;
       schedule();
     };
-    const leave = () => { hovered = null; schedule(); };
+    const leave = () => {
+      if (!overlay.current?.contains(document.activeElement)) hovered = null;
+      schedule();
+    };
+    const blurControls = (event: FocusEvent) => {
+      const controls = overlay.current;
+      if (!(event.target instanceof Node) || !controls?.contains(event.target)) return;
+      if (event.relatedTarget instanceof Node && controls.contains(event.relatedTarget)) return;
+      hovered = null;
+      schedule();
+    };
+    document.addEventListener("focusout", blurControls);
     editor.on("transaction", schedule).on("focus", schedule).on("blur", schedule);
     document.addEventListener("pointermove", over);
     document.addEventListener("pointerleave", leave);
@@ -74,6 +86,7 @@ export function TableControls({ editor, notesShortcuts }: { editor: Editor; note
       cancelAnimationFrame(frame);
       observer.disconnect();
       editor.off("transaction", schedule).off("focus", schedule).off("blur", schedule);
+      document.removeEventListener("focusout", blurControls);
       document.removeEventListener("pointermove", over);
       document.removeEventListener("pointerleave", leave);
       document.removeEventListener("scroll", schedule, true);
@@ -98,12 +111,12 @@ export function TableControls({ editor, notesShortcuts }: { editor: Editor; note
   };
   return createPortal(<div ref={overlay} data-table-controls onMouseDown={event => event.preventDefault()}>
     <IconTooltip label="Add column">
-      <button type="button" className="table-edge table-edge-column bg-muted text-muted-foreground hover:bg-control-accent/15 hover:text-link focus-visible:bg-control-accent/15 focus-visible:text-link" aria-label="Add column" style={{ left: right + 6, top, height: bottom - top }} onClick={() => append(true)}><Plus size={14} /></button>
+      <button type="button" className="table-edge table-edge-column bg-muted text-muted-foreground hover:bg-control-accent/15 hover:text-link focus-visible:bg-control-accent/15 focus-visible:text-link focus-visible:outline-hidden focus-visible:inset-ring-2 focus-visible:inset-ring-ring" aria-label="Add column" style={{ left: right + 6, top, height: bottom - top }} onClick={() => append(true)}><Plus size={14} /></button>
     </IconTooltip>
     <IconTooltip label="Add row" hint="Tab in last cell">
-      <button type="button" className="table-edge table-edge-row bg-muted text-muted-foreground hover:bg-control-accent/15 hover:text-link focus-visible:bg-control-accent/15 focus-visible:text-link" aria-label="Add row" style={{ left, top: rowTop, width: right - left }} onClick={() => append(false)}><Plus size={14} /></button>
+      <button type="button" className="table-edge table-edge-row bg-muted text-muted-foreground hover:bg-control-accent/15 hover:text-link focus-visible:bg-control-accent/15 focus-visible:text-link focus-visible:outline-hidden focus-visible:inset-ring-2 focus-visible:inset-ring-ring" aria-label="Add row" style={{ left, top: rowTop, width: right - left }} onClick={() => append(false)}><Plus size={14} /></button>
     </IconTooltip>
-    {caret && <div role="toolbar" aria-label="Table actions" className="table-caret-toolbar floating-surface bg-popover text-popover-foreground shadow-md" style={{ left: Math.max(8, Math.min(left, window.innerWidth - 464)), top: toolbarTop, transform: above ? "translateY(-100%)" : undefined }}>
+    {caret && <div role="toolbar" aria-label="Table actions" className="table-caret-toolbar max-h-[min(4.5rem,45dvh)] overflow-y-auto overscroll-contain floating-surface bg-popover text-popover-foreground shadow-md" style={{ left: Math.max(8, Math.min(left, window.innerWidth - 464)), top: toolbarTop, transform: above ? "translateY(-100%)" : undefined }}>
       <TableBubbleActions editor={editor} notesShortcuts={notesShortcuts} />
     </div>}
   </div>, editor.view.dom.parentElement ?? document.body);

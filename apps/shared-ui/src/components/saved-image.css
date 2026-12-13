@@ -41,10 +41,26 @@
   position: fixed;
   visibility: hidden;
   z-index: var(--z-popup);
-  width: min(14.5rem, calc(100vw - 16px));
+  width: min(18rem, calc(100vw - 16px));
   max-height: calc(100dvh - 16px);
   overflow: auto;
   grid-template-columns: minmax(0, 1fr);
+}
+
+.note-image-description label {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.note-image-description label input {
+  min-width: 0;
+  font-size: 0.875rem;
+}
+.note-image-description input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+@media (any-pointer: coarse) {
+  .note-image-description label input { min-height: 44px; font-size: 16px; }
 }
 
 [data-anchor-hidden]:has(> .note-image-actions-menu) {

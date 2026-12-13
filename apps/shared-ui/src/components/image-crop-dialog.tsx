@@ -57,8 +57,8 @@ export function CropDialog({ image, onCancel, onSave }: {
 
   return (
     <Dialog open onOpenChange={open => { if (!open && !saving) onCancel(); }}>
-      <DialogContent className="image-crop-dialog block sm:max-w-none" showCloseButton={false}>
-        <DialogHeader className="mb-4">
+      <DialogContent className="image-crop-dialog block overscroll-contain any-pointer-coarse:px-6 sm:max-w-none" showCloseButton={false}>
+        <DialogHeader className="mb-4 any-pointer-coarse:mb-6">
           <DialogTitle>Crop image</DialogTitle>
           <DialogDescription>Drag any edge or corner to crop, or drag inside the area to reposition it.</DialogDescription>
         </DialogHeader>
@@ -73,9 +73,9 @@ export function CropDialog({ image, onCancel, onSave }: {
             </div>
           </div>
         </div>
-        {confirmStill && <p role="alert" className="mt-4 text-sm">Cropping saves a still image. Any animation will be lost.</p>}
-        {error && <p className="image-crop-error mt-4 text-sm text-destructive" role="alert">{error}</p>}
-        <DialogFooter className="image-crop-actions">
+        {confirmStill && <p role="alert" className="mt-4 text-sm any-pointer-coarse:mt-6">Cropping saves a still image. Any animation will be lost.</p>}
+        {error && <p className="image-crop-error mt-4 text-sm text-destructive any-pointer-coarse:mt-6" role="alert">{error}</p>}
+        <DialogFooter className="image-crop-actions flex-row flex-wrap justify-end any-pointer-coarse:mt-2 any-pointer-coarse:[&_button]:min-h-11">
           <Button variant="ghost" onClick={onCancel} disabled={saving}>Cancel</Button>
           <Button onClick={() => void save()} disabled={saving || uncropped}>{saving ? "Saving…" : confirmStill ? "Save still image" : "Apply crop"}</Button>
         </DialogFooter>
