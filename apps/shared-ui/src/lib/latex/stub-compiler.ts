@@ -1,5 +1,7 @@
 import type { LatexCompiler } from "./project";
-import pdfUrl from "../../../tests/fixtures/latex/main.pdf?url";
+// Keep the sample in the module so closing the editor during compilation
+// cannot interrupt a separate fixture request in WebKit.
+import pdfUrl from "../../../tests/fixtures/latex/main.pdf?url&inline";
 export const sampleCompiler: LatexCompiler = {
   async compile(project, signal) {
     const start = performance.now();
