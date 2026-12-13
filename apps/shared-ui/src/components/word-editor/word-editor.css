@@ -203,20 +203,22 @@
 
 .word-editor .layout-page { contain: layout style paint; }
 
-.word-formatting-toolbar { gap: 16px; height: 36px; overflow: visible; }
+.word-formatting-toolbar { --group-gap: 16px; gap: var(--group-gap); height: 36px; overflow: visible; }
 .word-tool-group { display: flex; flex: none; align-items: center; gap: 4px; }
-.word-menu-zoom { display: none; }
-.word-reader-tools .word-header-zoom { display: none; }
-.word-reader-tools .word-menu-zoom { display: flex; }
-@media (max-width: 1100px) {
-  .word-header-zoom { display: none; }
-  .word-menu-zoom { display: flex; }
+.word-formatting-toolbar > .word-tool-group + .word-tool-group { position: relative; }
+.word-formatting-toolbar > .word-tool-group + .word-tool-group::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--group-gap) / -2);
+  width: 1px;
+  height: 16px;
+  background: var(--border);
 }
 @container (max-width: 900px) {
-  .word-formatting-toolbar { gap: 12px; }
+  .word-formatting-toolbar { --group-gap: 12px; }
 }
 @container (max-width: 680px) {
-  .word-formatting-toolbar { gap: 8px; }
+  .word-formatting-toolbar { --group-gap: 8px; }
 }
 .word-reader-tools > span { flex: 1 1 auto; min-width: 0; }
 
