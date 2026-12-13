@@ -1,3 +1,4 @@
+import { readPdfSearchText } from "@/lib/pdf-page-requests";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { ChevronDown, ChevronUp, Search } from "lucide-react";
@@ -11,26 +12,24 @@ export function usePdfFind(pdf: PDFDocumentProxy | null, root: RefObject<HTMLDiv
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [texts, setTexts] = useState<string[]>([]);
-  const [failure, setFailure] = useState("");
+  const [failed, setFailed] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const [current, setCurrent] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const cache = useRef<{ pdf: PDFDocumentProxy; texts: string[] } | null>(null);
-  useEffect(() => { setOpen(false); setQuery(""); setTexts([]); cache.current = null; }, [pdf]);
+  useEffect(() => { setOpen(false); setQuery(""); setTexts([]); setFailed(0); setCurrent(0); cache.current = null; }, [pdf]);
   useEffect(() => {
     if (!pdf || !open || cache.current?.pdf === pdf) return;
     let cancelled = false;
-    setFailure("");
-    void (async () => {
-      const result: string[] = [];
-      for (let page = 1; page <= pdf.numPages; page++) {
-        if (cancelled) return;
-        const content = await (await pdf.getPage(page)).getTextContent();
-        result.push(content.items.map(item => "str" in item ? item.str + (item.hasEOL ? "\n" : "") : "").join(""));
-      }
-      if (!cancelled) { cache.current = { pdf, texts: result }; setTexts(result); }
-    })().catch(error => { if (!cancelled) setFailure(String(error)); });
+    setFailed(0);
+    void readPdfSearchText(pdf, () => cancelled).then(result => {
+      if (!result || cancelled) return;
+      if (!result.failed) cache.current = { pdf, texts: result.texts };
+      setTexts(result.texts);
+      setFailed(result.failed);
+    });
     return () => { cancelled = true; };
-  }, [pdf, open]);
+  }, [pdf, open, attempt]);
   const matches = useMemo(() => {
     if (!open || !query) return [];
     const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"), "gi");
@@ -71,7 +70,10 @@ export function usePdfFind(pdf: PDFDocumentProxy | null, root: RefObject<HTMLDiv
     <input ref={input} aria-label="Find in PDF" placeholder="Find" className="h-7 min-w-0 flex-1 rounded-md bg-muted px-2 text-sm outline-none placeholder:text-muted-foreground" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={query} onChange={event => { setQuery(event.target.value); setCurrent(0); }} onKeyDown={event => {
       if (["Enter", "ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); step(event.key === "ArrowUp" || event.shiftKey ? -1 : 1); }
     }} />
-    <span role="status" className="shrink-0 text-xs text-muted-foreground tabular-nums">{failure ? "Search failed" : query && cache.current?.pdf !== pdf ? "Searching…" : `${selected ? current + 1 : 0} / ${matches.length}`}</span>
+    <span role="status" className="shrink-0 text-xs text-muted-foreground tabular-nums">{!failed && query && cache.current?.pdf !== pdf ? "Searching…" : `${selected ? current + 1 : 0} / ${matches.length}`}</span>
+    {failed > 0 && <button className="text-xs underline" onClick={() => { setCurrent(0); setAttempt(value => value + 1); }}>
+      {failed} {failed === 1 ? "page" : "pages"} skipped. Retry
+    </button>}
     <ToolButton label="Previous PDF match" hint={formatKeys(action("find.previous").keys)} size="icon-xs" disabled={!matches.length} onClick={() => step(-1)}><ChevronUp /></ToolButton>
     <ToolButton label="Next PDF match" hint={formatKeys(action("find.next").keys)} size="icon-xs" disabled={!matches.length} onClick={() => step(1)}><ChevronDown /></ToolButton>
   </div>;

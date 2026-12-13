@@ -26,9 +26,12 @@ export function PresentationHistory({ editor }: { editor: PptxEditorInstance }) 
   const state = usePresentationValue(editor, historyValue);
   return <div className="flex items-center gap-0.5"><ToolButton label="Undo" hint={presentationHint("undo")} disabled={!state.undo || state.mode === "view"} onClick={() => editor.exec({ type: "undo" })}><Undo2 /></ToolButton><ToolButton label="Redo" hint={presentationHint("redo")} disabled={!state.redo || state.mode === "view"} onClick={() => editor.exec({ type: "redo" })}><Redo2 /></ToolButton></div>;
 }
-const zoomValue = (s: EditorSnapshot) => ({ zoom: s.zoom, fit: s.fitZoom, ready: s.status === "ready", mode: s.mode, sections: s.sections ?? [] });
+const zoomValue = (s: EditorSnapshot) => ({ zoom: s.zoom, fit: s.fitZoom, ready: s.status === "ready", hasHidden: s.slides.some(slide => slide.hidden), mode: s.mode, sections: s.sections ?? [] });
 export function PresentationControls({ editor, doc, flush, present, find, beside }: { editor: PptxEditorInstance; doc: DocumentRecord; flush: () => Promise<boolean>; present: (from: "start" | "current") => void; find: (replace: boolean) => void; beside: ReactNode }) {
   const state = usePresentationValue(editor, zoomValue);
+  const print = (includeHidden = false) => {
+    void printPresentation(editor, { includeHidden }).catch(error => toast.error(error instanceof Error ? error.message : String(error)));
+  };
   const [footer, setFooter] = useState(false);
   return <div className="ml-auto flex shrink-0 items-center gap-1">
     <Menu label={state.fit ? "Fit" : `${Math.round(state.zoom * 100)}%`} ariaLabel="Zoom"><DropdownMenuItem onClick={() => editor.setZoom("fit")}><MenuIcon icon={Maximize} />Fit<ShortcutHint id="fit" /></DropdownMenuItem>{[50, 75, 100, 125, 150, 200].map(value => <DropdownMenuItem key={value} onClick={() => editor.setZoom(value / 100)}><MenuIcon icon={ZoomIn} />{value}%</DropdownMenuItem>)}</Menu>
@@ -40,7 +43,8 @@ export function PresentationControls({ editor, doc, flush, present, find, beside
       <DropdownMenuItem disabled={!state.ready} onClick={() => find(false)}><MenuIcon icon={Search} />Find in presentation<ShortcutHint id="find" /></DropdownMenuItem>
       <DropdownMenuItem disabled={!state.ready || state.mode === "view"} onClick={() => find(true)}><MenuIcon icon={Replace} />Find and replace<ShortcutHint id="replace" /></DropdownMenuItem>
       <DropdownMenuItem onClick={async () => { if (await flush()) await downloadDocument({ id: doc.id }); }}><MenuIcon icon={Download} />Download PowerPoint</DropdownMenuItem>
-      <DropdownMenuItem onClick={() => { void printPresentation(editor).catch(error => toast.error(String(error instanceof Error ? error.message : error))); }}><MenuIcon icon={Printer} />Print / Save as PDF<ShortcutHint id="print" /></DropdownMenuItem>
+      <DropdownMenuItem onClick={() => print()}><MenuIcon icon={Printer} />Print / Save as PDF<ShortcutHint id="print" /></DropdownMenuItem>
+      {state.hasHidden && <DropdownMenuItem onClick={() => print(true)}><MenuIcon icon={Printer} />Print including hidden slides</DropdownMenuItem>}
       <DropdownMenuSeparator />
       <DropdownMenuItem disabled={state.mode === "view"} onClick={() => setFooter(true)}><MenuIcon icon={PanelBottom} />Slide numbers and footer</DropdownMenuItem>
     </Menu>

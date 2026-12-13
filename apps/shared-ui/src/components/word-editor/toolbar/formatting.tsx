@@ -49,7 +49,8 @@ import { InlineCaption, captionAction, captionTarget, useWordCaptions } from "..
 import { WordContextMenu } from "../context-menu";
 import { WordLinkMenu } from "../link-menu";
 import { ContextTools } from "./context-tools";
-import { insertImageFile } from "../insert-image";
+import { insertImageFiles } from "../insert-image";
+import { captureSymbolTarget } from "../story-edit";
 import { ImageDescriptionDialog } from "./image-description";
 import { ImageSizeDialog } from "./image-size";
 import { caretSectionIndex } from "./section";
@@ -61,6 +62,7 @@ import { StyleFontControls } from "./style-font";
 export function WordToolbar(props: WordControlsProps) {
   const { editor, selection, mode, disabled, onComment, ready, findNavigation, canUndo, canRedo } = props;
   const [dialog, setDialog] = useState<"link" | "page" | "symbol" | "image" | "image-size" | null>(null);
+  const symbolTarget = useRef<ReturnType<typeof captureSymbolTarget>>(null);
   const [sectionScope, setSectionScope] = useState<"all" | "section">("all");
   const imageInput = useRef<HTMLInputElement>(null);
   const row = useRef<HTMLDivElement>(null);
@@ -370,7 +372,10 @@ export function WordToolbar(props: WordControlsProps) {
                 <TablePicker disabled={readonly} icon={<Table className="size-4" />} insert={(rows, columns) => run(commands.insertTable(rows, columns))} />
               </>}
               <InsertLayoutMenus editor={editor} disabled={readonly} onComment={onComment} run={run}
-                openDialog={setDialog} onCaption={openCaption} scope={sectionScope} setScope={setSectionScope}
+                openDialog={next => {
+                  if (next === "symbol") symbolTarget.current = captureSymbolTarget(editor);
+                  setDialog(next);
+                }} onCaption={openCaption} scope={sectionScope} setScope={setSectionScope}
                 collapsed={compactInsert} narrow={narrow} onLink={openLink} onImage={openImage} />
               {compactSpacing && <Menu label="More tools" icon={<MoreHorizontal className="size-4" />} chevron={false} disabled={readonly}>
                 {compactFont && <StyleFontControls editor={editor} selection={selection} disabled={readonly} run={run} controls="font-menu" />}
@@ -406,7 +411,7 @@ export function WordToolbar(props: WordControlsProps) {
               if (file && view) {
                 const replaceAt = replacingImage.current ? imageTarget.current?.pos : undefined;
                 replacingImage.current = false;
-                void insertImageFile(view, file, replaceAt);
+                void insertImageFiles(view, [file], replaceAt);
               }
               event.target.value = "";
             }}
@@ -442,27 +447,18 @@ export function WordToolbar(props: WordControlsProps) {
             {dialog === "symbol" && (
               <InsertSymbolDialog
                 isOpen
-                onClose={() => setDialog(null)}
+                onClose={() => { symbolTarget.current = null; setDialog(null); }}
                 onInsert={(text) => {
-                  const engine = editor.current?.getEditor();
-                  const view = engine?.getView();
-                  if (view && engine) {
-                    const end = view.state.selection.from + text.length;
-                    const inserted = engine.replaceCanonicalStoryText({
-                      view,
-                      story: "main",
-                      intent: {
-                        from: view.state.selection.from,
-                        to: view.state.selection.to,
-                        text,
-                      },
-                    });
-                    setDialog(null);
-                    requestAnimationFrame(() => {
-                      if (inserted && !view.isDestroyed) view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, end)));
-                      editor.current?.focus();
-                    });
-                  } else setDialog(null);
+                  const inserted = !readonly && isWriteAdmitted() && symbolTarget.current?.(text);
+                  symbolTarget.current = null;
+                  setDialog(null);
+                  if (!inserted) { toast.error("Could not insert symbol"); return; }
+                  const { view, end } = inserted;
+                  requestAnimationFrame(() => {
+                    if (view.isDestroyed) return;
+                    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, end)));
+                    view.focus();
+                  });
                 }}
               />
             )}

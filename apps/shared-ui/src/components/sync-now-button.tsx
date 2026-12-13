@@ -8,9 +8,9 @@ import { syncNow, syncStatusStore } from "@/lib/sync/manager";
 const lastSyncedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 export function SyncNowButton() {
-  const { account, state, error, lastSyncedAt } = useSelector(syncStatusStore, (status) => status);
+  const { account, state, error, lastSyncedAt, signOutFailed } = useSelector(syncStatusStore, (status) => status);
   const [starting, setStarting] = useState(false);
-  if (!account) return null;
+  if (!account || signOutFailed) return null;
 
   const busy = starting || state === "connecting" || state === "syncing";
   let label = "Sync now";

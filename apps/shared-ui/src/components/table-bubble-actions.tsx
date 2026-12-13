@@ -22,7 +22,22 @@ export const tableActions = [
 
 export const tableAlignments = [["left", "Align left", AlignLeft], ["center", "Align center", AlignCenter], ["right", "Align right", AlignRight]] as const;
 
+function selectedTable(editor: Editor) {
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth > 0; depth--) {
+    if ($from.node(depth).type.name !== "table") continue;
+    const dom = editor.view.nodeDOM($from.before(depth));
+    return dom instanceof HTMLTableElement ? dom : dom instanceof HTMLElement ? dom.querySelector("table") : null;
+  }
+  return null;
+}
+
+function fullWidthTable(table: HTMLTableElement | null) {
+  return !table || table.getBoundingClientRect().width >= (table.parentElement?.clientWidth ?? 0) - 1;
+}
+
 export function alignTable(editor: Editor, value: typeof tableAlignments[number][0]) {
+  if (fullWidthTable(selectedTable(editor))) return false;
   const history = yUndoPluginKey.getState(editor.state)?.undoManager;
   history?.stopCapturing();
   const ran = editor.chain().focus().updateAttributes("table", { alignment: value === "left" ? null : value }).run();
@@ -41,20 +56,13 @@ export function TableBubbleActions({ editor, embedded = false, notesShortcuts = 
     let frame = 0;
     const measure = () => {
       frame = 0;
-      setFullWidth(!table || table.getBoundingClientRect().width >= (container?.clientWidth ?? 0) - 1);
+      setFullWidth(fullWidthTable(table));
     };
     const observer = new ResizeObserver(() => {
       if (!frame) frame = requestAnimationFrame(measure);
     });
     const trackTable = () => {
-      const { $from } = editor.state.selection;
-      let selected: HTMLTableElement | null = null;
-      for (let depth = $from.depth; depth > 0; depth--) {
-        if ($from.node(depth).type.name !== "table") continue;
-        const dom = editor.view.nodeDOM($from.before(depth));
-        if (dom instanceof HTMLElement) selected = dom.querySelector("table");
-        break;
-      }
+      const selected = selectedTable(editor);
       const parent = selected?.parentElement ?? null;
       if (selected === table && parent === container) return;
       observer.disconnect();

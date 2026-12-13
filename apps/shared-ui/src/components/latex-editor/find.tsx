@@ -27,7 +27,7 @@ export function LatexFind({ view, close, request, readOnly, ref }: {
     input.current?.select();
   }, [request]);
   useEffect(() => {
-    view.current?.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: term, replace: replacement, caseSensitive: matchCase, wholeWord: whole })) }); count();
+    view.current?.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: term, replace: replacement, literal: true, caseSensitive: matchCase, wholeWord: whole })) }); count();
   }, [view, term, replacement, matchCase, whole]);
   useEffect(() => {
     const editor = view.current; if (!editor || !term) return;

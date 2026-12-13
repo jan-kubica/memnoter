@@ -43,6 +43,8 @@ class WordDocumentSession {
   hasPendingChanges: (() => boolean) | null = null;
   isComposing: (() => boolean) | null = null;
   detachedCapture: { generation: number; promise: Promise<ArrayBuffer | null> } | null = null;
+  private retryCapture: Serializer | null = null;
+  private lastSavedId: string | null = null;
   generation = 0;
   savedGeneration = 0;
   unpublished = false;
@@ -178,16 +180,19 @@ class WordDocumentSession {
   }
   // Start serialization before React destroys the editor; the session owns the
   // resulting bytes and write even after its view has gone away.
-  detach(serializer?: Serializer) {
+  detach(serializer?: Serializer, captureSnapshot?: () => Serializer | null) {
     if (serializer && this.serializer !== serializer) return Promise.resolve(true);
     // Dirty canonical state may precede a host change notification, including
     // edits made while an earlier serialization is still in flight.
     if (this.hasPendingChanges?.()) { this.generation++; this.update({ pending: true }); }
     if (this.serializer && this.generation > this.savedGeneration) {
-      const capture = this.serializer;
-      // Convert synchronous throws into save failures and keep the last good bytes.
-      let promise: Promise<ArrayBuffer | null>;
-      try { promise = this.serialize(capture); } catch (error) { promise = Promise.reject(error); }
+      // Retain a retryable snapshot, not just the first serialization promise.
+      // The mounted editor will no longer be available on retry.
+      // Other adapters dispose their live serializers immediately on detach.
+      // Only a snapshot factory can promise a retry after that teardown.
+      try { this.retryCapture = captureSnapshot?.() ?? null; }
+      catch { this.retryCapture = null; }
+      const promise = this.serialize(this.retryCapture ?? this.serializer);
       void promise.catch(() => {});
       this.detachedCapture = { generation: this.generation, promise };
     }
@@ -207,12 +212,22 @@ class WordDocumentSession {
       }
     }, 60000);
   }
+  async flushForDownload() {
+    // Conflict recovery can reload the remote original before flush returns.
+    // Keep the receipt for the edits visible when Download was requested.
+    const before = this.savedGeneration;
+    const visibleId = (this.conflict ?? this.record).id;
+    if (!await this.flush()) throw new Error(this.snapshot.error ?? "Could not save document");
+    return this.savedGeneration !== before && this.lastSavedId ? this.lastSavedId : visibleId;
+  }
   flush(publish = false, mode: SaveMode = "immediate"): Promise<boolean> {
     if (mode === "background" && this.isComposing?.()) return Promise.resolve(false);
     if (publish) { clearTimeout(this.idle); this.idle = undefined; }
     clearTimeout(this.timer); clearTimeout(this.retry); clearTimeout(this.maximum); this.maximum = undefined; this.cancelIdle();
     if (this.saving) return this.saving.then(ok => ok || this.detachedCapture ? this.flush(publish, mode) : false);
     if (suspended) return Promise.resolve(!this.snapshot.pending);
+    // A visibility flush isn't a successful read. Keep the load error and Retry.
+    if (this.snapshot.error && !this.snapshot.bytes && !this.snapshot.pending && !this.unpublished) return Promise.resolve(true);
     if (this.generation === this.savedGeneration && this.hasPendingChanges?.()) {
       this.generation++; this.update({ pending: true });
     }
@@ -220,7 +235,7 @@ class WordDocumentSession {
     const detached = this.detachedCapture;
     this.detachedCapture = null;
     const generation = detached?.generation ?? this.generation;
-    const capture = this.serializer;
+    const capture = this.serializer ?? this.retryCapture;
     this.attemptStartedAt = Date.now(); status();
     this.saving = (async () => {
       try {
@@ -229,6 +244,7 @@ class WordDocumentSession {
           const bytes = await captured;
           if (epoch !== this.epoch) return true;
           if (!bytes) throw new Error("Document serialization failed. Keep the document open and retry.");
+          if (generation === this.generation) this.retryCapture = null;
           this.serialized = { generation, bytes };
           this.update({ bytes: new Uint8Array(bytes), ...(!this.serializer ? { revision: this.snapshot.revision + 1 } : {}) });
         }
@@ -253,6 +269,7 @@ class WordDocumentSession {
             if (saved.contentId !== this.record.contentId) this.supersededContentIds.add(this.record.contentId);
             this.adopt(saved);
           }
+          this.lastSavedId = saved.id;
           this.savedGeneration = local.generation;
           this.unpublished = true;
           this.update({ bytes: new Uint8Array(local.bytes), ...(!this.serializer ? { revision: this.snapshot.revision + 1 } : {}) });
@@ -320,7 +337,7 @@ class WordDocumentSession {
     });
     return this.saving.then(ok => ok && publish && this.generation > this.savedGeneration ? this.flush(publish, mode) : ok);
   }
-  discard() { this.epoch++; this.supersededContentIds.clear(); this.attemptStartedAt = null; clearTimeout(this.maximum); this.maximum = undefined; this.cancelIdle(); clearTimeout(this.timer); clearTimeout(this.idle); this.serializer = null; this.hasPendingChanges = null; this.isComposing = null; this.detachedCapture = null; this.serialized = null; this.generation = this.savedGeneration = 0; this.unpublished = false; this.deferredRecord = null; this.conflict = null; clearTimeout(this.retry); clearTimeout(this.eviction); this.update({ bytes: null, pending: false, error: null, downloading: true }); }
+  discard() { this.epoch++; this.supersededContentIds.clear(); this.attemptStartedAt = null; clearTimeout(this.maximum); this.maximum = undefined; this.cancelIdle(); clearTimeout(this.timer); clearTimeout(this.idle); this.serializer = null; this.hasPendingChanges = null; this.isComposing = null; this.detachedCapture = null; this.retryCapture = null; this.lastSavedId = null; this.serialized = null; this.generation = this.savedGeneration = 0; this.unpublished = false; this.deferredRecord = null; this.conflict = null; clearTimeout(this.retry); clearTimeout(this.eviction); this.update({ bytes: null, pending: false, error: null, downloading: true }); }
 }
 const persist = registerWriteParticipant({
   flush: async () => (await Promise.all([...sessions.values()].map(session => session.flush(true)))).every(Boolean),

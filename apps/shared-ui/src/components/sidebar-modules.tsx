@@ -141,6 +141,12 @@ export function SidebarModules({ modules, renderModule, onReorderSection }: {
       }
       args = { ...args, droppableContainers: args.droppableContainers.filter(container => !isSectionDrag(container.data.current)) };
       const active = items.find(item => item.id === args.active.id);
+      // A folder can only replace a different root row under the pointer.
+      // Choosing the nearest other row also reorders on a drop back in place.
+      if (active && active.name !== null) {
+        return pointerWithin({ ...args, droppableContainers: args.droppableContainers.filter(container =>
+          container.id !== active.id && items.some(item => item.id === container.id && item.folder_id === null)) });
+      }
       if (active?.name === null && args.pointerCoordinates) {
         const all = pointerWithin(args);
         const hits = all.filter(hit => hit.id !== args.active.id);

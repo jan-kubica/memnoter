@@ -132,6 +132,7 @@ enum EditorApiMethod: String, Codable {
     case focus = "focus"
 }
 enum ReviewApiMethod: String, Codable {
+    case fileArrived = "fileArrived"
     case load = "load"
     case reveal = "reveal"
     case showNow = "showNow"
@@ -217,6 +218,7 @@ struct ReviewState: Codable {
     var revealed: Bool = false
     var busy: Bool = false
     var hasCard: Bool = false
+    var cardReady: Bool = false
     var canShowNow: Bool = false
     var loading: Bool = false
     var reviewed: Int = 0

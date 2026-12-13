@@ -95,6 +95,7 @@ impl RawCard {
             _ => Some((created + self.due * 86_400) * 1000),
         };
         AnkiCard {
+            deck_id: self.did,
             ord: self.ord,
             mask: None,
             kind,

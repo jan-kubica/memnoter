@@ -81,6 +81,14 @@ test('PDF workspace draws across page edges, edits boxes, pans, and reopens with
     const handle = await button('Move text box').boundingBox();
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2); await page.mouse.down();
     await page.mouse.move(handle.x + handle.width / 2 + 30, handle.y + handle.height / 2 + 10, { steps: 5 }); await page.mouse.up();
+    const moved = await button('Move text box').boundingBox();
+    assert.ok(Math.abs(moved.x - handle.x - 30) < 1);
+    await button('Undo').click();
+    const restored = await button('Move text box').boundingBox();
+    assert.ok(Math.abs(restored.x - handle.x) < 1 && Math.abs(restored.y - handle.y) < 1);
+    assert.equal(await text.inputValue(), 'Outside the page');
+    await button('Redo').click();
+    assert.ok(Math.abs((await button('Move text box').boundingBox()).x - moved.x) < 1);
     await button('Pan PDF').click();
     await page.mouse.move(box.x + 180, box.y + 90); await page.mouse.down();
     await page.mouse.move(box.x + 40, box.y + 90, { steps: 15 }); await page.mouse.up();
@@ -321,4 +329,23 @@ for (const engineName of ['webkit', 'chromium']) test(`iPad Pencil isolation, te
     await page.waitForFunction(() => { const el = document.querySelector('.pdf-viewport'); return el && Math.abs(el.scrollLeft - 730) < 2 && Math.abs(el.scrollTop - 150) < 2; });
     assert.equal(await page.getByRole('group', { name: 'PDF drawing tools' }).count(), 0);
   }, true, engine);
+});
+
+test('PDF text boxes reveal wrapped paragraphs when reading and editing', async () => {
+  await regression(async ({ page }) => {
+    const tool = page.getByRole('button', { name: 'Text box', exact: true });
+    await tool.click();
+    const box = await page.locator('[data-pdf-page="1"]').boundingBox();
+    await page.mouse.click(box.x + 100, box.y + 150);
+    const text = page.getByRole('textbox', { name: 'PDF text box' });
+    await text.fill('A paragraph without manual line breaks. '.repeat(3));
+    const fits = () => text.evaluate(el => el.clientHeight > 80 && el.scrollHeight <= el.clientHeight + 1);
+    assert.ok(await fits());
+    await tool.click();
+    assert.ok(await fits());
+    await tool.click();
+    await text.fill('A paragraph much longer than the page. '.repeat(60));
+    await tool.click();
+    assert.ok(await text.evaluate(el => el.scrollHeight > el.clientHeight && getComputedStyle(el).pointerEvents === 'auto'));
+  });
 });

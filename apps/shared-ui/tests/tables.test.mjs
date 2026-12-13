@@ -619,9 +619,16 @@ test('alignment persists, undoes once, pins resizing and protects old-schema rep
   await insert();
   await cell(0);
   assert.equal(await page.getByRole('button', { name: 'Align center', exact: true }).isDisabled(), true);
+  const center = await page.evaluate(async () => (await import('/src/lib/platform.ts')).IS_APPLE ? 'Meta+Alt+Shift+Digit8' : 'Control+Alt+Shift+Digit8');
+  await waitForEditorSelection(page);
+  await page.keyboard.press(center);
   assert.equal(await page.evaluate(() => documentY.getXmlFragment('default').get(0).hasAttribute('alignment')), false);
   await dragBorder(2, -180, true);
   await cell(0);
+  await waitForEditorSelection(page);
+  await page.keyboard.press(center);
+  assert.equal(await page.evaluate(() => editor.getAttributes('table').alignment), 'center');
+  await page.evaluate(() => editor.commands.undo());
   await page.getByRole('button', { name: 'Align center', exact: true }).click();
   const saved = await page.evaluate(() => editor.getJSON());
   assert.equal(saved.content[0].attrs?.alignment, 'center');

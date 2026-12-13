@@ -289,6 +289,22 @@ async function pictureDeck(external = false) {
   return zip.generateAsync({ type: 'nodebuffer' });
 }
 
+test('print skips hidden slides unless explicitly included', async () => {
+  const page = await open();
+  try {
+    assert.ok(await page.evaluate(() => window.safetyEditor.exec({ type: 'setSlidesHidden', indices: [0], hidden: true }).ok));
+    for (const [label, count] of [['Print / Save as PDF', 1], ['Print including hidden slides', 2]]) {
+      await page.getByRole('button', { name: 'More presentation actions', exact: true }).click();
+      await page.getByRole('menuitem', { name: label, exact: true }).click();
+      await page.waitForFunction(() => !!window.safetyFixture.print);
+      const pages = await page.locator('#presentation-print section').allTextContents();
+      assert.equal(pages.length, count);
+      assert.match(pages.at(-1), /This is the second slide/);
+      await page.evaluate(() => { window.dispatchEvent(new Event('afterprint')); window.safetyFixture.print = null; });
+    }
+  } finally { await page.close(); }
+});
+
 test('printing waits for an EMF on an unvisited slide before invoking the system print path', async () => {
   const page = await open(await pictureDeck());
   try {
@@ -475,6 +491,17 @@ test('editor and presenter open only web, email and slide links through the app 
       if (internal) await show.locator('svg text').filter({ hasText: 'This is the second slide' }).first().waitFor();
       if (allowed) await page.waitForFunction(() => window.safetyFixture.links?.length === 2);
       assert.deepEqual(await page.evaluate(() => window.safetyFixture.links ?? []), allowed ? [href, href] : [], `presenter ${href}`);
+      if (href === 'https://example.com/path') {
+        // Position Next directly over the hyperlink we just exercised.
+        const next = show.getByRole('button', { name: 'Next slide', exact: true });
+        await next.evaluate((button, point) => {
+          const box = button.getBoundingClientRect();
+          button.style.translate = `${point.x - box.left - box.width / 2}px ${point.y - box.top - box.height / 2}px`;
+        }, point);
+        await next.click();
+        await show.locator('svg text').filter({ hasText: 'This is the second slide' }).first().waitFor();
+        assert.deepEqual(await page.evaluate(() => window.safetyFixture.links), [href, href]);
+      }
     } finally { await page.close(); }
   }
 });

@@ -3,11 +3,19 @@ import Darwin
 
 @main struct MemnoterApp: App {
     @State private var store = AppStore()
+    @Environment(\.scenePhase) private var scenePhase
     var body: some Scene {
         WindowGroup { RootView(store: store).defaultAppStorage(store.preferences).onReceive(NotificationCenter.default.publisher(for: .syncDidApply)) { _ in
             Task { await store.refresh() }
         }.onReceive(NotificationCenter.default.publisher(for: .coreDidWrite)) { _ in
             Task { await store.refresh() }
+        }.task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                do { try await store.client?.dailyBackup() }
+                catch { store.error = error.localizedDescription }
+                do { try await Task.sleep(for: .seconds(3600)) } catch { return }
+            }
         }.task {
             await store.start()
             while !Task.isCancelled {

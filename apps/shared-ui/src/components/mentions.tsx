@@ -133,7 +133,7 @@ function useOpenReference() {
     }
     if (target.kind !== "module" && target.kind !== "heading" && target.kind !== "image") return;
     const kind = target.kind === "image" ? "image" : "heading";
-    if (kind === "image") setModulePage(target.id, "notes");
+    if (target.kind !== "module") setModulePage(target.id, "notes");
     jump.setState(() => target.nodeId ? { moduleId: target.id, kind, id: target.nodeId } : null);
     void navigate({ to: "/$moduleId", params: { moduleId: target.id } });
   };
@@ -523,6 +523,7 @@ export function MentionedIn({ target, onOpenChange }: { target: Target; onOpenCh
               navigating.current = true;
               setOpen(false);
               onOpenChange?.(false);
+              setModulePage(source.moduleId, "notes");
               jump.setState(() => ({ moduleId: source.moduleId, kind: "mention", id: source.mentionId }));
               void navigate({ to: "/$moduleId", params: { moduleId: source.moduleId } });
             }}

@@ -141,6 +141,7 @@ struct RootView: View {
                 if let questionsModule, !store.modules.contains(where: { $0.id == questionsModule }) { self.questionsModule = nil }
                 session = restored
                 store.sync?.onFile = { module, json in
+                    NotificationCenter.default.post(name: .reviewFileArrived, object: client)
                     if let session, session.ready {
                         _ = try await session.callEditor(.fileStored, ["module": module, "file": try JSONSerialization.jsonObject(with: Data(json.utf8))], parameters: ["module", "file"])
                     }
@@ -246,7 +247,7 @@ struct RootView: View {
                 } catch { store.error = error.localizedDescription }
             }
         }
-        .sheet(isPresented: $showSettings) { if let client = store.client { SettingsView(sync: store.sync, client: client, modules: store.modules, setChapterNumbering: setChapterNumbering, beforeRestore: { try await session?.flush(); store.sync?.pause() }, restored: { session?.dispose(); session = WebSession(client: client, directory: store.directory, preferences: store.preferences); selected = "home"; await store.refresh(); await store.sync?.start() }) } }
+        .sheet(isPresented: $showSettings) { if let client = store.client { SettingsView(sync: store.sync, client: client, modules: store.modules, setChapterNumbering: setChapterNumbering, flushEditor: { try await session?.flush() }, restored: { session?.dispose(); session = WebSession(client: client, directory: store.directory, preferences: store.preferences); selected = "home"; await store.refresh(); await store.sync?.start() }) } }
         .fileImporter(isPresented: $showingPdfImporter, allowedContentTypes: [.pdf], allowsMultipleSelection: true, onCompletion: importPdfs)
         .rootViewBoundary()
     }
@@ -290,6 +291,13 @@ struct RootView: View {
             else if visibility == .detailOnly { sidebarVisible = false }
         }
         .onChange(of: showingFind) { _, shown in findFocused = shown }
+        .onChange(of: store.modules.map(\.id)) { _, ids in
+            filesModuleFilter = FilesView.validFilter(filesModuleFilter, moduleIDs: ids)
+        }
+        .onChange(of: selected) { _, _ in
+            showingFind = false
+            find = ""
+        }
         .onChange(of: image) { _, item in
             guard let item, let id = session?.questionsOpen == true ? session?.worksheetAnswerModule : module?.id, let client = store.client else { return }
             let answerTarget = session?.worksheetAnswerID
@@ -547,16 +555,11 @@ struct RootView: View {
                     }
             } else if (module != nil || selected == "questions"), let session {
                 if showingFind && selected != "questions" {
-                    if isPhone {
-                        HStack {
-                            TextField("Find in note", text: $find).focused($findFocused).textFieldStyle(.roundedBorder)
-                                .onChange(of: find) { _, value in session.exec(.find, ["text": value]) }
-                            Button("Done") { showingFind = false; find = ""; session.exec(.find, ["text": ""]) }
-                        }.padding()
-                    } else {
-                        TextField("Find in note", text: $find).focused($findFocused).textFieldStyle(.roundedBorder).padding()
+                    HStack {
+                        TextField("Find in note", text: $find).focused($findFocused).textFieldStyle(.roundedBorder)
                             .onChange(of: find) { _, value in session.exec(.find, ["text": value]) }
-                    }
+                        Button("Done") { closeFind() }
+                    }.padding()
                 }
                 GeometryReader { available in
                     ZStack(alignment: .bottom) {
@@ -971,6 +974,12 @@ struct RootView: View {
             if let scope { navigate(scope) } else { navigate("home") }
         }
     }
+    private func closeFind() {
+        guard showingFind else { return }
+        showingFind = false
+        find = ""
+        if session?.ready == true { session?.exec(.find, ["text": ""]) }
+    }
     private func synchronizeQuestions() {
         guard !busy, let session, session.ready, module != nil || selected == "questions" else { return }
         if session.questionsOpen {
@@ -1376,6 +1385,10 @@ struct RootView: View {
     private func openLibraryDocument(_ document: LibraryDocument) {
         guard !busy else { return }
         if document.moduleId.isEmpty {
+            guard document.canOpenStandalone else {
+                store.error = "Open this \(document.typeLabel) file in Memnoter on your computer."
+                return
+            }
             standaloneLibraryDocument = document
             return
         }
@@ -1422,7 +1435,7 @@ struct RootView: View {
                     guard sidebarSectionsEnabled, session?.ready == true, session?.generation == generation,
                           store.modules.contains(where: { $0.id == destination }) else { return }
                 }
-                showingFind = false
+                closeFind()
                 showingContents = false
                 primaryLibraryDocumentId = nil
                 if destination == "questions", let session {

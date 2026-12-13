@@ -6,17 +6,46 @@ struct LibraryDocument: Decodable, Identifiable, Sendable {
     let moduleId: String
     let moduleName: String
     let name: String
+    let kind: String
     let size: Int64
     let pageCount: Int?
     let createdAt: Int64
     let available: Bool
 
-    var displayName: String {
-        name.lowercased().hasSuffix(".docx") ? String(name.dropLast(5)) : name.lowercased().hasSuffix(".pdf") ? String(name.dropLast(4)) : name
+    var canOpenStandalone: Bool { kind == "pdf" }
+
+    var typeLabel: String {
+        switch kind {
+        case "pdf": "PDF"
+        case "docx": "Word"
+        case "pptx": "PowerPoint"
+        case "latex": "LaTeX"
+        default: kind.uppercased()
+        }
     }
+
+    private var suffix: String {
+        switch kind {
+        case "latex": name.lowercased().hasSuffix(".zip") ? ".zip" : ".tex"
+        case "docx", "pptx", "pdf": "." + kind
+        default: ""
+        }
+    }
+
+    var displayName: String {
+        name.lowercased().hasSuffix(suffix) ? String(name.dropLast(suffix.count)) : name
+    }
+
+    func renamed(_ input: String) -> String? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = trimmed.lowercased().hasSuffix(suffix) ? String(trimmed.dropLast(suffix.count)) : trimmed
+        return base.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : base + suffix
+    }
+
     var metadata: String {
         guard available else { return "Downloading" }
-        return pageCount.map { "\($0) pages" } ?? (name.lowercased().hasSuffix(".docx") ? "Word" : "PDF")
+        if kind == "pdf", let pageCount { return pageCount == 1 ? "1 page" : "\(pageCount) pages" }
+        return typeLabel
     }
 }
 
@@ -39,6 +68,10 @@ struct FilesView: View {
     @State private var saving = false
     @State private var revision = 0
 
+    static func validFilter(_ filter: String?, moduleIDs: [String]) -> String? {
+        filter.flatMap { moduleIDs.contains($0) ? $0 : nil }
+    }
+
     private var visible: [LibraryDocument] {
         documents.filter { moduleFilter == nil || $0.moduleId == moduleFilter }
     }
@@ -46,7 +79,7 @@ struct FilesView: View {
     var body: some View {
         List {
             if let error { Text(error).foregroundStyle(.red) }
-            if loading && documents.isEmpty { ProgressView("Loading PDFs…") }
+            if loading && documents.isEmpty { ProgressView("Loading files…") }
             ForEach(visible.filter { $0.moduleId.isEmpty }) { document in
                 documentRow(document)
             }
@@ -62,7 +95,7 @@ struct FilesView: View {
             }
             if !loading && visible.isEmpty && error == nil {
                 ContentUnavailableView {
-                    Label("No PDFs", systemImage: "doc.text")
+                    Label("No files", systemImage: "doc.text")
                 } description: {
                     Text(modules.isEmpty ? "Create a module to add PDFs." : "Choose PDFs to add to your library.")
                 } actions: {
@@ -94,27 +127,24 @@ struct FilesView: View {
                 importButton
             }
         }
-        .alert("Rename PDF", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+        .alert("Rename file", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) { renaming = nil }
             Button("Rename") {
-                guard let document = renaming else { return }
-                let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                let suffix = document.name.lowercased().hasSuffix(".docx") ? ".docx" : ".pdf"
-                let base = trimmed.lowercased().hasSuffix(suffix) ? String(trimmed.dropLast(suffix.count)) : trimmed
-                mutate("rename_document", RenameDocumentArgs(id: document.id, name: base + suffix))
+                guard let document = renaming, let newName = document.renamed(name) else { return }
+                mutate("rename_document", RenameDocumentArgs(id: document.id, name: newName))
                 renaming = nil
-            }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }.disabled(renaming?.renamed(name) == nil)
         }
-        .alert("Delete PDF?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            Button("Delete PDF", role: .destructive) {
+        .alert("Delete file?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            Button("Delete file", role: .destructive) {
                 guard let document = deleting else { return }
                 mutate("delete_document", LibraryDocumentArgs(id: document.id))
                 deleting = nil
             }
             Button("Cancel", role: .cancel) { deleting = nil }
         } message: {
-            Text("“\(deleting?.displayName ?? "PDF")” will be removed from every device. This cannot be undone.")
+            Text("“\(deleting?.name ?? "file")” will be removed from every device. This cannot be undone.")
         }
     }
 

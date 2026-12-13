@@ -88,6 +88,36 @@ final class PhoneNavigationUITests: XCTestCase {
         XCTAssertTrue(note.existsOrWait(timeout: 5))
     }
 
+    @MainActor func testFindClearsOnDoneAndNavigation() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Phone navigation scenario")
+        continueAfterFailure = false
+        let title = "Find navigation"
+        let app = launchNote(title)
+        let field = app.textFields["Find in note"]
+        func openFind() {
+            app.navigationBars.buttons["Note actions"].tap()
+            let command = app.buttons["Find in note"]
+            XCTAssertTrue(command.existsOrWait(timeout: 5))
+            command.tap()
+            XCTAssertTrue(field.existsOrWait(timeout: 5))
+            XCTAssertNotEqual(field.value as? String, "previous")
+        }
+        openFind()
+        field.tap()
+        field.typeText("previous")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        openFind()
+        field.tap()
+        field.typeText("previous")
+        back(in: app)
+        let note = app.buttons[title]
+        XCTAssertTrue(note.existsOrWait(timeout: 5))
+        note.tap()
+        XCTAssertTrue(app.navigationBars.buttons["Note actions"].existsOrWait(timeout: 5))
+        openFind()
+    }
+
     @MainActor private func launchNote(_ name: String) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-data-id", UUID().uuidString]

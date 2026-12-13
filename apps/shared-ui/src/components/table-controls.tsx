@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { TableMap } from "@tiptap/pm/tables";
 import type { Editor } from "@tiptap/react";
-import { tableViewport } from "@/lib/table-viewport";
+import { tableActionPlacement, tableViewport } from "@/lib/table-viewport";
 import { Plus } from "lucide-react";
 import { TableBubbleActions } from "@/components/table-bubble-actions";
 import { IconTooltip } from "@/components/icon-tooltip";
 
-type Placement = { table: HTMLTableElement; left: number; top: number; right: number; bottom: number; caret: boolean };
+type Placement = { table: HTMLTableElement; left: number; top: number; right: number; bottom: number; limit: number; caret: boolean };
 
 // Lives outside contenteditable: these controls never enter copied HTML or Yjs.
 export function TableControls({ editor, notesShortcuts }: { editor: Editor; notesShortcuts: boolean }) {
@@ -37,7 +37,7 @@ export function TableControls({ editor, notesShortcuts }: { editor: Editor; note
       const left = Math.max(rect.left, clip.left, 8);
       const right = Math.min(rect.right, clip.right, window.innerWidth - 24);
       if (rect.bottom < clip.top || rect.top > clip.bottom || right <= left) { setPlacement(null); return; }
-      setPlacement({ table, left, right, top: Math.max(rect.top, clip.top), bottom: Math.min(rect.bottom, clip.bottom), caret: focused && table === active && selection.empty });
+      setPlacement({ table, left, right, top: Math.max(rect.top, clip.top), bottom: Math.min(rect.bottom, clip.bottom), limit: rect.bottom > clip.bottom ? clip.bottom : window.innerHeight, caret: focused && table === active && selection.empty });
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
     const over = (event: PointerEvent) => {
@@ -79,6 +79,7 @@ export function TableControls({ editor, notesShortcuts }: { editor: Editor; note
 
   if (!placement) return null;
   const { table, left, right, top, bottom, caret } = placement;
+  const { rowTop, toolbarTop, above } = tableActionPlacement(top, bottom, placement.limit);
   const append = (column: boolean) => {
     const pos = editor.view.posAtDOM(table, 0);
     const $pos = editor.state.doc.resolve(pos);
@@ -94,9 +95,9 @@ export function TableControls({ editor, notesShortcuts }: { editor: Editor; note
       <button type="button" className="table-edge table-edge-column bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground" aria-label="Add column" style={{ left: right + 6, top, height: bottom - top }} onClick={() => append(true)}><Plus size={14} /></button>
     </IconTooltip>
     <IconTooltip label="Add row" hint="Tab in the last cell also adds a row">
-      <button type="button" className="table-edge table-edge-row bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground" aria-label="Add row" style={{ left, top: bottom, width: right - left }} onClick={() => append(false)}><Plus size={14} /></button>
+      <button type="button" className="table-edge table-edge-row bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground" aria-label="Add row" style={{ left, top: rowTop, width: right - left }} onClick={() => append(false)}><Plus size={14} /></button>
     </IconTooltip>
-    {caret && <div role="toolbar" aria-label="Table actions" className="table-caret-toolbar floating-surface bg-popover text-popover-foreground shadow-md" style={{ left: Math.max(8, Math.min(left, window.innerWidth - 464)), top: top >= 80 ? top - 6 : bottom + 20, transform: top >= 80 ? "translateY(-100%)" : undefined }}>
+    {caret && <div role="toolbar" aria-label="Table actions" className="table-caret-toolbar floating-surface bg-popover text-popover-foreground shadow-md" style={{ left: Math.max(8, Math.min(left, window.innerWidth - 464)), top: toolbarTop, transform: above ? "translateY(-100%)" : undefined }}>
       <TableBubbleActions editor={editor} notesShortcuts={notesShortcuts} />
     </div>}
   </div>, editor.view.dom.parentElement ?? document.body);

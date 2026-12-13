@@ -1,10 +1,22 @@
 import SwiftUI
+
+extension Backup {
+    var timestamp: String {
+        Date(timeIntervalSince1970: Double(created_at) / 1000).formatted(date: .abbreviated, time: .standard)
+    }
+
+    @MainActor static func create(client: CoreClient, flush: @MainActor () async throws -> Void) async throws {
+        try await flush()
+        let _: Backup = try await client.call("backup_now", Empty())
+    }
+}
+
 struct SettingsView: View {
     let sync: SyncClient?
     let client: CoreClient
     let modules: [NoteModule]
     let setChapterNumbering: (String, Bool) async throws -> Void
-    let beforeRestore: () async throws -> Void
+    let flushEditor: @MainActor () async throws -> Void
     let restored: () async -> Void
     @AppStorage("skipCardsCreatedToday") private var skipCardsCreatedToday = false
     @AppStorage("sidebarSectionsEnabled") private var sidebarSectionsEnabled = false
@@ -46,11 +58,11 @@ struct SettingsView: View {
                 } footer: {
                     Text("Number headings (1, 1.1, 2 …) in a module's notes and outline. The numbers are only shown on screen and never added to the note text.")
                 }
-                Section { Button("Back up now") { run { let _: Backup = try await client.call("backup_now", Empty()); try await load() } } }
+                Section { Button("Back up now") { run { try await Backup.create(client: client, flush: flushEditor); try await load() } } }
                 Section("Backups") {
                     ForEach(backups) { backup in
                         Button { selected = backup } label: {
-                            HStack { Text(Date(timeIntervalSince1970: Double(backup.created_at) / 1000), style: .date); Spacer(); Text("Restore").foregroundStyle(.secondary) }
+                            HStack { Text(backup.timestamp); Spacer(); Text("Restore").foregroundStyle(.secondary) }
                         }.disabled(sync?.ownershipQuarantined == true)
                     }
                 }
@@ -63,15 +75,17 @@ struct SettingsView: View {
             }.disabled(busy).navigationTitle("Settings")
                 .toolbar { Button("Done") { dismiss() }.disabled(busy) }
                 .task { run { try await load() } }
-                .confirmationDialog("Replace current notes with this backup?", isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } })) {
-                    Button("Restore backup", role: .destructive) { if let selected { run {
+                .confirmationDialog("Replace current notes with the backup from \(selected?.timestamp ?? "")?",
+                                    isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } }),
+                                    titleVisibility: .visible, presenting: selected) { backup in
+                    Button("Restore backup", role: .destructive) { run {
                         sync?.pause()
                         defer { sync?.resume() }
                         try await sync?.requireRecoveryClear()
-                        try await beforeRestore()
-                        try await client.write("restore_backup", BackupArgs(id: selected.id))
+                        try await flushEditor()
+                        try await client.write("restore_backup", BackupArgs(id: backup.id))
                         await restored(); dismiss()
-                    } } }
+                    } }
                 }
         }.interactiveDismissDisabled(busy)
             .alert("Memnoter", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {

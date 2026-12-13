@@ -187,7 +187,7 @@ export function openPdfAnnotations(documentId: string) {
       doc.transact(() => { id = createPdfAnnotation(doc, input); }, LOCAL);
       return id;
     },
-    updateComment(input: { id: string; body: string }): boolean {
+    updateComment(input: { id: string; body: string; base?: string }): boolean {
       const doc = writableDoc();
       let updated = false;
       doc.transact(() => { updated = updatePdfAnnotationComment(doc, input); }, LOCAL);
@@ -222,7 +222,7 @@ export function usePdfAnnotations(documentId: string) {
   const getSnapshot = useCallback(() => owner().getSnapshot(), [owner]);
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const actions = useMemo(() => ({ createMark: (input: PdfCanvasMarkInput) => owner().createMark(input), removeMark: (id: string) => owner().removeMark(id), updateTextBox: (id: string, patch: { x?: number; y?: number; body?: string }) => owner().updateTextBox(id, patch), create: (input: PdfAnnotationInput) => owner().create(input),
-    updateComment: (input: { id: string; body: string }) => owner().updateComment(input),
+    updateComment: (input: { id: string; body: string; base?: string }) => owner().updateComment(input),
     updateColor: (input: { id: string; color: PdfAnnotationColor }) => owner().updateColor(input),
     remove: (id: string) => owner().remove(id), retry: () => owner().retry() }), [owner]);
   return { ...snapshot, ...actions };

@@ -1,3 +1,4 @@
+import { previewMetafiles, preparePrintImages } from "./metafiles";
 import { wordKeys, matchesWordShortcut } from "./shortcuts";
 import { useWordFind } from "./find-bar";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -29,43 +30,6 @@ const engineMessages = await loadFolioMessages("en");
 const messages = { ...engineMessages, folio: { ...engineMessages.folio, comments: { ...(typeof engineMessages.folio.comments === "object" ? engineMessages.folio.comments : {}), replyPlaceholder: "Reply" } } };
 const wordAuthor = "You";
 const scrollPositions = new Map<string, number>();
-function previewMetafiles(root: HTMLElement) {
-  const picturePreviews = new Map<string, Promise<string | null>>();
-  const seen = new WeakSet<HTMLImageElement>();
-  let stopped = false;
-  const observer = new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      const image = entry.target;
-      if (!entry.isIntersecting || !(image instanceof HTMLImageElement)) continue;
-      observer.unobserve(image);
-      const source = image.src;
-      let preview = picturePreviews.get(source);
-      if (!preview) {
-        preview = (async () => {
-          const bytes = await (await fetch(source)).arrayBuffer();
-          const { convertMetafileToDataUrl, getMetafileInfo } = await import("emf-converter");
-          const info = await getMetafileInfo(bytes, { maxRecords: 50_000 });
-          if (info?.format === "emf" && info.recordCount <= 2) return null;
-          return convertMetafileToDataUrl(bytes, { maxWidth: 2048, maxHeight: 2048, maxCanvasDimension: 2048, maxRecords: 50_000 });
-        })().catch(() => null);
-        picturePreviews.set(source, preview);
-      }
-      void preview.then(value => {
-        if (stopped || !image.isConnected || image.src !== source) return;
-        image.src = value ?? `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${image.width || 320}" height="${image.height || 180}"><rect width="100%" height="100%" fill="#f4f4f4"/><text x="50%" y="50%" text-anchor="middle" fill="#737373" font-family="sans-serif" font-size="14">Picture can’t be shown</text></svg>`)}`;
-        if (!value) image.alt = "Picture can’t be shown";
-      });
-    }
-  }, { root, rootMargin: "200px" });
-  const scan = () => root.querySelectorAll("img").forEach(image => {
-    if (seen.has(image) || !/^data:image\/(?:x-)?(?:emf|wmf)[;,]/i.test(image.src)) return;
-    seen.add(image); observer.observe(image);
-  });
-  scan();
-  const mutations = new MutationObserver(scan);
-  mutations.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
-  return () => { stopped = true; mutations.disconnect(); observer.disconnect(); };
-}
 function centerTextColumn(instance: DocxEditorRef) {
   const root = instance.getScrollRoot();
   const page = root?.querySelector<HTMLElement>(".layout-page");
@@ -307,7 +271,16 @@ function WordEditorSession({ doc, fullscreen, leading, trailing }: WordEditorPro
   }, [session, hasPendingChanges]);
   // Capture the canonical snapshot before the engine's passive cleanup destroys it.
   useLayoutEffect(() => () => {
-    void session.detach(serializer);
+    void session.detach(serializer, () => {
+      const view = editor.current?.getEditorRef()?.getActiveView();
+      if (view?.composing) view.dom.blur();
+      const snapshot = editor.current?.getEditor()?.captureCanonicalSave();
+      if (!snapshot) return null;
+      return async () => {
+        const { serializeCanonicalSave } = await import("@stll/folio-core/docx/canonicalSave");
+        return (await serializeCanonicalSave({ snapshot })).buffer;
+      };
+    });
     initialLayoutReadyOff.current?.(); initialLayoutReadyOff.current = null;
     backgroundSave.current?.dispose(); backgroundSave.current = null; backgroundView.current = null;
   }, [session, serializer]);
@@ -318,7 +291,7 @@ function WordEditorSession({ doc, fullscreen, leading, trailing }: WordEditorPro
     onZoom: value => { fit.current = false; setFitWidth(false); editor.current?.setZoom(value); setZoom(Math.round(value * 100)); },
     onFitWidth: () => { fit.current = true; setFitWidth(true); fitPages(); },
     onComment: () => { editor.current?.addComment(); setComments(true); },
-    onDownload: async () => { if (await session.flush()) await downloadDocument({ id: doc.id }); },
+    onDownload: async () => { await downloadDocument({ id: await session.flushForDownload() }); },
     onPrint: () => { void printPages(editor.current); },
   };
   const placeholder = <div className="word-loading" aria-label="Opening document"><div className="word-loading-page" /></div>;
@@ -382,6 +355,11 @@ async function printPages(instance: DocxEditorRef | null) {
   const cleanup = () => { container.remove(); sheet.remove(); window.removeEventListener("afterprint", cleanup); cleanPrint = undefined; };
   cleanPrint = cleanup;
   window.addEventListener("afterprint", cleanup, { once: true });
-  await document.fonts.ready;
-  try { await printDocument(); } catch (error) { cleanup(); throw error; }
+  try {
+    await Promise.all([document.fonts.ready, preparePrintImages(copy)]);
+    if (cleanPrint === cleanup) await printDocument();
+  } catch (error) {
+    if (cleanPrint === cleanup) cleanup();
+    throw error;
+  }
 }

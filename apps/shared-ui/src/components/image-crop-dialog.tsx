@@ -8,15 +8,17 @@ const MIN_CROP = 0.05;
 export function CropDialog({ image, onCancel, onSave }: {
   image: HTMLImageElement;
   onCancel: () => void;
-  onSave: (crop: Crop) => Promise<void>;
+  onSave: (crop: Crop, allowStill: boolean) => Promise<void | "confirm-still">;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const drag = useRef<{ pointerId: number; startX: number; startY: number; crop: Crop; mode: "move" | Handle } | null>(null);
   const [crop, setCrop] = useState<Crop>({ x: 0, y: 0, width: 1, height: 1 });
+  const [confirmStill, setConfirmStill] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   const beginDrag = (event: ReactPointerEvent<HTMLElement>, mode: "move" | Handle) => {
+    if (saving) return;
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -41,8 +43,11 @@ export function CropDialog({ image, onCancel, onSave }: {
   const save = async () => {
     setSaving(true);
     setError("");
-    try { await onSave(crop); } catch (cause) {
+    try {
+      if (await onSave(crop, confirmStill) === "confirm-still") setConfirmStill(true);
+    } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save the cropped image");
+    } finally {
       setSaving(false);
     }
   };
@@ -51,7 +56,7 @@ export function CropDialog({ image, onCancel, onSave }: {
   const uncropped = crop.x === 0 && crop.y === 0 && crop.width === 1 && crop.height === 1;
 
   return (
-    <Dialog open onOpenChange={open => { if (!open) onCancel(); }}>
+    <Dialog open onOpenChange={open => { if (!open && !saving) onCancel(); }}>
       <DialogContent className="image-crop-dialog block sm:max-w-none" showCloseButton={false}>
         <DialogTitle>Crop image</DialogTitle>
         <p>Drag any edge or corner to crop, or drag inside the area to reposition it.</p>
@@ -66,8 +71,9 @@ export function CropDialog({ image, onCancel, onSave }: {
             </div>
           </div>
         </div>
+        {confirmStill && <p role="alert">Cropping saves a still image. Any animation will be lost.</p>}
         {error && <p className="image-crop-error" role="alert">{error}</p>}
-        <div className="image-crop-actions"><Button variant="ghost" onClick={onCancel} disabled={saving}>Cancel</Button><Button onClick={() => void save()} disabled={saving || uncropped}>{saving ? "Saving…" : "Apply crop"}</Button></div>
+        <div className="image-crop-actions"><Button variant="ghost" onClick={onCancel} disabled={saving}>Cancel</Button><Button onClick={() => void save()} disabled={saving || uncropped}>{saving ? "Saving…" : confirmStill ? "Save still image" : "Apply crop"}</Button></div>
       </DialogContent>
     </Dialog>
   );

@@ -62,6 +62,13 @@ test("a pointer drop in Files moves the row to the indicated edge and keeps File
     };
     const lectureNotes = list.getByRole("button", { name: /Lecture notes/ });
     const examReview = list.getByRole("button", { name: /Exam review/ });
+    await lectureNotes.waitFor();
+    // A remembered preview moved to Geometry while Algebra was closed.
+    await page.evaluate(() => localStorage.setItem("files-preview:module:algebra", "second"));
+    await page.reload();
+    await lectureNotes.waitFor();
+    await page.waitForFunction(() => !localStorage.getItem("files-preview:module:algebra"));
+    assert.equal(await page.getByRole("button", { name: "Close preview" }).count(), 0);
     await dragToEdge(lectureNotes, examReview);
     await page.mouse.up();
     await list.locator("[data-file-drop-indicator]").waitFor({ state: "detached" });

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { MessageSquare, Trash2 } from "lucide-react";
-import type { PdfAnnotationColor } from "@/lib/pdf-annotations";
+import { mergePdfComment, type PdfAnnotationColor } from "@/lib/pdf-annotations";
 import { PdfHighlightColors } from "./pdf-highlight-colors";
 import { Button } from "./ui/button";
 import { menuRowClass, surfaceClass } from "./ui/surface";
@@ -16,13 +16,20 @@ export function PdfAnnotationPopover({ position, body, required, disabled, savin
   saving: boolean;
   persistenceError: string | null;
   onRetry: () => void;
-  onSave: (body: string) => void;
+  onSave: (body: string, base: string) => void;
   onDelete?: () => void;
   onClose: () => void;
 }) {
-  const [value, setValue] = useState(body);
-  const canSave = value !== body && (!required || !!value.trim());
+  const [draft, setDraft] = useState<{ base: string; value: string } | null>(null);
+  useEffect(() => {
+    if (draft?.value === body) setDraft(null);
+  }, [draft, body]);
+  const value = draft?.value ?? body;
+  const base = draft?.base ?? body;
+  const conflict = mergePdfComment(base, value, body) === null;
+  const canSave = !conflict && value !== body && (!required || !!value.trim());
   const [commenting, setCommenting] = useState(required || !!body);
+  const showComment = commenting || !!body || !!draft;
   const [error, setError] = useState("");
   const host = useRef<HTMLDivElement>(null);
   const returnFocus = useRef(document.activeElement);
@@ -44,7 +51,7 @@ export function PdfAnnotationPopover({ position, body, required, disabled, savin
     };
   }, []);
   const attempt = (fn: () => void) => { try { fn(); setError(""); } catch (error) { setError(error instanceof Error ? error.message : String(error)); } };
-  return <div ref={host} role="dialog" aria-label="PDF annotation" tabIndex={-1} className={`${surfaceClass} absolute z-40 w-64 max-w-[calc(100%-1rem)] p-1 text-xs outline-none`} style={position} onPointerDown={event => event.stopPropagation()} onKeyDown={event => {
+  return <div ref={host} role="dialog" aria-label="PDF annotation" tabIndex={-1} className={`${surfaceClass} absolute z-40 w-64 max-w-[calc(100%-1rem)] p-1 text-xs outline-none`} style={{ ...position, maxHeight: `calc(100% - ${position.top + 8}px)`, overflowY: "auto" }} onPointerDown={event => event.stopPropagation()} onKeyDown={event => {
     event.stopPropagation();
     if (event.key === "Escape") { event.preventDefault(); onClose(); }
     if (event.key === "Tab") {
@@ -54,11 +61,19 @@ export function PdfAnnotationPopover({ position, body, required, disabled, savin
     }
   }}>
     {onColorChange && <div className="mb-2"><PdfHighlightColors color={color} disabled={disabled} onChange={color => attempt(() => onColorChange(color))} /></div>}
-    {commenting && <textarea autoFocus aria-label={required ? "Comment" : "Comment (optional)"} placeholder={required ? "Add a comment" : "Add a comment (optional)"} className="min-h-20 w-full resize-y rounded bg-background p-2 text-foreground focus-visible:outline-2 focus-visible:outline-primary" value={value} onChange={event => setValue(event.target.value)} />}
+    {showComment && <textarea autoFocus aria-label={required ? "Comment" : "Comment (optional)"} placeholder={required ? "Add a comment" : "Add a comment (optional)"} className="min-h-20 w-full resize-y rounded bg-background p-2 text-foreground focus-visible:outline-2 focus-visible:outline-primary" value={value} onChange={event => setDraft(event.target.value === body || event.target.value === base ? null : { base, value: event.target.value })} />}
+    {conflict && <div role="alert" className="grid gap-1 p-1">
+      <p>This comment changed elsewhere. Latest version</p>
+      <p className="max-h-24 overflow-auto whitespace-pre-wrap break-words">{body || "Empty comment"}</p>
+      <div className="flex gap-1">
+        <Button size="xs" variant="outline" onClick={() => setDraft(null)}>Use latest</Button>
+        <Button size="xs" variant="outline" onClick={() => setDraft({ base: body, value })}>Keep my draft</Button>
+      </div>
+    </div>}
     <div className="mt-2 flex items-center gap-1">
       {onDelete && <ToolButton size="icon-xs" label="Delete annotation" className="text-muted-foreground hover:text-destructive" disabled={disabled} onClick={() => attempt(onDelete)}><Trash2 /></ToolButton>}
-      {!commenting && <button type="button" className={menuRowClass} onClick={() => setCommenting(true)}><MessageSquare aria-hidden="true" />Add comment</button>}
-      {commenting && <Button size="xs" className="ml-auto" variant={canSave ? "default" : "secondary"} disabled={disabled || !canSave} onClick={() => attempt(() => onSave(value))}>Save</Button>}
+      {!showComment && <button type="button" className={menuRowClass} onClick={() => setCommenting(true)}><MessageSquare aria-hidden="true" />Add comment</button>}
+      {showComment && <Button size="xs" className="ml-auto" variant={canSave ? "default" : "secondary"} disabled={disabled || !canSave} onClick={() => attempt(() => onSave(value, base))}>Save</Button>}
     </div>
     {saving && <p role="status">Saving annotations…</p>}
     {(error || persistenceError) && <p role="alert" className="mt-2 text-destructive">{error || persistenceError}</p>}

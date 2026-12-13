@@ -26,15 +26,17 @@ const RenameModule = ({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) => {
-  const [name, setName] = useState(moduleName);
-  const [sumbitted, setSubmitted] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
+  const name = draft ?? moduleName;
+  const [submitted, setSubmitted] = useState(false);
 
   const mutation = useMutation({
     mutationFn: async (name: string) => {
       await invoke("rename_module", { moduleId, name });
     },
-    onSuccess: () => {
-      modulesCache.rename(moduleId, name);
+    onSuccess: (_, savedName) => {
+      modulesCache.rename(moduleId, savedName);
+      setDraft(null);
       setSubmitted(false);
       onOpenChange(false);
     },
@@ -43,24 +45,32 @@ const RenameModule = ({
   const trimmedName = name.trim();
 
   const nameError =
-    sumbitted && !trimmedName ? "Module name is required" : undefined;
+    submitted && !trimmedName ? "Module name is required" : undefined;
 
-  const sumbitError = mutation.isError ? mutation.error.message : undefined;
+  const submitError = mutation.isError ? mutation.error.message : undefined;
 
-  const error = nameError ?? sumbitError;
+  const error = nameError ?? submitError;
 
   const handleSubmit = (event: React.SubmitEvent) => {
     event.preventDefault();
     setSubmitted(true);
 
-    if (!trimmedName) return;
+    if (!trimmedName || mutation.isPending) return;
 
     mutation.mutate(trimmedName);
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+    <Dialog open={open} onOpenChange={next => {
+      if (mutation.isPending) return;
+      if (!next) {
+        setDraft(null);
+        setSubmitted(false);
+        mutation.reset();
+      }
+      onOpenChange(next);
+    }}>
+      <DialogContent showCloseButton={!mutation.isPending}>
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>Rename module</DialogTitle>
@@ -71,7 +81,7 @@ const RenameModule = ({
               <Input
                 id="name"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => setDraft(e.target.value)}
                 placeholder="Mathematics"
                 aria-invalid={!!error}
                 aria-describedby={error ? "module-name-error" : undefined}
@@ -81,7 +91,7 @@ const RenameModule = ({
             </Field>
           </FieldGroup>
           <DialogFooter>
-            <DialogClose render={<Button variant="outline">Cancel</Button>} />
+            <DialogClose render={<Button variant="outline" disabled={mutation.isPending}>Cancel</Button>} />
             <Button type="submit" disabled={mutation.isPending}>
               {mutation.isPending ? "Renaming..." : "Rename"}
             </Button>

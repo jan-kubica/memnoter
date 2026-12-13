@@ -1,5 +1,9 @@
 import SwiftUI
 
+extension Notification.Name {
+    static let reviewFileArrived = Notification.Name("memnoter.reviewFileArrived")
+}
+
 struct ReviewView: View {
     let client: CoreClient
     let directory: URL
@@ -23,8 +27,8 @@ struct ReviewView: View {
             if let error = session?.error { Text(error).foregroundStyle(.red).padding() }
             if let session {
                 WebSurface(session: session)
-                if state.hasCard { ratingControls }
-                else if state.canShowNow {
+                if state.hasCard && state.cardReady { ratingControls }
+                else if !state.hasCard && state.canShowNow {
                     Button("Show now") { command(.showNow) }.keyboardShortcut(.space, modifiers: [])
                 }
             }
@@ -73,6 +77,10 @@ struct ReviewView: View {
         }
         .onChange(of: skipCardsCreatedToday) { _, _ in Task { await session?.updateCardPreference() } }
         .onChange(of: moduleId) { _, _ in command(.load, ["scope": moduleId as Any? ?? NSNull()], parameters: ["scope"]) }
+        .onReceive(NotificationCenter.default.publisher(for: .reviewFileArrived)) { notification in
+            guard let changedClient = notification.object as? CoreClient, changedClient === client else { return }
+            command(.fileArrived)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .cardsDidChange)) { notification in
             guard let changedClient = notification.object as? CoreClient, changedClient === client else { return }
             command(.load, ["scope": moduleId as Any? ?? NSNull()], parameters: ["scope"])

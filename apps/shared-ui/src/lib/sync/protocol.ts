@@ -74,7 +74,8 @@ export type ClientMessage =
   | { t: "drop"; doc: string };
 
 export type ServerMessage =
-  // Entries are in ascending seq order. Snapshots carry the seq they cover.
+  // Sequences are nondecreasing resume cursors. A sequence shared by several
+  // snapshots becomes resumable only in the last frame containing it.
   | { t: "entries"; entries: WireEntry[] }
   // Catch-up after hello is complete: the device now has everything to `head`.
   | { t: "ready"; head: number }

@@ -1605,6 +1605,14 @@ for (const all of [false, true]) {
       await page.getByRole("textbox", { name: "Find", exact: true }).fill("Notes for");
       await page.getByRole("textbox", { name: "Replace with" }).fill("Summary of");
       await page.getByText("Match 1 of 3", { exact: true }).waitFor();
+      const input = page.getByRole("textbox", { name: "Replace with" });
+      for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
+        const accepted = await input.evaluate((node, ime) => node.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...ime }),
+        ), ime);
+        assert.ok(accepted, "confirming an IME candidate leaves Enter to the browser");
+        assert.ok(!(await page.locator(".tiptap").textContent()).includes("Summary of"));
+      }
       await page.getByRole("list", { name: `Sections of ${name}` })
         .getByRole("button", { name: "2 Middle", exact: true }).click();
       const editor = page.locator(".tiptap");

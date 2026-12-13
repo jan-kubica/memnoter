@@ -1,5 +1,6 @@
+import { PdfPageFailure, usePdfPageRequests } from "./pdf-page-requests";
 import { PDF_CANVAS_MARGIN, PdfCanvasLayer, type PdfCanvasTool, type CanvasActions } from "./pdf-canvas-layer";
-import { pdfInkColor, INK_COLORS, type PdfCanvasMark, type PdfCanvasMarkInput } from "@/lib/pdf-canvas-marks";
+import { pdfInkColor, INK_COLORS, type InkPoint, type PdfCanvasMark, type PdfCanvasMarkInput } from "@/lib/pdf-canvas-marks";
 import { toast } from "sonner";
 import { useBankGate, type CropDraft } from "@/lib/question-bank";
 import { QuestionCropDialog } from "./question-crop-dialog";
@@ -39,7 +40,7 @@ import { PdfRegionSelection } from "./pdf-region-selection";
 import { cropPdfCanvas, type PdfRegion } from "@/lib/pdf-quote";
 import { readPdfTextSelection } from "@/lib/pdf-text-selection";
 import { pdfReaderControls, type PdfReaderActions } from "@/lib/pdf-reader-controls";
-import { pendingPdfQuote } from "@/lib/pending-pdf-quote";
+import { pdfQuoteStore } from "@/lib/pending-pdf-quote";
 import { useSelector } from "@tanstack/react-store";
 import { cn } from "@/lib/utils";
 import { menuRowClass, surfaceClass } from "./ui/surface";
@@ -66,7 +67,7 @@ type Size = { width: number; height: number };
 
 // Memoized: scrolling re-renders the viewer, but a page only redraws when it
 // arrives, the zoom changes, or it enters or leaves the render window.
-const PdfPage = memo(function PdfPage({ page, pageNumber, width, height, zoom, active, selecting, annotations, onAnnotationOpen, quoteRegions, quoteNavigationDisabled, onQuoteNavigate, onSelect, onCancel, find, canvasMarks }: { canvasMarks: { tool: PdfCanvasTool; color: string; marks: PdfCanvasMark[]; actions: CanvasActions; disabled: boolean }; find: ReturnType<typeof usePdfFind>; page?: PDFPageProxy; pageNumber: number; width: number; height: number; zoom: number; active: boolean; selecting: boolean; annotations: readonly PdfAnnotation[]; onAnnotationOpen: (id: string, bounds: DOMRect, page: number) => void; quoteRegions?: readonly PdfQuoteRegion[]; quoteNavigationDisabled: boolean; onQuoteNavigate: (quoteId: string, sourceModuleId?: string) => void; onSelect: (canvas: HTMLCanvasElement, region: PdfRegion, pageNumber: number, rotation: number) => void; onCancel: () => void }) {
+const PdfPage = memo(function PdfPage({ retryPage, page, pageNumber, width, height, zoom, active, selecting, annotations, onAnnotationOpen, quoteRegions, quoteNavigationDisabled, onQuoteNavigate, onSelect, onCancel, find, canvasMarks }: { retryPage?: (index: number) => void; canvasMarks: { tool: PdfCanvasTool; color: string; marks: PdfCanvasMark[]; actions: CanvasActions; disabled: boolean }; find: ReturnType<typeof usePdfFind>; page?: PDFPageProxy; pageNumber: number; width: number; height: number; zoom: number; active: boolean; selecting: boolean; annotations: readonly PdfAnnotation[]; onAnnotationOpen: (id: string, bounds: DOMRect, page: number) => void; quoteRegions?: readonly PdfQuoteRegion[]; quoteNavigationDisabled: boolean; onQuoteNavigate: (quoteId: string, sourceModuleId?: string) => void; onSelect: (canvas: HTMLCanvasElement, region: PdfRegion, pageNumber: number, rotation: number) => void; onCancel: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const text = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
@@ -108,9 +109,10 @@ const PdfPage = memo(function PdfPage({ page, pageNumber, width, height, zoom, a
     {live && <PdfAnnotationLayer annotations={annotations} pageNumber={pageNumber} disabled={quoteNavigationDisabled} onOpen={onAnnotationOpen} />}
     {live && <PdfQuoteRegions regions={quoteRegions} disabled={quoteNavigationDisabled} onNavigate={onQuoteNavigate} />}
     {live && ready && ready.page === page && ready.zoom === zoom && selecting && <PdfRegionSelection key={zoom} onCancel={onCancel} onSelect={region => { if (canvas.current) onSelect(canvas.current, region, pageNumber, page?.rotate ?? 0); }} />}
+    {retryPage && <PdfPageFailure page={pageNumber} retry={retryPage} />}
     {error && <p role="alert" className="relative bg-background p-2 text-sm text-destructive">{error}</p>}
     </div>
-    <PdfCanvasLayer zoom={zoom} page={pageNumber} width={width} height={height} {...canvasMarks} marks={canvasMarks.marks.filter(mark => mark.page === pageNumber)} />
+    <PdfCanvasLayer zoom={zoom} page={pageNumber} width={width} height={height} {...canvasMarks} disabled={canvasMarks.disabled || !page} marks={canvasMarks.marks.filter(mark => mark.page === pageNumber)} />
   </div>;
 });
 
@@ -157,7 +159,9 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
   const ipadDrawing = useRef(false);
   ipadDrawing.current = IS_IPAD && (canvasTool === "pen" || canvasTool === "eraser");
   const [inkColor, setInkColor] = useState<string>(INK_COLORS[0]);
-  const undo = useRef<Array<{ id: string; input: PdfCanvasMarkInput; kind: "create" | "remove" }>>([]);
+  type CanvasEdit = { id: string; input: PdfCanvasMarkInput; kind: "create" | "remove" }
+    | { id: string; kind: "move"; before: InkPoint; after: InkPoint };
+  const undo = useRef<CanvasEdit[]>([]);
   const redo = useRef<typeof undo.current>([]);
   const [, updateHistory] = useState(0);
   const canvasActions = useMemo<CanvasActions>(() => ({
@@ -165,7 +169,14 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
     remove(mark) { const current = annotations.removeMark(mark.id); undo.current.push({ id: mark.id, input: current ?? mark, kind: "remove" }); redo.current = []; updateHistory(n => n + 1); },
     update(id, patch) {
       annotations.updateTextBox(id, patch);
-      for (const entry of undo.current) if (entry.id === id && entry.input.kind === "text") entry.input = { ...entry.input, ...patch };
+      for (const entry of undo.current) if (entry.id === id && entry.kind !== "move" && entry.input.kind === "text") entry.input = { ...entry.input, ...patch };
+    },
+    move(id, before, after) {
+      if (before.x === after.x && before.y === after.y) return;
+      annotations.updateTextBox(id, after);
+      undo.current.push({ kind: "move", id, before, after });
+      redo.current = [];
+      updateHistory(n => n + 1);
     },
   }), [annotations.createMark, annotations.removeMark, annotations.updateTextBox]);
   const history = useCallback((back: boolean) => {
@@ -173,7 +184,9 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
     const to = back ? redo : undo;
     const entry = from.current.pop();
     if (!entry) return;
-    if ((entry.kind === "create") === back) {
+    if (entry.kind === "move") {
+      annotations.updateTextBox(entry.id, back ? entry.before : entry.after);
+    } else if ((entry.kind === "create") === back) {
       const current = annotations.removeMark(entry.id);
       if (current) entry.input = current;
     }
@@ -184,7 +197,7 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
       entry.id = id;
     }
     to.current.push(entry); updateHistory(n => n + 1);
-  }, [annotations.createMark, annotations.removeMark]);
+  }, [annotations.createMark, annotations.removeMark, annotations.updateTextBox]);
   useEffect(() => { setCanvasTool("read"); undo.current = []; redo.current = []; }, [doc.id]);
   const [writeBlocked, setWriteBlocked] = useState(false);
   useEffect(() => watchWriteAdmission(setWriteBlocked), []);
@@ -214,6 +227,7 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
   useEffect(() => { setAnnotationEditor(null); setAnnotationArea(false); }, [doc.id]);
   const [cropping, setCropping] = useState(false);
   const [quoteError, setQuoteError] = useState("");
+  const pendingPdfQuote = pdfQuoteStore(quoteModuleId);
   const pending = useSelector(pendingPdfQuote, state => state);
   const cropBusy = useRef(false);
   const documentIdentity = useRef(doc.id);
@@ -265,22 +279,19 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
   const [current, setCurrent] = useState(saved.page);
   const [input, setInput] = useState(String(saved.page));
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
-  const loadedPdf = useRef(pdf);
-  loadedPdf.current = pdf;
   // Pages load as they come into view; until then they take page one's size.
-  const [pages, setPages] = useState<(PDFPageProxy | undefined)[]>([]);
   const [base, setBase] = useState<Size>({ width: 612, height: 792 });
   const [active, setActive] = useState<number[]>([]);
+  const { pages, resetPages, failed, retry } = usePdfPageRequests(pdf, active);
   const [error, setError] = useState("");
   const container = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
-  const requested = useRef(new Set<number>());
   const frame = useRef(0);
   const shownPage = useRef(saved.page);
   const pageJump = useRef<{ page: number; scrollTop: number; vertical: number } | null>(null);
 
   useEffect(() => {
-    restored.current = false; pageJump.current = null; setPdf(null); setPages([]); setError(""); setSelecting(false);
+    restored.current = false; pageJump.current = null; setPdf(null); resetPages(); setError(""); setSelecting(false);
     if (!doc.available) { requestSyncedFile(doc.id); return; }
     let disposed = false;
     const abort = new AbortController();
@@ -292,33 +303,19 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
       const first = await loaded.getPage(1);
       if (disposed) return;
       const viewport = first.getViewport({ scale: 1 });
-      requested.current = new Set([0]);
       setBase({ width: viewport.width, height: viewport.height });
-      setPages(Array.from({ length: loaded.numPages }, (_, index) => index === 0 ? first : undefined));
+      resetPages(first, loaded.numPages, 0);
       setPdf(loaded);
       if (doc.pageCount === null) {
-        await setDocumentPageCount({ id: doc.id, pageCount: loaded.numPages });
-        void client.invalidateQueries({ queryKey: documentsKey });
+        // Page count is optional metadata. Keep the loaded document readable.
+        void setDocumentPageCount({ id: doc.id, pageCount: loaded.numPages })
+          .then(() => client.invalidateQueries({ queryKey: documentsKey }))
+          .catch(() => { if (!disposed) toast.error("Could not save the PDF page count."); });
       }
     })().catch(error => { if (!disposed) setError(error instanceof Error ? error.message : String(error)); });
     return () => { disposed = true; abort.abort(); void loading?.destroy(); };
     // Not keyed on pageCount: saving it must not reload the document.
   }, [doc.id, doc.available, client]);
-
-  // Fetch the pages about to be drawn.
-  useEffect(() => {
-    if (!pdf) return;
-    for (const index of active) {
-      if (requested.current.has(index)) continue;
-      requested.current.add(index);
-      void pdf.getPage(index + 1).then(page => setPages(previous => {
-        if (loadedPdf.current !== pdf) return previous;
-        const next = previous.slice();
-        next[index] = page;
-        return next;
-      })).catch(() => requested.current.delete(index));
-    }
-  }, [pdf, active]);
 
   const sizes = useMemo(() => pages.map(page => {
     if (!page) return { width: base.width * zoom, height: base.height * zoom };
@@ -720,7 +717,7 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
       window.removeEventListener("blur", endDrag);
       viewport.removeEventListener("pointercancel", clear);
     };
-  }, [doc.id, doc.name, doc.available, selecting, cropping, pinching, pending?.id, zoom, error, nativeSelectionMenu]);
+  }, [doc.id, doc.name, doc.available, selecting, cropping, pinching, pending?.id, zoom, error, nativeSelectionMenu, pendingPdfQuote]);
   useLayoutEffect(() => {
     if (!annotationEditor) return;
     const editor = annotationEditor;
@@ -805,7 +802,7 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
       document.removeEventListener("pointerdown", invalidate);
       postNativeEvent("pdfSelectionChanged", { active: false, canQuote: false, canHighlight: false, canComment: false, lastColor: "purple" });
     };
-  }, [nativeSelectionMenu, doc.id, doc.name, moduleId, selecting, cropping, pinching, pending?.id, annotationEditor, annotations.ready, writeBlocked, highlightColor]);
+  }, [nativeSelectionMenu, doc.id, doc.name, moduleId, selecting, cropping, pinching, pending?.id, annotationEditor, annotations.ready, writeBlocked, highlightColor, pendingPdfQuote]);
   const pageRequest = useSelector(pdfPageRequest, state => state);
   useEffect(() => {
     if (pageRequest?.id !== doc.id || !pages.length) return;
@@ -819,12 +816,12 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
     if (cropBusy.current || pendingPdfQuote.state || !pdf) return;
     if (IS_IPAD) setCanvasTool("read");
     setQuoteError(""); setQuestionCropping(false); setAnnotationArea(false); setSelecting(value => questionCropping || annotationArea || !value);
-  }, [pdf, questionCropping, annotationArea]);
+  }, [pdf, questionCropping, annotationArea, pendingPdfQuote]);
   const toggleQuestionCrop = useCallback(() => {
     if (!bankEnabled || writeBlocked || cropBusy.current || pendingPdfQuote.state || !pdf || questionDraft) return;
     if (IS_IPAD) setCanvasTool("read");
     setQuestionCropping(!questionCropping); setAnnotationArea(false); setSelecting(!questionCropping);
-  }, [bankEnabled, writeBlocked, pdf, questionDraft, questionCropping]);
+  }, [bankEnabled, writeBlocked, pdf, questionDraft, questionCropping, pendingPdfQuote]);
   const toggleAnnotate = useCallback(() => {
     if (IS_IPAD) setCanvasTool("read");
     setQuestionCropping(false); setAnnotationEditor(null); setAnnotationArea(value => !value); setSelecting(!annotationArea);
@@ -1033,10 +1030,10 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
     {annotationEditor && annotationEditor.kind !== "area" && (() => {
       const existing = annotationEditor.kind === "existing" ? annotations.annotations.find(annotation => annotation.id === annotationEditor.id) : undefined;
       if (annotationEditor.kind === "existing" && !existing) return null;
-      return <PdfAnnotationPopover key={annotationEditor.kind === "existing" ? annotationEditor.id : "new"} position={annotationEditor} color={existing?.color ?? highlightColor} onColorChange={existing ? color => { if (!annotations.updateColor({ id: existing.id, color })) throw new Error("This annotation has been deleted."); chooseHighlightColor(color); } : undefined} body={existing?.body ?? ""} required={existing ? existing.kind === "comment" : true} disabled={!annotations.ready || writeBlocked} saving={annotations.saving} persistenceError={annotations.error} onRetry={annotations.retry} onClose={() => setAnnotationEditor(null)} onSave={body => {
+      return <PdfAnnotationPopover key={annotationEditor.kind === "existing" ? annotationEditor.id : "new"} position={annotationEditor} color={existing?.color ?? highlightColor} onColorChange={existing ? color => { if (!annotations.updateColor({ id: existing.id, color })) throw new Error("This annotation has been deleted."); chooseHighlightColor(color); } : undefined} body={existing?.body ?? ""} required={existing ? existing.kind === "comment" : true} disabled={!annotations.ready || writeBlocked} saving={annotations.saving} persistenceError={annotations.error} onRetry={annotations.retry} onClose={() => setAnnotationEditor(null)} onSave={(body, base) => {
         if (writeBlocked || !annotations.ready) throw new Error("Annotation writes are suspended.");
         if (annotationEditor.kind === "existing") {
-          if (!annotations.updateComment({ id: annotationEditor.id, body })) throw new Error("This annotation has been deleted.");
+          if (!annotations.updateComment({ id: annotationEditor.id, body, base })) throw new Error("This annotation has been deleted.");
         } else {
           annotations.create({ kind: "comment", anchors: annotationEditor.anchors, excerpt: annotationEditor.excerpt, body, color: highlightColor });
         }
@@ -1114,7 +1111,7 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
     } : undefined} onScroll={scheduleMeasure}>
       {!pages.length && <p className="p-8 text-center text-sm text-muted-foreground">Loading PDF</p>}
       <div ref={scrollingContent} className="relative">
-        <div ref={content} className="grid min-w-full w-max justify-items-center" style={{ rowGap: PAGE_GAP, paddingBottom: PAGE_GAP, paddingInline: IS_IOS && !IS_IPAD ? undefined : PDF_CANVAS_MARGIN * zoom, minWidth: IS_IOS && !IS_IPAD ? undefined : `calc(100% + ${PDF_CANVAS_MARGIN * 2 * zoom}px)` }}>{sizes.map((size, index) => <PdfPage canvasMarks={canvasOptions} find={find} key={index} page={pages[index]} pageNumber={index + 1} width={size.width} height={size.height} zoom={zoom} active={activeSet.has(index)} annotations={annotations.annotations} onAnnotationOpen={openAnnotation} quoteRegions={worksheetReference ? undefined : quoteRegions.get(index + 1)} onQuoteNavigate={navigateToQuote} quoteNavigationDisabled={selecting || cropping || pinching} selecting={selecting && !pending && !cropping && !pinching} onCancel={cancelSelection} onSelect={selectRegion} />)}</div>
+        <div ref={content} className="grid min-w-full w-max justify-items-center" style={{ rowGap: PAGE_GAP, paddingBottom: PAGE_GAP, paddingInline: IS_IOS && !IS_IPAD ? undefined : PDF_CANVAS_MARGIN * zoom, minWidth: IS_IOS && !IS_IPAD ? undefined : `calc(100% + ${PDF_CANVAS_MARGIN * 2 * zoom}px)` }}>{sizes.map((size, index) => <PdfPage retryPage={failed.has(index) ? retry : undefined} canvasMarks={canvasOptions} find={find} key={index} page={pages[index]} pageNumber={index + 1} width={size.width} height={size.height} zoom={zoom} active={activeSet.has(index)} annotations={annotations.annotations} onAnnotationOpen={openAnnotation} quoteRegions={worksheetReference ? undefined : quoteRegions.get(index + 1)} onQuoteNavigate={navigateToQuote} quoteNavigationDisabled={selecting || cropping || pinching} selecting={selecting && !pending && !cropping && !pinching} onCancel={cancelSelection} onSelect={selectRegion} />)}</div>
         {!nativeSelectionMenu && textAction && !annotationEditor && !pending && !selecting && !cropping && !pinching && <div ref={textMenu} role="group" aria-label="PDF text actions" className={`${surfaceClass} pdf-floating-menu absolute z-30 w-max max-w-[calc(100%-1rem)] p-1`} style={textAction}>
           <div className="flex items-center gap-0.5 overflow-x-auto">
             {canQuoteText && <IconTooltip label="Quote text" hint={pdfShortcutHint("pdf.quote.text")}><button type="button" className={cn(menuRowClass, "w-auto shrink-0")} aria-label="Quote text" onPointerDown={event => event.preventDefault()} onClick={quoteText}><Quote aria-hidden="true" />Quote</button></IconTooltip>}

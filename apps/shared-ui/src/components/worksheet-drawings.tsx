@@ -8,7 +8,7 @@ import { assertWritable, writeOperation, type WritePermit } from "@/lib/write-li
 import type { FileType } from "@/lib/content";
 import { Button } from "./ui/button";
 
-type Result = { status: string; source?: FileType; preview?: FileType; width?: number; height?: number; expectedSourceId?: string | null; asCopy: boolean; hasChanges: boolean };
+type Result = { draftId?: string | null; status: string; source?: FileType; preview?: FileType; width?: number; height?: number; expectedSourceId?: string | null; asCopy: boolean; hasChanges: boolean };
 type Pending = { canvasId: string; sourceId: string | null; result?: Result; attached?: boolean };
 function Preview({ id }: { id: string }) {
   const [failed, setFailed] = useState(false);
@@ -37,7 +37,7 @@ export function WorksheetDrawings({ moduleId, attemptId, revisionId, leafPartId,
   const wasRemoved = (draft: Pending) => (draft.attached ?? draft.sourceId !== null) && !answerRef.current?.canvases[draft.canvasId];
   const forgetRemoved = (draft: Pending) => {
     clear();
-    void call("drawing_committed", { moduleId, imageId: draft.canvasId }).catch(() => {});
+    void call("drawing_committed", { moduleId, imageId: draft.canvasId, draftId: draft.result?.draftId }).catch(() => {});
   };
   useEffect(() => {
     // Legacy canvas recovery owns a canvas, not an inline image. A removed
@@ -70,7 +70,7 @@ export function WorksheetDrawings({ moduleId, attemptId, revisionId, leafPartId,
         } : saved } };
       });
       // The native checkpoint is cleared only after the durable reference receipt.
-      await call("drawing_committed", { moduleId, imageId: draft.canvasId });
+      await call("drawing_committed", { moduleId, imageId: draft.canvasId, draftId: draft.result?.draftId });
       clear();
     };
     if (admittedPermit) await attach(admittedPermit);

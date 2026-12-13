@@ -932,11 +932,13 @@ fn reconcile_documents(conn: &Connection, doc: &Doc) -> CommandResult<()> {
             let Some(asset) = record.content_id.as_deref() else {
                 continue;
             };
+            let owner = owners.get(&id).unwrap_or(&record.module);
+            let module = (!owner.is_empty()).then_some(owner.as_str());
             if uuid::Uuid::parse_str(&id).is_err()
                 || uuid::Uuid::parse_str(asset).is_err()
                 || record.size < 0
-                || !module_exists(conn, &record.module)?
-                || modules.get(&record.module).is_some_and(|m| m.deleted)
+                || (module.is_some() && !module_exists(conn, owner)?)
+                || modules.get(owner).is_some_and(|m| m.deleted)
             {
                 continue;
             }
@@ -950,10 +952,13 @@ fn reconcile_documents(conn: &Connection, doc: &Doc) -> CommandResult<()> {
             .map_err(db_err)?;
             let mut preserved = None;
             if let Some((content, base, dirty, minted, history)) = &local {
+                // An ownership move is independent of revision ordering. Apply
+                // it even if this device already has a more recent edit.
+                crate::documents::set_owner(conn, &id, module)?;
                 if base.as_deref() == Some(asset) {
                     conn.execute(
-                        "update documents set name=?2,module_id=?3 where id=?1",
-                        params![id, record.name, record.module],
+                        "update documents set name=?2 where id=?1",
+                        params![id, record.name],
                     )
                     .map_err(db_err)?;
                     continue;
@@ -982,7 +987,7 @@ fn reconcile_documents(conn: &Connection, doc: &Doc) -> CommandResult<()> {
             }
             conn.execute("insert into documents(id,module_id,name,size,created_at,kind,content_id,published_id,published_size) values (?1,?2,?3,?4,?5,?8,?6,?6,?4)
             on conflict(id) do update set module_id=excluded.module_id,name=excluded.name,size=excluded.size,fallback_id=case when documents.dirty=0 and exists(select 1 from files where files.id=documents.content_id) then documents.content_id else documents.fallback_id end,content_id=excluded.content_id,published_id=excluded.published_id,published_size=excluded.size,dirty=0,published_local=0,history=?7",
-            params![id,record.module,record.name,record.size,record.created_at,asset,serde_json::to_string(&record.history).map_err(db_err)?,editable.kind]).map_err(db_err)?;
+            params![id,module,record.name,record.size,record.created_at,asset,serde_json::to_string(&record.history).map_err(db_err)?,editable.kind]).map_err(db_err)?;
             conn.execute(
                 "update documents set history=?2 where id=?1",
                 params![id, serde_json::to_string(&record.history).map_err(db_err)?],
@@ -2504,6 +2509,16 @@ fn store_file(
             }
             owner.to_owned()
         }
+    } else if let Some(editable) = EDITABLE_KINDS.iter().find(|kind| kind.mime == file_type) {
+        // A move, including to Unassigned, may have landed during download.
+        conn.query_row(
+            "select coalesce(module_id,'') from documents where content_id=?1 and kind=?2",
+            params![file_id, editable.kind],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(db_err)?
+        .ok_or("The document revision is no longer current")?
     } else {
         if !module_exists(conn, module_id)? {
             return Err("The image's note no longer exists".into());
@@ -2670,7 +2685,15 @@ pub fn sync_snapshot(db: &Db, doc: String, generation: String) -> CommandResult<
     let conn = sync_lock(db)?;
     check_generation(&conn, &generation)?;
     require_ownership_replay_safe(&conn)?;
-    snapshot(&conn, &doc)
+    // Avoid expanding oversized snapshots into JSON across the native
+    // bridge. An empty buffer skips compaction. None means drop the doc.
+    Ok(snapshot(&conn, &doc)?.map(|bytes| {
+        if session::snapshot_fits(bytes.len()) {
+            bytes
+        } else {
+            Vec::new()
+        }
+    }))
 }
 
 pub fn sync_missing_files(db: &Db, generation: String) -> CommandResult<Vec<MissingFile>> {
@@ -3419,6 +3442,207 @@ mod tests {
         }
     }
 
+    impl WordSafety {
+        fn enable_moves(&self) {
+            for core in &self.cores {
+                let conn = core.db.lock().unwrap();
+                set_value(&conn, OWNERSHIP_FENCE, "test-fence").unwrap();
+                set_value(&conn, OWNERSHIP_READY, true).unwrap();
+            }
+        }
+
+        fn move_to(&self, module_id: Option<String>) {
+            crate::place_documents(
+                &self.cores[0].db,
+                vec![self.id.clone()],
+                crate::PlacementTarget {
+                    module_id,
+                    folder_id: None,
+                    anchor: None,
+                    after: false,
+                },
+            )
+            .unwrap();
+        }
+    }
+
+    fn editable_bytes(kind: &str, text: &str) -> Vec<u8> {
+        use std::io::Write;
+        if kind == "latex" {
+            return crate::latex_archive::import("main.tex", text.as_bytes().to_vec()).unwrap();
+        }
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        zip.start_file(
+            editable_kind(kind).unwrap().zip_entry,
+            zip::write::SimpleFileOptions::default(),
+        )
+        .unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+        zip.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn editable_move_folder_keeps_all_document_kinds_after_source_deletion() {
+        use crate::file_folders::{self, FileFolderItem, FolderPlacementTarget};
+        let mut w = WordSafety::new();
+        w.enable_moves();
+        let db = &w.cores[0].db;
+        let target = crate::create_module(db, "Destination".into()).unwrap();
+        file_folders::save_file_folder_item(
+            db,
+            FileFolderItem::Folder {
+                id: "folder".into(),
+                name: "Projects".into(),
+                module_id: Some(w.module.clone()),
+                parent_id: None,
+                sort_order: 0,
+                deleted: false,
+            },
+        )
+        .unwrap();
+        let mut revisions = Vec::new();
+        for kind in EDITABLE_KINDS {
+            let doc = crate::add_document_bytes(
+                &w.dirs[0],
+                db,
+                Some(w.module.clone()),
+                format!("Document.{}", kind.extension),
+                editable_bytes(kind.kind, "base"),
+            )
+            .unwrap();
+            let bytes = crate::encode_document_content(&editable_bytes(kind.kind, "edited"));
+            crate::save_document_content(
+                &w.dirs[0],
+                db,
+                doc.id.clone(),
+                bytes.clone(),
+                doc.content_id,
+            )
+            .unwrap();
+            let published = crate::publish_document(&w.dirs[0], db, doc.id.clone(), None).unwrap();
+            file_folders::save_file_folder_item(
+                db,
+                FileFolderItem::Placement {
+                    id: doc.id,
+                    folder_id: Some("folder".into()),
+                    sort_order: 0,
+                },
+            )
+            .unwrap();
+            revisions.push((published, bytes));
+        }
+        file_folders::place_folder(
+            db,
+            "folder".into(),
+            FolderPlacementTarget {
+                module_id: Some(target.clone()),
+                parent_id: None,
+                anchor: None,
+                after: false,
+            },
+        )
+        .unwrap();
+        crate::delete_module(&w.dirs[0], db, w.module.clone()).unwrap();
+        w.send(0, 1);
+        let docs = crate::list_documents(&w.dirs[1], &w.cores[1].db, Some(target)).unwrap();
+        for (revision, bytes) in revisions {
+            assert!(docs.iter().any(|doc| doc.content_id == revision.content_id));
+            assert_eq!(
+                crate::read_document_content(&w.dirs[0], &w.cores[0].db, revision.id)
+                    .unwrap()
+                    .base64,
+                bytes
+            );
+        }
+    }
+
+    #[test]
+    fn editable_move_protects_revisions_when_old_owner_is_deleted_offline() {
+        for legacy in [false, true] {
+            let mut w = WordSafety::new();
+            w.enable_moves();
+            let target = crate::create_module(&w.cores[0].db, "Destination".into()).unwrap();
+            let published = w.edit(0, "published", true);
+            let draft = w.edit(0, "unpublished", false);
+            w.move_to(Some(target.clone()));
+            {
+                let conn = w.cores[0].db.lock().unwrap();
+                for asset in [&published.content_id, &draft.content_id] {
+                    assert_eq!(
+                        conn.query_row("select module_id from files where id=?1", [asset], |row| {
+                            row.get::<_, String>(0)
+                        })
+                        .unwrap(),
+                        target
+                    );
+                }
+                if legacy {
+                    // Before the fix, moves left every revision under the old owner.
+                    conn.execute("update files set module_id=?1", [&w.module])
+                        .unwrap();
+                }
+            }
+            crate::delete_module(&w.dirs[0], &w.cores[0].db, w.module.clone()).unwrap();
+            drop(w.cores.remove(0));
+            let reopened = crate::Core::open(&w.dirs[0]).unwrap();
+            let docs = crate::list_documents(&w.dirs[0], &reopened.db, Some(target)).unwrap();
+            assert_eq!(docs.len(), 1);
+            assert_eq!(
+                crate::read_document_content(&w.dirs[0], &reopened.db, w.id.clone())
+                    .unwrap()
+                    .base64,
+                crate::encode_document_content(&word_bytes("unpublished"))
+            );
+            assert!(w.dirs[0].join("files").join(published.content_id).is_file());
+        }
+    }
+
+    #[test]
+    fn editable_move_syncs_after_source_deletion_and_supports_unassigned_edits() {
+        let mut w = WordSafety::new();
+        w.enable_moves();
+        let target = crate::create_module(&w.cores[0].db, "Destination".into()).unwrap();
+        let revision = w.edit(0, "published", true);
+        w.move_to(Some(target.clone()));
+        crate::delete_module(&w.dirs[0], &w.cores[0].db, w.module.clone()).unwrap();
+        w.send(0, 1);
+        let docs = crate::list_documents(&w.dirs[1], &w.cores[1].db, Some(target.clone())).unwrap();
+        assert_eq!(docs.len(), 1);
+        assert_eq!(docs[0].content_id, revision.content_id);
+        w.move_to(None);
+        w.send(0, 1);
+        let docs = crate::list_documents(&w.dirs[1], &w.cores[1].db, None).unwrap();
+        assert_eq!(docs[0].module_id, "");
+        // The download was queued before the second move.
+        store_file(
+            &w.cores[1].db.lock().unwrap(),
+            &w.dirs[1].join("files"),
+            &revision.content_id,
+            &target,
+            crate::documents::DOCX_MIME,
+            &word_bytes("published"),
+        )
+        .unwrap();
+        assert_eq!(
+            w.cores[1]
+                .db
+                .lock()
+                .unwrap()
+                .query_row(
+                    "select module_id from files where id=?1",
+                    [&revision.content_id],
+                    |r| r.get::<_, String>(0)
+                )
+                .unwrap(),
+            ""
+        );
+        let updated = w.edit(1, "unassigned edit", true);
+        w.send(1, 2);
+        let docs = crate::list_documents(&w.dirs[2], &w.cores[2].db, None).unwrap();
+        assert_eq!(docs[0].module_id, "");
+        assert_eq!(docs[0].content_id, updated.content_id);
+    }
+
     #[test]
     fn local_publication_receipts_survive_background_sync_but_never_authorize_remote_edits() {
         let mut w = WordSafety::new();
@@ -4054,13 +4278,7 @@ mod tests {
     fn identical_concurrent_powerpoint_saves_keep_a_durable_original_receipt() { identical_concurrent_saves("pptx"); }
 
     fn identical_concurrent_saves(kind: &str) {
-        let project_bytes = |text: &str| {
-            if kind == "latex" { return crate::latex_archive::import("main.tex",text.as_bytes().to_vec()).unwrap(); }
-            use std::io::Write;
-            let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-            zip.start_file(crate::documents::editable_kind(kind).unwrap().zip_entry,zip::write::SimpleFileOptions::default()).unwrap();
-            zip.write_all(text.as_bytes()).unwrap(); zip.finish().unwrap().into_inner()
-        };
+        let project_bytes = |text: &str| editable_bytes(kind, text);
         let dir = std::env::temp_dir().join(format!("word-identical-{}", uuid::Uuid::new_v4()));
         let core = crate::Core::open(&dir).unwrap();
         let module = crate::create_module(&core.db, "Words".into()).unwrap();

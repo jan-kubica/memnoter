@@ -33,6 +33,8 @@ function countByState(queue: StoredCard[], now: number) {
 // results may only update the scope that admitted them.
 export class ReviewSession {
   private queue: StoredCard[] | null = null;
+  private readyImageCard?: StoredCard;
+  private skipped = new Set<string>();
   private scheduler: Scheduler | null = null;
   private undoSteps: GradeStep[] = [];
   private redoSteps: GradeStep[] = [];
@@ -58,20 +60,23 @@ export class ReviewSession {
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private derive() {
-    const card = this.retained ?? (this.queue ? nextInQueue(this.queue, this.now, this.learnAhead)
-      ?? (this.earlyUntil === null ? undefined : nextInQueue(this.queue, this.earlyUntil, false, this.now)) : undefined);
-    const nextDueAt = this.queue?.reduce<number | null>((soonest, card) => {
+    const queue = this.skipped.size ? this.queue?.filter(card => !this.skipped.has(card.id)) ?? null : this.queue;
+    const card = this.retained ?? (queue ? nextInQueue(queue, this.now, this.learnAhead)
+      ?? (this.earlyUntil === null ? undefined : nextInQueue(queue, this.earlyUntil, false, this.now)) : undefined);
+    const nextDueAt = queue?.reduce<number | null>((soonest, card) => {
       const dueAt = reviewDueAt(card);
       return dueAt > this.now && (soonest === null || dueAt < soonest) ? dueAt : soonest;
     }, null) ?? null;
     return {
+      cardReady: !!card && (card.kind !== 'occlusion' || this.readyImageCard === card),
+      skipped: (this.queue?.length ?? 0) - (queue?.length ?? 0),
       queue: this.queue, card, now: this.now, revealed: this.revealed, revealedSteps: this.revealedSteps, reviewed: this.reviewed,
       error: this.error, unindexed: this.unindexed, loading: this.loading, busy: this.pending,
       counts: this.queue ? countByState(this.queue, this.now) : null,
       currentKind: card ? cardCountKind(card.state) : null,
       canUndo: this.queue !== null && this.undoSteps.length > 0, canRedo: this.queue !== null && this.redoSteps.length > 0,
       preview: this.scheduler && card && this.revealed ? previewDue(this.scheduler, card, this.now) : null,
-      nextDueAt, canShowNow: this.queue !== null && nextDueAt !== null && nextInQueue(this.queue, nextDueAt, false, this.now) !== undefined,
+      nextDueAt, canShowNow: queue !== null && nextDueAt !== null && nextInQueue(queue, nextDueAt, false, this.now) !== undefined,
     };
   }
   private snapshot = this.derive();
@@ -84,6 +89,7 @@ export class ReviewSession {
   private emit() {
     const previous = this.snapshot.card;
     this.snapshot = this.derive();
+    if (this.readyImageCard !== this.snapshot.card) this.readyImageCard = undefined;
     if (previous?.id !== this.snapshot.card?.id || previous?.reps !== this.snapshot.card?.reps) this.shownAt = Date.now();
     for (const listener of this.listeners) listener();
     clearTimeout(this.timer);
@@ -103,6 +109,8 @@ export class ReviewSession {
     const same = this.loadedGeneration === this.generation && this.scope === moduleId;
     if (this.scope !== moduleId || this.generation === 0) {
       this.generation++; this.scope = moduleId; this.retained = undefined;
+      this.queue = null; this.unindexed = []; this.skipped.clear();
+      this.revealed = false; this.revealedSteps = 0;
       this.historyReload = null;
       this.error = null; this.reviewed = 0; this.earlyUntil = null; this.undoSteps = []; this.redoSteps = [];
     }
@@ -151,9 +159,28 @@ export class ReviewSession {
     } catch (error) { if (token === this.loadGeneration) this.error = this.historyReload ? HISTORY_QUEUE_ERROR : String(error); }
     finally { if (token === this.loadGeneration) { this.loading = false; this.emit(); } }
   }
+  setImageReady = (card: StoredCard, ready: boolean) => {
+    if (this.snapshot.card !== card || this.snapshot.cardReady === ready) return;
+    this.readyImageCard = ready ? card : undefined;
+    this.emit();
+  };
+  skipImage = () => {
+    const { card, cardReady } = this.snapshot;
+    if (!card || cardReady || this.loading || this.pending) return;
+    this.skipped.add(card.id);
+    this.retained = undefined; this.earlyUntil = null;
+    this.revealed = false; this.revealedSteps = 0;
+    this.now = Date.now();
+    this.emit();
+  };
+  retrySkipped = () => {
+    this.skipped.clear();
+    this.now = Date.now();
+    this.emit();
+  };
   reveal = () => {
     const { card } = this.snapshot;
-    if (!card || this.revealed) return;
+    if (!card || !this.snapshot.cardReady || this.revealed) return;
     this.advanceClock();
     this.revealedSteps++;
     this.revealed = card.kind !== "list" || Array.isArray(card.back) && this.revealedSteps >= card.back.length;
@@ -182,7 +209,7 @@ export class ReviewSession {
   }
   rate = async (rating: Grade) => {
     const { card } = this.snapshot;
-    if (!this.scheduler || !card || !this.revealed) return;
+    if (!this.scheduler || !card || !this.snapshot.cardReady || !this.revealed) return;
     const scheduler = this.scheduler;
     await this.action(async mine => {
       const reviewTime = Date.now();
@@ -193,11 +220,14 @@ export class ReviewSession {
       const hasSibling = card.kind === 'basic' && remaining.some(queued => queued.kind === 'basic' && queued.moduleId === card.moduleId && queued.id === siblingOf(card.id));
       const coreCards = !hasSibling ? [] : await call<StoredCard[]>('due_cards', { moduleId: card.moduleId, now: Number.MAX_SAFE_INTEGER, createdAtCutoff: null }).catch(() => null);
       if (mine !== this.generation) return;
-      const rest = coreCards ? separateSibling(remaining, card, coreCards) : remaining.filter(queued => !(card.kind === 'basic' && queued.kind === 'basic' && queued.moduleId === card.moduleId && queued.id === siblingOf(card.id)));
+      this.error = null; this.reviewed++; this.retained = undefined;
+      this.undoSteps.push({ before: card, result }); this.redoSteps = [];
+      // The grade is committed. Recover the queue without submitting it again.
+      if (!coreCards) return this.reloadAfterHistoryWrite(mine);
+      const rest = separateSibling(remaining, card, coreCards);
       const rated = { ...card, ...result.card };
       const queueAfter = reviewDueAt(rated) <= endOfDay(reviewTime) ? [...rest, rated] : rest;
-      this.error = null; this.reviewed++; this.queue = queueAfter; this.retained = undefined;
-      this.undoSteps.push({ before: card, result }); this.redoSteps = [];
+      this.queue = queueAfter;
     });
   };
   private async reloadAfterHistoryWrite(mine: number, restored?: StoredCard) {

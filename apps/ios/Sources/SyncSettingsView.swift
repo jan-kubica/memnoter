@@ -16,6 +16,7 @@ struct SyncSettingsView: View {
     @State private var error: String?
     @State private var confirmingAccountDeletion = false
     @State private var accountDeleted = false
+    @State private var confirmingReset = false
     var body: some View {
         Section("Sync") {
             if let account = sync.account {
@@ -55,9 +56,12 @@ struct SyncSettingsView: View {
                     } }
                 } else {
                     Text(isNew ? "Create a sync passphrase" : "Enter your sync passphrase")
-                    Text("This encrypts your notes before they leave this device. It is never sent to the server. If you forget it, you can reset sync, but the cloud copy cannot be recovered.").font(.caption)
+                    Text("This encrypts your notes before they leave this device. It is never sent to the server. Keep it safe. Without it, the cloud copy cannot be recovered.").font(.caption)
                     SecureField("Sync passphrase", text: $passphrase)
                     if isNew { SecureField("Confirm passphrase", text: $confirm) }
+                    if !isNew {
+                        Button("Forgot passphrase?", role: .destructive) { confirmingReset = true }
+                    }
                     Button("Turn on sync") { run {
                         try await sync.unlock(server: server, email: email, token: token, user: user, passphrase: passphrase)
                         passphrase = ""; confirm = ""; token = ""; step = 0
@@ -67,6 +71,17 @@ struct SyncSettingsView: View {
             }
             if let error { Text(error).foregroundStyle(.red) }
         }.disabled(busy)
+            .alert("Delete sync account for \(email)?", isPresented: $confirmingReset) {
+                Button("Cancel", role: .cancel) {}
+                Button("Delete sync account", role: .destructive) { run {
+                    try await sync.deleteVerifiedAccount(server: server, token: token)
+                    code = ""; devCode = nil; step = 0
+                    token = ""; user = ""; passphrase = ""; confirm = ""
+                    accountDeleted = true
+                } }
+            } message: {
+                Text("This permanently deletes the encrypted cloud copy and signs out every device. Local notes stay on your devices. You can then sign up again with a new passphrase.")
+            }
             .alert("Delete sync account?", isPresented: $confirmingAccountDeletion) {
                 Button("Cancel", role: .cancel) {}
                 Button("Delete account", role: .destructive) { run {

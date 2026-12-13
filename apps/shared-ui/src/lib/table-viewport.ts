@@ -13,3 +13,12 @@ export function tableViewport(table: HTMLTableElement) {
   }
   return { left, right, top, bottom };
 }
+
+// Prefer the space outside the table. When it fills the viewport, dock
+// the actions directly above the visible Add row button instead.
+export function tableActionPlacement(top: number, bottom: number, limit: number) {
+  const rowTop = Math.max(0, Math.min(bottom, limit - 18));
+  if (top >= 80) return { rowTop, toolbarTop: top - 6, above: true };
+  if (bottom + 100 <= limit) return { rowTop, toolbarTop: bottom + 20, above: false };
+  return { rowTop, toolbarTop: Math.max(0, rowTop - 2), above: true };
+}

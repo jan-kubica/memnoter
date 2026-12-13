@@ -230,7 +230,8 @@ for (const engine of [chromium, webkit]) test(`PDF navigation and find across pa
     if (engine === chromium) await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'Win32' }));
     await page.addInitScript(`(${installTestBridge.toString()})({ tauri: { invoke: async command => {
       if (command === 'get_content') return { state: [], updates: [], files: [] };
-      if (command === 'list_documents') return [{ kind: 'pdf', id: 'resize-pdf', moduleId: 'resize-module', moduleName: 'Resize', name: 'Resize.pdf', size: 1000, pageCount: 12, createdAt: 0, available: true }];
+      if (command === 'list_documents') return [{ kind: 'pdf', id: 'resize-pdf', moduleId: 'resize-module', moduleName: 'Resize', name: 'Resize.pdf', size: 1000, pageCount: null, createdAt: 0, available: true }];
+      if (command === 'set_document_page_count') { window.pageCountAttempted = true; throw new Error('Metadata unavailable'); }
       if (command === 'document_path') return '/resize.pdf';
       if (command === 'load_annotations') return { state: null, revision: 0, generation: 'find-test' };
       throw new Error(command);
@@ -239,6 +240,7 @@ for (const engine of [chromium, webkit]) test(`PDF navigation and find across pa
     await page.goto(`http://localhost:${server.httpServer.address().port}/tests/browser/pdf-pane-resize.html`);
     const files = page.getByRole('complementary', { name: 'Files', exact: true });
     await files.locator('.textLayer span').first().waitFor();
+    assert.equal(await page.evaluate(() => window.pageCountAttempted), true, 'a metadata failure leaves the PDF readable');
     assert.equal(await files.getByRole('button', { name: 'Close', exact: true }).count(), 0);
     await files.getByRole('button', { name: 'All files', exact: true }).click();
     await files.getByText('Resize', { exact: true }).waitFor();

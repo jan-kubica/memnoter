@@ -20,3 +20,21 @@ export async function droppedDocuments(transfer: DataTransfer): Promise<File[]> 
   for (const root of roots) await visit(root);
   return files;
 }
+
+// The Unassigned destination accepts PDFs only. Do not discard part of a drop
+// or interpret a filtered-out drop as a request to open the native picker.
+export function requiresModule(files: readonly File[]) {
+  return files.some(file => !/\.pdf$/i.test(file.name) || file.webkitRelativePath);
+}
+
+// Loose .tex sources and their support files belong together. Each top-level
+// ZIP is a complete project, including when several arrive in a single drop.
+export function droppedDocumentGroups(files: File[]) {
+  const loose = files.filter(file => file.webkitRelativePath || !/\.zip$/i.test(file.name));
+  const project = loose.some(file => file.webkitRelativePath || /\.tex$/i.test(file.name));
+  return files.flatMap<{ project: boolean; files: File[] }>(file => {
+    if (!file.webkitRelativePath && /\.zip$/i.test(file.name)) return [{ project: true, files: [file] }];
+    if (!project) return [{ project: false, files: [file] }];
+    return file === loose[0] ? [{ project: true, files: loose }] : [];
+  });
+}

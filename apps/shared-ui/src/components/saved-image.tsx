@@ -7,7 +7,8 @@ import { ReactNodeViewRenderer } from "@tiptap/react";
 import { SavedImage as ImageSchema, InlineImage as InlineImageSchema } from "@/lib/editor-schema/images";
 import { occlusionCardId } from "@/lib/card-id";
 import { ImageActionsMenu, ImagePreviewDialog } from "@/components/image-actions-menu";
-import { imageOperation, isWriteAdmitted, type WritePermit } from "@/lib/write-lifecycle";
+import { isStaticRaster } from "@/lib/image-correction";
+import { writeOperation, isWriteAdmitted, type WritePermit } from "@/lib/write-lifecycle";
 import { OcclusionEditor } from "@/components/occlusion-editor";
 import { maskCards, validMasks } from "@/lib/occlusion";
 import { cardInfo, cardSchedulesOf } from "@/lib/flashcards";
@@ -496,12 +497,15 @@ export function SavedImageView(props: NodeViewProps) {
     editor.view.dispatch(tr);
   };
 
-  const applyCrop = (crop: ImageCrop) => imageOperation(async permit => {
+  // Until the final attribute update the note is unchanged. Keep failures
+  // retryable in this dialog, without queuing a second, stale crop on exit.
+  const applyCrop = (crop: ImageCrop, allowStill: boolean) => writeOperation(async permit => {
     if (!isWriteAdmitted(permit) || editor.isDestroyed) throw new Error("Image writes are suspended");
     const fileId = node.attrs.fileId as string | null;
     if (!fileId) throw new Error("This image cannot be read for cropping");
     const original = await readImage(fileId);
     if (!isWriteAdmitted(permit) || editor.isDestroyed) throw new Error("Image writes are suspended");
+    if (!allowStill && !await isStaticRaster(original)) return "confirm-still" as const;
     const sourceUrl = URL.createObjectURL(original);
     try {
       const source = document.createElement("img");
@@ -522,7 +526,7 @@ export function SavedImageView(props: NodeViewProps) {
       if (!isWriteAdmitted(permit) || editor.isDestroyed) throw new Error("Image writes are suspended");
       const position = latest.current.getPos();
       if (!mounted.current || position === undefined || editor.state.doc.nodeAt(position) !== node) {
-        throw new Error("The crop target changed. Reopen the image and reapply the crop, then discard this failed operation.");
+        throw new Error("The crop target changed. Reopen the image and reapply the crop.");
       }
       // Keep the on-page scale: the kept region stays the size it was before cropping.
       const shownWidth = (node.attrs.width as number | null) || image.current?.offsetWidth || 0;
@@ -649,7 +653,7 @@ export function SavedImageView(props: NodeViewProps) {
         </ImageControlsLayer>
       )}
       {occlusionOpen && src && <OcclusionEditor src={src} masks={validMasks(node.attrs.masks)} onCancel={() => setOcclusionOpen(false)} onSave={masks => { if (!isWriteAdmitted() || editor.isDestroyed || !editor.isEditable) return; updateAttributes({ masks, imageId: node.attrs.imageId || crypto.randomUUID() }); setOcclusionOpen(false); }} />}
-      {cropOpen && image.current && <CropDialog image={image.current} onCancel={() => setCropOpen(false)} onSave={applyCrop} />}
+      {cropOpen && image.current && <CropDialog key={node.attrs.fileId} image={image.current} onCancel={() => setCropOpen(false)} onSave={applyCrop} />}
       {src && previewMounted.current && (
         <ImagePreviewDialog
           open={previewOpen}

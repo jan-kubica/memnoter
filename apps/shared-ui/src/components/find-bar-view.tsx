@@ -19,6 +19,11 @@ export function FindBarView({ searchInput, replaceInput, searchTerm, setSearchTe
   replace: () => void; replaceMatches: (all: boolean) => void;
   className?: string; readOnly?: boolean;
 }) {
+  // WebKit may clear isComposing before the candidate-confirming keydown.
+  const onInputKey = (event: KeyboardEvent<HTMLInputElement>, onEnter: () => void) => {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    handleKeyDown(event, onEnter);
+  };
   return (
     <div className={`${surfaceClass} ${className} flex w-80 flex-col gap-1 p-1`}>
       <div className="flex items-center gap-1">
@@ -48,7 +53,7 @@ export function FindBarView({ searchInput, replaceInput, searchTerm, setSearchTe
           autoCorrect="off"
           onChange={(event) => setSearchTerm(event.target.value)}
           onKeyDown={(event) =>
-            handleKeyDown(event, event.shiftKey ? goToPrevious : goToNext)
+            onInputKey(event, event.shiftKey ? goToPrevious : goToNext)
           }
         />
         <span
@@ -128,7 +133,7 @@ export function FindBarView({ searchInput, replaceInput, searchTerm, setSearchTe
             autoCorrect="off"
             onChange={(event) => setReplaceTerm(event.target.value)}
             onKeyDown={(event) =>
-              handleKeyDown(event, replace)
+              onInputKey(event, replace)
             }
           />
           <IconTooltip label="Replace" hint="Enter" side="bottom">

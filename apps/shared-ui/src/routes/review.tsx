@@ -7,6 +7,7 @@ import { CardFace } from "@/components/card-face";
 import { ReviewControls } from "@/components/review-controls";
 import { flushCardSyncs } from "@/lib/card-sync";
 import { formatInterval, GRADES } from "@/lib/fsrs";
+import { setModulePage } from "@/lib/store";
 import { requestCardReveal } from "@/lib/card-reveal";
 import { useNativeHistory } from "@/lib/native-history";
 import { reviewActionsStore } from "@/lib/review-actions";
@@ -31,7 +32,7 @@ function isTypingInField() {
 function Review() {
   const { module: moduleId } = Route.useSearch();
   const router = useRouter();
-  const { session, queue, card, now, revealed, reviewed, error, unindexed, preview,
+  const { session, queue, card, cardReady, skipped, now, revealed, reviewed, error, unindexed, preview,
     nextDueAt, canShowNow, counts, currentKind, canUndo, canRedo } = useReviewSession(moduleId);
   const { reveal, rate, undo, redo, showNow } = session;
   const source = card ? [...(moduleId ? [] : [card.moduleName || "Untitled module"]), ...card.section] : [];
@@ -48,6 +49,7 @@ function Review() {
       redo: () => void redo(),
       edit: card
         ? () => {
+            setModulePage(card.moduleId, "notes");
             requestCardReveal({ moduleId: card.moduleId, cardId: card.id });
             void router.navigate({ to: "/$moduleId", params: { moduleId: card.moduleId } });
           }
@@ -65,7 +67,7 @@ function Review() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
       const target = event.target as HTMLElement | null;
       // Typing in the command palette or another field is not reviewing.
       if (target?.closest("input, textarea, [contenteditable='true'], [role='dialog']")) return;
@@ -123,7 +125,10 @@ function Review() {
             </Button>
           </div>
         )}
-        {queue !== null && !card && nextDueAt === null && (
+        {!card && skipped > 0 && (
+          <Button variant="secondary" onClick={session.retrySkipped}>Retry skipped cards ({skipped})</Button>
+        )}
+        {queue !== null && !card && nextDueAt === null && skipped === 0 && (
           <div className="grid justify-items-center gap-3 text-center">
             <CheckCircle2 className="size-10 text-emerald-800 dark:text-emerald-400" />
             <h1 className="text-2xl font-semibold">{unindexed.length ? "No due cards in checked notes" : "All caught up"}</h1>
@@ -146,13 +151,15 @@ function Review() {
               kind={card.kind}
               front={card.front}
               back={card.back}
+              onImageReady={ready => session.setImageReady(card, ready)}
               revealed={revealed} revealedSteps={session.getSnapshot().revealedSteps}
             />
           </section>
         )}
       </div>
 
-      {card && (
+      {card && !cardReady && <Button variant="secondary" onClick={session.skipImage}>Skip this card</Button>}
+      {card && cardReady && (
         <ReviewControls revealed={revealed} preview={preview} now={now} onReveal={reveal} onRate={rating => void rate(rating)} />
       )}
     </div>

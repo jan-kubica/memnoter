@@ -233,6 +233,7 @@ export interface ReviewState {
   revealed: boolean;
   busy: boolean;
   hasCard: boolean;
+  cardReady: boolean;
   canShowNow: boolean;
   loading: boolean;
   reviewed: number;
@@ -241,6 +242,7 @@ export interface ReviewState {
   error: string | null;
 }
 export interface ReviewApi {
+  fileArrived(): void;
   load(scope: string | null): Promise<void>;
   reveal(): void;
   showNow(): void;

@@ -190,7 +190,11 @@ test('sidebar creates, renames, collapses and deletes folders while preserving m
     await page.reload();
     await row('0').waitFor();
     assert.deepEqual(await page.locator('[data-sidebar-item]').evaluateAll(rows => rows.map(row => row.textContent)), ['Algebra', 'Biology', 'Chemistry', 'First folder']);
-    await page.getByRole('button', { name: 'Actions for First folder', exact: true }).click();
+    const firstFolder = page.getByRole('button', { name: 'First folder', exact: true });
+    await drag(firstFolder, firstFolder);
+    await page.locator('[data-sidebar-drag-preview]').waitFor({ state: 'detached' });
+    assert.deepEqual(await page.locator('[data-sidebar-item]').allTextContents(), ['Algebra', 'Biology', 'Chemistry', 'First folder']);
+    await page.getByRole('button', { name: 'Actions for First folder', exact: true }).click({ delay: 60 });
     await page.getByRole('menuitem', { name: 'Delete folder (keep modules)', exact: true }).click();
     await page.getByRole('button', { name: 'First folder', exact: true }).waitFor({ state: 'hidden' });
     await drag(row('1'), row('0'));

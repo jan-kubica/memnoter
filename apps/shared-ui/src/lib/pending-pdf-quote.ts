@@ -11,4 +11,15 @@ export type QuoteDraft = {
   | { kind: "image"; file: File; source: PdfSource }
   | { kind: "text"; parts: readonly PdfTextQuotePart[] }
 );
-export const pendingPdfQuote = createStore<QuoteDraft | null>(null);
+// The destination note owns its draft, including any background upload callbacks.
+const createDraftStore = () => createStore<QuoteDraft | null>(null);
+const drafts = new Map<string | null, ReturnType<typeof createDraftStore>>();
+
+export function pdfQuoteStore(moduleId: string | null) {
+  let store = drafts.get(moduleId);
+  if (!store) {
+    store = createDraftStore();
+    drafts.set(moduleId, store);
+  }
+  return store;
+}

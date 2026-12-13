@@ -112,7 +112,7 @@ md.inline.ruler.before("escape", "obsidian", (state, silent) => {
   }
   // A trailing block id is metadata only outside code/math, at a line end.
   const id = /^\^[a-zA-Z0-9-]+(?=\n|$)/.exec(remaining);
-  if (id && state.pos > 0 && state.src[state.pos - 1] === " ") {
+  if (id && !state.env?.preserveMetadata && state.pos > 0 && state.src[state.pos - 1] === " ") {
     if (!silent) state.pending = state.pending.trimEnd();
     state.pos += id[0].length;
     return true;
@@ -158,7 +158,7 @@ function inlines(tokens: Token[], inherited: Mark[] = [], resolveImage?: ImageRe
 }
 
 /** Schema-independent TipTap JSON; never fetches files or generates identities. */
-export type MarkdownImportOptions = { removeNoteLinks?: boolean; removeUnsupportedEmbeds?: boolean; keepFrontMatter?: boolean; resolveRemoteImages?: boolean };
+export type MarkdownImportOptions = { preserveMetadata?: boolean; removeNoteLinks?: boolean; removeUnsupportedEmbeds?: boolean; keepFrontMatter?: boolean; resolveRemoteImages?: boolean };
 export function markdownToJSON(source: string, resolveImage?: ImageResolver, options: MarkdownImportOptions = {}): JSONContent {
   // Retain YAML as literal data, rather than interpreting its delimiters as headings.
   const front = options.keepFrontMatter && /^\uFEFF?---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(source);
@@ -172,7 +172,10 @@ export function markdownToJSON(source: string, resolveImage?: ImageResolver, opt
     }
   }
   source = source.split("\n").map((line, index) => !literalLines.has(index) && /^(?:\S.*\s::(?:list|block)|::end)\r?$/.test(line) ? `\n${line}\n` : line).join("\n");
-  const tokens = md.parse(stripMetadata(source), { keepWikiLinks: options.removeNoteLinks === false });
+  // Clipboard prose can look like Obsidian metadata (e.g. "x ^2").
+  // Only importers know that the source really follows those conventions.
+  const env = { keepWikiLinks: options.removeNoteLinks === false, preserveMetadata: options.preserveMetadata };
+  const tokens = md.parse(options.preserveMetadata ? source : stripMetadata(source), env);
   function clean(tokens: Token[]): Token[] {
     return tokens.filter(token => !(options.removeUnsupportedEmbeds && (
       (token.type === "obsidian_placeholder" && token.content.startsWith("[embed:")) ||
@@ -202,7 +205,7 @@ export function markdownToJSON(source: string, resolveImage?: ImageResolver, opt
   }
   clean(tokens);
   const root: JSONContent = { type: "doc", content: [] };
-  if (front) root.content!.push({ type: "codeBlock", attrs: { language: "yaml" }, content: [text(front[1])] });
+  if (front) root.content!.push({ type: "codeBlock", attrs: { language: "yaml" }, content: front[1] ? [text(front[1])] : [] });
   const stack = [root];
   const add = (node: JSONContent) => stack[stack.length - 1].content!.push(node);
   for (const token of tokens) {
@@ -213,14 +216,15 @@ export function markdownToJSON(source: string, resolveImage?: ImageResolver, opt
       const callout = stack.some(node => node.type === "blockquote") && /^\[!([\w-]+)\][+-]?(?:[ \t]+([^\n]*))?(?:\n|$)/.exec(value);
       if (callout) {
         const title = callout[2] || callout[1];
-        parent.content!.push(...inlines(md.parseInline(title, {})[0].children ?? [], [{ type: "bold" }], resolveImage, options.resolveRemoteImages));
+        parent.content!.push(...inlines(md.parseInline(title, env)[0].children ?? [], [{ type: "bold" }], resolveImage, options.resolveRemoteImages));
         value = value.slice(callout[0].length);
         if (value) parent.content!.push(text("\n"));
       }
       if (stack.some(node => node.type === "listItem")) value = value.replace(/^\[([ xX])\](?:[ \t]+|$)/, (_, done) => done === " " ? "☐ " : "☑ ");
-      parent.content!.push(...inlines(value === token.content ? token.children ?? [] : md.parseInline(value, {})[0].children ?? [], [], resolveImage, options.resolveRemoteImages));
+      parent.content!.push(...inlines(value === token.content ? token.children ?? [] : md.parseInline(value, env)[0].children ?? [], [], resolveImage, options.resolveRemoteImages));
     } else if (token.type === "fence" || token.type === "code_block") {
-      add({ type: "codeBlock", attrs: { language: token.info.trim().split(/\s/)[0] || null }, content: token.content ? [text(token.content.replace(/\n$/, ""))] : [] });
+      const code = token.content.replace(/\n$/, "");
+      add({ type: "codeBlock", attrs: { language: token.info.trim().split(/\s/)[0] || null }, content: code ? [text(code)] : [] });
     } else if (token.type === "obsidian_math_block") add({ type: "mathBlock", content: token.content ? [text(token.content)] : [] });
     else if (token.type === "hr") add({ type: "horizontalRule" });
     else if (token.nesting === 1) {

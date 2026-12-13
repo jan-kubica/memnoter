@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { jsonToMarkdown } from "../src/lib/markdown-export.ts";
+import { backupDocument, jsonToMarkdown } from "../src/lib/markdown-export.ts";
 import { markdownToJSON } from "../src/lib/markdown-paste.ts";
 
 const text = value => ({ type: "text", text: value });
@@ -99,4 +99,26 @@ test("backup diff separates adjacent changes and leaves rich blocks read-only", 
     [1, 2, "Second", "Second update", false],
     [2, 3, "![Graph](attachments/graph.png)", "![Other](attachments/graph.png)", true],
   ]);
+});
+
+test("edited document links do not block edits to the last paragraph", async () => {
+  const { diffBackupNote } = await import("../src/lib/backup-edit-diff.ts");
+  const pdfAppendix = "## Documents\n- [Slides](attachments/slides.pptx)";
+  for (const heading of ["Documents", "PDFs"]) {
+    const appendix = `## ${heading}\n- [New label](attachments/slides.pptx)`;
+    const hunks = diffBackupNote({
+      current: { type: "doc", content: [paragraph(text("Original"))] },
+      edited: "Revised\n\n" + appendix, pdfAppendix, imagePath: () => "",
+    });
+    assert.deepEqual(hunks.map(h => [h.before, h.after, !!h.reason]), [
+      ["Original", "Revised", false], [pdfAppendix, appendix, true],
+    ]);
+  }
+});
+
+test("document backup filenames stay stable and point at the latest revision", () => {
+  for (const [kind, extension] of [["pdf", "pdf"], ["pptx", "pptx"], ["latex", "zip"], ["docx", "docx"]]) {
+    assert.deepEqual(backupDocument({ id: "document", name: "Lecture", contentId: "latest", kind }),
+      { name: "Lecture", filename: "document." + extension, asset_id: "latest" });
+  }
 });

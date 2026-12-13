@@ -9,8 +9,10 @@ use uuid::Uuid;
 
 const KEEP_BACKUPS: usize = 7;
 const BACKUP_INTERVAL: TimeDelta = TimeDelta::hours(24);
-// Sorts chronologically and is safe as a directory name.
+// IDs sort in creation order and are safe as directory names.
 const ID_FORMAT: &str = "%Y-%m-%dT%H-%M-%S%.3fZ";
+// Record the actual time separately when a clock change forces a later ID.
+const WALL_CLOCK: &str = "created-at";
 
 // A restore moves the live data here until the restored database is in place.
 const RESTORE_OLD: &str = "restore-old";
@@ -86,9 +88,13 @@ pub fn list(app_dir: &Path) -> CommandResult<Vec<Backup>> {
         };
         let Some(time) = parse_id(&id) else { continue };
         if entry.path().join("main.db").is_file() {
+            let created_at = std::fs::read_to_string(entry.path().join(WALL_CLOCK))
+                .ok()
+                .and_then(|stamp| parse_id(&stamp))
+                .unwrap_or(time);
             backups.push(Backup {
                 id,
-                created_at: time.timestamp_millis(),
+                created_at: created_at.timestamp_millis(),
             });
         }
     }
@@ -117,6 +123,10 @@ pub fn create(conn: &Connection, app_dir: &Path, now: DateTime<Utc>) -> CommandR
     let partial = dir.join(format!(".partial-{}", Uuid::new_v4()));
     let result = (|| {
         std::fs::create_dir(&partial).map_err(db_err)?;
+        if time.timestamp_millis() != now.timestamp_millis() {
+            std::fs::write(partial.join(WALL_CLOCK), now.format(ID_FORMAT).to_string())
+                .map_err(db_err)?;
+        }
         let db_path = partial.join("main.db");
         let db_path = db_path
             .to_str()
@@ -131,7 +141,7 @@ pub fn create(conn: &Connection, app_dir: &Path, now: DateTime<Utc>) -> CommandR
     result?;
 
     Ok(Backup {
-        created_at: parse_id(&id).unwrap_or(time).timestamp_millis(),
+        created_at: now.timestamp_millis(),
         id,
     })
 }
@@ -429,6 +439,24 @@ mod tests {
             |row| row.get(0),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn clock_rollback_does_not_rotate_history_on_every_launch() {
+        let dir = TempDir::new();
+        let conn = open_db(&dir.0).unwrap().conn.into_inner().unwrap();
+        for day in 1..=7 {
+            create(&conn, &dir.0, at(day * 24)).unwrap();
+        }
+        let fresh = backup_if_due(&conn, &dir.0, at(0)).unwrap().unwrap();
+        let retained = ids(&dir.0);
+        assert_eq!(retained[0], fresh.id);
+        assert_eq!(list(&dir.0).unwrap()[0].created_at, at(0).timestamp_millis());
+        for hour in 1..24 {
+            assert!(backup_if_due(&conn, &dir.0, at(hour)).unwrap().is_none());
+        }
+        assert_eq!(ids(&dir.0), retained);
+        assert!(backup_if_due(&conn, &dir.0, at(24)).unwrap().is_some());
     }
 
     #[test]

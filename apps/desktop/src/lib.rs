@@ -174,7 +174,18 @@ pub fn run() {
             app.manage(core.clone());
             app.manage(ExitGate::default());
             app.manage(windows::Windows::default());
-            memnoter_core::backups::spawn_daily_backup(core);
+            // Long-running windows may stay open for days. The core checks the
+            // persisted snapshot time, including backups made manually.
+            let weak = std::sync::Arc::downgrade(&core);
+            std::thread::spawn(move || {
+                while let Some(core) = weak.upgrade() {
+                    if let Err(error) = memnoter_core::backups::daily_backup(&core) {
+                        eprintln!("Daily backup failed: {error}");
+                    }
+                    drop(core);
+                    std::thread::sleep(std::time::Duration::from_secs(3600));
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

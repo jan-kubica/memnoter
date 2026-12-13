@@ -127,6 +127,18 @@ fn delete_module_data_inner(
         [module_id],
     )
     .map_err(db_err)?;
+    // Earlier builds moved only the document row. Repair any revisions still
+    // attributed to the old owner before collecting files for deletion. A
+    // conflict copy may also keep a revision alive in a different module.
+    tx.execute(
+        "update files set module_id=survivor.owner from (
+            select a.content_id, min(coalesce(d.module_id,'')) as owner
+            from document_assets a join documents d on d.id=a.document_id
+            where d.kind<>'pdf' and d.module_id is not ?1 group by a.content_id
+         ) survivor where files.id=survivor.content_id and files.module_id=?1",
+        [module_id],
+    )
+    .map_err(db_err)?;
     // Ordinary stale image leases must not move a PDF. Only worksheet/future
     // modules can retain PDF provenance outside the deleting module.
     let survivors = tx
@@ -151,7 +163,7 @@ fn delete_module_data_inner(
     let moved_documents = tx
         .prepare(
             "select documents.id from documents join files on files.id=documents.id
-        where documents.module_id=?1 and files.module_id<>?1",
+        where documents.kind='pdf' and documents.module_id=?1 and files.module_id<>?1",
         )
         .map_err(db_err)?
         .query_map([module_id], |r| r.get::<_, String>(0))
@@ -159,7 +171,7 @@ fn delete_module_data_inner(
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(db_err)?;
     tx.execute("update documents set module_id=(select files.module_id from files where files.id=documents.id)
-        where module_id=?1 and exists(select 1 from files where files.id=documents.id and files.module_id<>?1)", [module_id]).map_err(db_err)?;
+        where kind='pdf' and module_id=?1 and exists(select 1 from files where files.id=documents.id and files.module_id<>?1)", [module_id]).map_err(db_err)?;
     for id in moved_documents {
         let owner: String = tx
             .query_row(

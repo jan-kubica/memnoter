@@ -58,6 +58,7 @@ test('WebKit: insert, round-trip, navigate, rename and jump back to an exact men
       const data = JSON.parse(localStorage.getItem('mention-fixture') ?? 'null') ?? { modules: [{ id: 'm1', name: 'Research', heading_numbering: false }, { id: 'm2', name: 'Biology', heading_numbering: false }], contents: { m1: { state: source, updates: [], files: [] }, m2: { state: destination, updates: [], files: [] } } };
       window.installTestBridge({ tauri: { invoke: async (command, args) => {
         if (command.startsWith('plugin:')) return 1;
+        if (command === 'question_bank_enabled') return true;
         if (command === 'document_path') return '/mention-guide.pdf';
         if (command === 'modules') return data.modules;
         if (command === 'get_content') return structuredClone(data.contents[args.moduleId]);
@@ -165,7 +166,8 @@ test('WebKit: insert, round-trip, navigate, rename and jump back to an exact men
     await page.getByRole('button', { name: '@Biology › Cells', exact: true }).waitFor();
     await page.waitForTimeout(1600); await page.reload();
     await page.evaluate(async () => {
-      const { saveModuleView } = await import('/src/lib/store.ts');
+      const { saveModuleView, setModulePage } = await import('/src/lib/store.ts');
+      setModulePage('m2', 'questions');
       saveModuleView('m2', { scrollTop: 0, anchor: 1, head: 1, focusedSection: null, foldedSections: [] });
     });
     await page.getByRole('button', { name: '@Biology › Cells', exact: true }).click(); await page.waitForURL(`${origin}/m2`);

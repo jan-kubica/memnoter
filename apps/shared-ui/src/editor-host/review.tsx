@@ -5,6 +5,7 @@ import { CardFace } from "../components/card-face";
 import { Button } from "../components/ui/button";
 import { formatInterval, GRADES } from "../lib/fsrs";
 import { postNativeEvent } from "../lib/backend";
+import { syncedFileArrived } from "../lib/sync/file-requests";
 import { useReviewSession } from "../lib/use-review-session";
 import { reviewCountsLabel } from "../lib/review-palette";
 import { BRIDGE_VERSION, type ReviewApi } from "./protocol";
@@ -22,7 +23,7 @@ function ReviewHost() {
   cutoffRef.current = cutoff;
   useEffect(() => {
     if (scopeRef.current !== undefined) void session.load(scopeRef.current ?? undefined, cutoff);
-  }, [session, cutoff]);
+  }, [session, cutoff, state.day]);
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     return registerFlusher("live-review", async () => {
@@ -39,6 +40,7 @@ function ReviewHost() {
   useEffect(() => {
     const api: ReviewApi = {
       load: async scope => { scopeRef.current = scope; setScope(scope ?? undefined); await session.load(scope ?? undefined, cutoffRef.current); },
+      fileArrived: syncedFileArrived,
       reveal: session.reveal, showNow: session.showNow,
       rate: session.rate, undo: session.undo, redo: session.redo,
     };
@@ -58,7 +60,7 @@ function ReviewHost() {
       counts: counts ?? empty, laterToday: counts?.laterToday ?? empty, countsLabel: label,
       currentKind: state.currentKind, intervals: preview ? GRADES.map(({ rating }) => formatInterval(preview[rating] - now)) : [],
       canUndo: state.canUndo, canRedo: state.canRedo, revealed, busy: state.busy,
-      hasCard: !!card, canShowNow: state.canShowNow, loading: state.loading, reviewed: state.reviewed,
+      hasCard: !!card, cardReady: state.cardReady, canShowNow: state.canShowNow, loading: state.loading, reviewed: state.reviewed,
       moduleId: card?.moduleId ?? null, cardId: card?.id ?? null, error: state.error,
     });
   }, [state, card, counts, now, preview, revealed]);
@@ -66,11 +68,17 @@ function ReviewHost() {
     {state.error && <p role="alert">{state.error}</p>}
     {state.error && state.queue === null && <Button variant="secondary" onClick={session.refresh}>Retry</Button>}
     {state.unindexed.length > 0 && <p>Review is incomplete: {state.unindexed.length} notes could not be checked for cards. Open these notes to include their cards: {state.unindexed.map(note => note.name || 'Untitled note').join(', ')}.</p>}
-    {card ? <><p className="mb-8 text-xs text-muted-foreground">{[...(scope ? [] : [card.moduleName]), ...card.section].join(' / ')}</p><CardFace kind={card.kind} front={card.front} back={card.back} revealed={revealed} revealedSteps={state.revealedSteps} /></>
+    {!card && state.skipped > 0 && <Button variant="secondary" onClick={session.retrySkipped}>Retry skipped cards ({state.skipped})</Button>}
+    {card ? <>
+      <p className="mb-8 text-xs text-muted-foreground">{[...(scope ? [] : [card.moduleName]), ...card.section].join(' / ')}</p>
+      <CardFace kind={card.kind} front={card.front} back={card.back} revealed={revealed} revealedSteps={state.revealedSteps} onImageReady={ready => session.setImageReady(card, ready)} />
+      {!state.cardReady && <Button variant="secondary" onClick={session.skipImage}>Skip this card</Button>}
+    </>
       : (state.loading || state.queue === null) && !state.error ? <p role="status">Loading cards…</p>
       : state.queue === null ? null
       : state.nextDueAt !== null ? <p>Next card in {formatInterval(state.nextDueAt - now)}. It shows here once it is due.</p>
-      : <><h1>All caught up</h1><p>{state.reviewed ? `You reviewed ${state.reviewed} cards.` : 'No cards are due right now.'}</p></>}
+      : state.skipped > 0 ? null
+      : <><h1>{state.unindexed.length ? "No due cards in checked notes" : "All caught up"}</h1><p>{state.reviewed ? `You reviewed ${state.reviewed} ${state.reviewed === 1 ? "card" : "cards"}.` : 'No cards are due right now.'}</p></>}
   </main>;
 }
 createRoot(document.getElementById("root")!).render(<ReviewHost />);

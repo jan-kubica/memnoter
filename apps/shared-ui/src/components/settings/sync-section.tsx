@@ -18,8 +18,8 @@ import {
   DEFAULT_SYNC_SERVER,
   startSignIn,
   unlockKey,
-  getKeyInfo,
-  verifySignIn,
+  codeSignIn,
+  deleteSyncAccount,
 } from "@/lib/sync/account";
 import {
   deleteCloudData,
@@ -35,7 +35,7 @@ import {
 
 type Step =
   | { kind: "email" }
-  | { kind: "code"; email: string }
+  | { kind: "code"; email: string; continueSignIn: ReturnType<typeof codeSignIn> }
   | { kind: "passphrase"; email: string; userId: string; token: string; isNew: boolean };
 
 const formatTime = (ms: number) =>
@@ -66,7 +66,16 @@ const SignIn = () => {
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [resetting, setResetting] = useState(false);
   const [devCode, setDevCode] = useState<string | null>(null);
+
+  function backToEmail() {
+    setStep({ kind: "email" });
+    setCode("");
+    setPassphrase("");
+    setConfirm("");
+    setError(null);
+  }
 
   async function attempt(task: () => Promise<void>) {
     setBusy(true);
@@ -87,13 +96,12 @@ const SignIn = () => {
       void attempt(async () => {
         const result = await startSignIn(server, email.trim());
         setDevCode(result.devCode ?? null);
-        setStep({ kind: "code", email: email.trim() });
+        setStep({ kind: "code", email: email.trim(), continueSignIn: codeSignIn(server, email.trim()) });
       });
     } else if (step.kind === "code") {
       void attempt(async () => {
-        const session = await verifySignIn(server, step.email, code.trim());
-        const info = await getKeyInfo(server, session.token);
-        setStep({ kind: "passphrase", email: session.email, userId: session.userId, token: session.token, isNew: !info });
+        const session = await step.continueSignIn(code.trim());
+        setStep({ kind: "passphrase", ...session });
       });
     } else {
       if (step.isNew && passphrase.length < MIN_PASSPHRASE) {
@@ -188,6 +196,21 @@ const SignIn = () => {
               ? "Your notes are encrypted on this device with this passphrase before they're uploaded, so nobody else can read them. Keep it somewhere safe: if you forget it, the cloud copy can't be recovered. The notes on your devices aren't affected."
               : "Enter the passphrase you set on your other device."}
           </p>
+          {!step.isNew && (
+            <>
+              <Button type="button" variant="ghost" size="sm" className="self-start" disabled={busy}
+                onClick={() => setResetting(true)}>
+                Forgot your passphrase?
+              </Button>
+              <DeleteCloudData open={resetting} onOpenChange={setResetting} resetAccount={{
+                email: step.email,
+                remove: async () => {
+                  await deleteSyncAccount(server, step.token);
+                  backToEmail();
+                },
+              }} />
+            </>
+          )}
         </>
       )}
 
@@ -204,13 +227,7 @@ const SignIn = () => {
             variant="ghost"
             size="sm"
             disabled={busy}
-            onClick={() => {
-              setStep({ kind: "email" });
-              setCode("");
-              setPassphrase("");
-              setConfirm("");
-              setError(null);
-            }}
+            onClick={backToEmail}
           >
             Back
           </Button>
@@ -261,7 +278,7 @@ const SyncSection = () => {
         </div>
         {status.account && (
           <div className="flex shrink-0 gap-2">
-            {status.state === "error" && (
+            {status.state === "error" && !status.signOutFailed && (
               <Button variant="outline" size="sm" onClick={() => void retrySync()}>
                 Retry
               </Button>
@@ -279,7 +296,7 @@ const SyncSection = () => {
                 }
               }}
             >
-              Sign out
+              {status.signOutFailed ? "Retry sign out" : "Sign out"}
             </Button>
           </div>
         )}
@@ -290,14 +307,14 @@ const SyncSection = () => {
         </p>
       )}
       {status.loaded && !status.account && <SignIn />}
-      {status.account && status.ownershipUpgrade && (
+      {status.account && !status.signOutFailed && status.ownershipUpgrade && (
         <div>
           <Button variant="outline" size="sm" onClick={() => setUpgrading(true)}>
             {status.ownershipUpgrade === "pending" ? "Resume PDF move upgrade…" : "Enable PDF moves between modules…"}
           </Button>
         </div>
       )}
-      {status.account && !status.ownershipQuarantined && (
+      {status.account && !status.signOutFailed && !status.ownershipQuarantined && (
         <div>
           <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setDeleting(true)}>
             Delete cloud data…
@@ -350,7 +367,11 @@ const EnablePdfMoves = ({ open, onOpenChange }: { open: boolean; onOpenChange: (
   );
 };
 
-const DeleteCloudData = ({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) => {
+const DeleteCloudData = ({ open, onOpenChange, resetAccount }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  resetAccount?: { email: string; remove: () => Promise<void> };
+}) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -364,10 +385,11 @@ const DeleteCloudData = ({ open, onOpenChange }: { open: boolean; onOpenChange: 
     >
       <DialogContent showCloseButton={!busy}>
         <DialogHeader>
-          <DialogTitle>Delete cloud data?</DialogTitle>
+          <DialogTitle>{resetAccount ? "Delete sync account?" : "Delete cloud data?"}</DialogTitle>
           <DialogDescription>
-            Your synced notes, images and review history will be deleted from the server, and every device will be
-            signed out of sync. The notes on your devices are kept. Turning sync on again uploads them.
+            {resetAccount
+              ? `Your passphrase can’t be recovered. Deleting the sync account for ${resetAccount.email} permanently removes all cloud notes, files and review history and signs out every device. Local copies stay on your devices. Back them up first. Anything stored only in the cloud will be lost. Sign in again to create a new account and passphrase.`
+              : "Your synced notes, images and review history will be deleted from the server, and every device will be signed out of sync. The notes on your devices are kept. Turning sync on again uploads them."}
           </DialogDescription>
         </DialogHeader>
         {error && (
@@ -384,13 +406,15 @@ const DeleteCloudData = ({ open, onOpenChange }: { open: boolean; onOpenChange: 
             }
           />
           <Button
+            type="button"
             variant="destructive"
             disabled={busy}
             onClick={async () => {
               setBusy(true);
               setError(null);
               try {
-                await deleteCloudData();
+                if (resetAccount) await resetAccount.remove();
+                else await deleteCloudData();
                 onOpenChange(false);
               } catch (cause) {
                 setError(cause instanceof Error ? cause.message : String(cause));
@@ -399,7 +423,7 @@ const DeleteCloudData = ({ open, onOpenChange }: { open: boolean; onOpenChange: 
               }
             }}
           >
-            {busy ? "Deleting…" : "Delete"}
+            {busy ? "Deleting…" : resetAccount ? "Delete sync account" : "Delete"}
           </Button>
         </DialogFooter>
       </DialogContent>

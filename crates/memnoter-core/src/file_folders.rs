@@ -321,16 +321,7 @@ pub fn place_folder(db: &Db, id: String, target: FolderPlacementTarget) -> Comma
             );
         }
         for doc_id in docs_to_reown {
-            tx.execute(
-                "update documents set module_id=?2 where id=?1",
-                rusqlite::params![doc_id, target.module_id],
-            )
-            .map_err(db_err)?;
-            tx.execute(
-                "update files set module_id=?2 where id=?1 and file_type='application/pdf'",
-                rusqlite::params![doc_id, target.module_id.as_deref().unwrap_or_default()],
-            )
-            .map_err(db_err)?;
+            documents::set_owner(&tx, doc_id, target.module_id.as_deref())?;
             sync::record_document_move(&tx, doc_id, target.module_id.as_deref())?;
         }
     }

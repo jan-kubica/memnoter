@@ -2,6 +2,38 @@ import XCTest
 import Security
 @testable import Memnoter
 final class CoreClientTests: XCTestCase {
+    @MainActor func testBackupStopsOnFailedEditorFlushAndIncludesSuccessfulFlush() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let client = try await CoreClient.open(directory)
+        let before: [Backup] = try await client.call("list_backups", Empty())
+        do {
+            try await Backup.create(client: client) { throw CocoaError(.fileWriteOutOfSpace) }
+            XCTFail("A failed flush must prevent a snapshot")
+        } catch let error as CocoaError {
+            XCTAssertEqual(error.code, .fileWriteOutOfSpace)
+        }
+        let failed: [Backup] = try await client.call("list_backups", Empty())
+        XCTAssertEqual(before.map(\.id), failed.map(\.id))
+
+        try await Backup.create(client: client) {
+            let _: String = try await client.call("create_module", NameArgs(name: "Pending"))
+        }
+        let backups: [Backup] = try await client.call("list_backups", Empty())
+        let snapshot = try XCTUnwrap(backups.first)
+        let _: String = try await client.call("create_module", NameArgs(name: "Later"))
+        try await client.write("restore_backup", BackupArgs(id: snapshot.id))
+        let modules: [NoteModule] = try await client.call("modules", Empty())
+        XCTAssertTrue(modules.contains { $0.name == "Pending" })
+        XCTAssertFalse(modules.contains { $0.name == "Later" })
+    }
+
+    func testBackupTimestampsDistinguishSameDaySnapshots() {
+        let first = Backup(id: "first", created_at: 1_700_000_000_000)
+        let second = Backup(id: "second", created_at: first.created_at + 1_000)
+        XCTAssertNotEqual(first.timestamp, second.timestamp)
+    }
+
     func testSwiftJSONAcrossRealFFI() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -87,6 +119,10 @@ final class SyncTransportTests: XCTestCase {
         let sync = SyncClient(core: core, session: session)
         let (token, user, isNew) = try await sync.signIn(server: "https://mock.local", email: "a@example.com", code: "123456")
         XCTAssertEqual(token, "test-token"); XCTAssertEqual(user, "user"); XCTAssertTrue(isNew)
+        try await sync.deleteVerifiedAccount(server: "https://mock.local", token: token)
+        XCTAssertNil(sync.account)
+        do { try await sync.deleteVerifiedAccount(server: "https://mock.local", token: "expired"); XCTFail("Expired verification must fail") }
+        catch { XCTAssertEqual(error.localizedDescription, "Sign in again") }
         do { _ = try await sync.api("https://mock.local", "/v1/key", token: "expired"); XCTFail("401 must reject") }
         catch { XCTAssertEqual(error.localizedDescription, "Sign in again") }
     }

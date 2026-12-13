@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { call } from "@/lib/backend";
+import { openDraft, withDrawingLock } from "@/lib/portable-draft";
+import { watchWindowClose } from "@/lib/write-lifecycle";
 import type { FileType } from "@/lib/content";
 import { parseInk, paintInk, hitInk, inkCanvasSize, eraseInkPixels, insideLasso, lassoInk, translateInk, type InkPosition, type InkDocument, type InkStroke, type PaperStyle } from "@/lib/portable-ink";
 import { AlertDialog } from "@base-ui/react/alert-dialog";
@@ -33,9 +35,7 @@ function InkDot({ color, diameter, checked }: { color: string; diameter: number;
 }
 
 type Request = { moduleId: string; imageId: string; sourceId?: string | null; displayLabel?: string };
-export type DrawingResult = { status: "save" | "cancel" | "discarded"; source?: FileType; preview?: FileType; width?: number; height?: number; expectedSourceId: string | null; asCopy: boolean; hasChanges: boolean };
-const key = (r: Request) => `portable-ink:${JSON.stringify([r.moduleId, r.imageId])}`;
-export function acknowledgePortableDrawing(r: Request) { localStorage.removeItem(key(r)); }
+export type DrawingResult = { draftId?: string | null; status: "save" | "cancel" | "discarded"; source?: FileType; preview?: FileType; width?: number; height?: number; expectedSourceId: string | null; asCopy: boolean; hasChanges: boolean };
 // Like the Mac editor: keep the page width, crop the height to the ink plus a
 // 24pt margin (240pt when empty). The source keeps the whole paper.
 function previewCanvas(doc: InkDocument) {
@@ -64,25 +64,29 @@ export async function openPortableDrawing(request: Request): Promise<DrawingResu
   if (active) throw new Error("Close the current drawing first.");
   active = true;
   try {
-    const retained = localStorage.getItem(key(request));
-    let initial: InkDocument = { version: 2, nativeData: "", paperStyle: "blank", width: 1024, height: 1440, portable: { version: 1, strokes: [] } };
-    let base = request.sourceId ?? null;
-    if (retained) {
-      const draft: unknown = JSON.parse(retained);
-      if (!draft || typeof draft !== "object" || !("document" in draft) || !("base" in draft) || (draft.base !== null && typeof draft.base !== "string")) throw new Error("The local drawing draft cannot be read. Its data has been retained.");
-      initial = parseInk(draft.document); base = draft.base;
-    } else if (request.sourceId) {
-      const file = await call<{ bytes: number[] }>("read_file", { moduleId: request.moduleId, fileId: request.sourceId });
-      initial = parseInk(JSON.parse(new TextDecoder().decode(new Uint8Array(file.bytes))));
-    }
-    return await new Promise<DrawingResult>(resolve => {
-      const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
-      const finish = (result: DrawingResult) => { root.unmount(); host.remove(); resolve(result); };
-      root.render(<PortableDrawing request={request} initial={initial} base={base} recovered={!!retained} finish={finish} />);
-    });
+    return await withDrawingLock(request, () => editPortableDrawing(request));
   } finally { active = false; }
 }
-function PortableDrawing({ request, initial, base, recovered, finish }: { request: Request; initial: InkDocument; base: string | null; recovered: boolean; finish: (r: DrawingResult) => void }) {
+async function editPortableDrawing(request: Request) {
+  const session = openDraft(request);
+  const retained = session.retained;
+  let initial: InkDocument = { version: 2, nativeData: "", paperStyle: "blank", width: 1024, height: 1440, portable: { version: 1, strokes: [] } };
+  let base = request.sourceId ?? null;
+  if (retained) {
+    const draft: unknown = JSON.parse(retained);
+    if (!draft || typeof draft !== "object" || !("document" in draft) || !("base" in draft) || (draft.base !== null && typeof draft.base !== "string")) throw new Error("The local drawing draft cannot be read. Its data has been retained.");
+    initial = parseInk(draft.document); base = draft.base;
+  } else if (request.sourceId) {
+    const file = await call<{ bytes: number[] }>("read_file", { moduleId: request.moduleId, fileId: request.sourceId });
+    initial = parseInk(JSON.parse(new TextDecoder().decode(new Uint8Array(file.bytes))));
+  }
+  return await new Promise<DrawingResult>(resolve => {
+    const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+    const finish = (result: DrawingResult) => { root.unmount(); host.remove(); resolve(result); };
+    root.render(<PortableDrawing draft={session} request={request} initial={initial} base={base} recovered={!!retained} finish={finish} />);
+  });
+}
+function PortableDrawing({ draft, request, initial, base, recovered, finish }: { draft: ReturnType<typeof openDraft>; request: Request; initial: InkDocument; base: string | null; recovered: boolean; finish: (r: DrawingResult) => void }) {
   const [ink, setInk] = useState(initial);
   const current = useRef(ink); current.current = ink;
   const [undo, setUndo] = useState<InkDocument[]>([]), [redo, setRedo] = useState<InkDocument[]>([]);
@@ -167,7 +171,14 @@ function PortableDrawing({ request, initial, base, recovered, finish }: { reques
     };
   }, []);
   const checkpoint = (next: InkDocument) => {
-    try { localStorage.setItem(key(request), JSON.stringify({ document: next, base })); setError(""); return true; }
+    try {
+      if (!draft.checkpoint(next, base)) {
+        setError("Another window changed the local draft. Use Done to save your work.");
+        return false;
+      }
+      setError("");
+      return true;
+    }
     catch { setError("Local draft storage is full. Keep this window open and use Done to save."); return false; }
   };
   const update = (next: InkDocument) => { current.current = next; setInk(next); changed.current = true; checkpoint(next); };
@@ -229,8 +240,17 @@ function PortableDrawing({ request, initial, base, recovered, finish }: { reques
     }
   };
   const close = () => { cancel(); if (changed.current && !checkpoint(current.current)) return; finish({ status: "cancel", hasChanges: changed.current, expectedSourceId: base, asCopy: false }); };
+  // A close request can arrive while this canvas is still loading. Preserve
+  // the latest sample, including a stroke in progress, before draining writes.
+  useEffect(() => {
+    if (saving) return;
+    return watchWindowClose(() => {
+      if (changed.current && !checkpoint(current.current)) return;
+      finish({ status: "cancel", hasChanges: changed.current, expectedSourceId: base, asCopy: false });
+    });
+  }, [saving]);
   const discard = () => {
-    acknowledgePortableDrawing(request);
+    draft.discard();
     finish({ status: "discarded", hasChanges: false, expectedSourceId: base, asCopy: false });
   };
   const save = async (copy: boolean) => {
@@ -241,7 +261,7 @@ function PortableDrawing({ request, initial, base, recovered, finish }: { reques
       const source = await call<FileType>("save_file", { moduleId: request.moduleId, bytes: Array.from(new TextEncoder().encode(JSON.stringify(doc))), mimeType: "application/vnd.memnoter.drawing+json" });
       const png = await new Promise<Blob>((resolve, reject) => previewCanvas(doc).toBlob(b => b ? resolve(b) : reject(new Error("Preview failed")), "image/png"));
       const preview = await call<FileType>("save_file", { moduleId: request.moduleId, bytes: Array.from(new Uint8Array(await png.arrayBuffer())), mimeType: "image/png" });
-      finish({ status: "save", source, preview, width: doc.width, height: doc.height, expectedSourceId: base, asCopy: copy && (request.sourceId != null || requiresCopy), hasChanges: changed.current });
+      finish({ status: "save", draftId: draft.receipt(), source, preview, width: doc.width, height: doc.height, expectedSourceId: base, asCopy: copy && (request.sourceId != null || requiresCopy), hasChanges: changed.current });
     } catch (e) { setError(String(e)); setSaving(false); }
   };
   return <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Drawing editor" className="fixed inset-0 z-[100] flex flex-col bg-background text-foreground" onPointerDownCapture={e => {

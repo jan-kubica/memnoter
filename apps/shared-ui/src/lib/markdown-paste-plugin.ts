@@ -59,7 +59,7 @@ export const MarkdownPaste = Extension.create({
             if (!source || (!bypass && !looksLikeMarkdown(source))) return false;
             const converted: JSONContent = bypass
               ? { type: "doc", content: source.split(/\r?\n/).map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] })) }
-              : markdownToJSON(source);
+              : markdownToJSON(source, undefined, { preserveMetadata: true });
             const json = compatible(converted, view.state.schema)[0];
             const doc = view.state.schema.nodeFromJSON(json);
             doc.check();

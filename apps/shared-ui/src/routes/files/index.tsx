@@ -31,7 +31,7 @@ function FilesView({ moduleId }: { moduleId?: string }) {
     writeFilesPreview(moduleId, id);
   }, [moduleId]);
   const [paneWidth, setPaneWidth] = useState(() => parsePdfPane(null).width);
-  const active = docs?.find(doc => doc.id === activeId);
+  const active = docs?.find(doc => doc.id === activeId && (!moduleId || doc.moduleId === moduleId));
   useEffect(() => {
     if (activeId && isSuccess && !isFetching && !active) setPreview(null);
   }, [activeId, active, isSuccess, isFetching, setPreview]);

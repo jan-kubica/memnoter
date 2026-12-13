@@ -345,8 +345,8 @@ test('WK host opens shared editors, publishes state and outline, and persists ed
         } else if (scenario === 'quote') {
           await scrollPage.emulateMedia({ reducedMotion: 'no-preference' });
           await scrollPage.evaluate(async moduleId => {
-            const { pendingPdfQuote } = await import('/src/lib/pending-pdf-quote.ts');
-            pendingPdfQuote.setState(() => ({ id: 'scroll-quote', moduleId, kind: 'text', status: 'draft',
+            const { pdfQuoteStore } = await import('/src/lib/pending-pdf-quote.ts');
+            pdfQuoteStore(moduleId).setState(() => ({ id: 'scroll-quote', moduleId, kind: 'text', status: 'draft',
               parts: [{ text: 'Inserted quote at the very end of the long note. '.repeat(5),
                 source: { documentId: 'source-pdf', name: 'Source.pdf', page: 1, region: { x: 0, y: 0, width: 1, height: 1 } } }] }));
           }, moduleId);

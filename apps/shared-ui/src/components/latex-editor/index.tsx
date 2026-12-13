@@ -73,8 +73,7 @@ export default function LatexEditor({ project, documentId, initialName = "Untitl
   // to the settled exact pass, never a speculative or unconverged preview.
   const diagnostics = useMemo(() => state.result.diagnostics.filter(d => d.severity === "error" || (state.result.finalPass && !state.result.instant)), [state.result]);
   const errors = diagnostics.filter(d => d.severity === "error"), warnings = diagnostics.filter(d => d.severity !== "error");
-  const [exactPdf, setExactPdf] = useState<Uint8Array>();
-  const settledResult = useCallback((next: CompileState) => { setState(next); if (!next.compiling && next.result.pdf && !next.result.instant && !next.result.diagnostics.some(diagnostic => diagnostic.severity === "error")) setExactPdf(next.result.pdf); }, []);
+  const exactPdf = state.downloadablePdf;
   const { compiler, native, availability, packageProgress, retry } = useLatexCompiler(suppliedCompiler, documentId);
   const presented = useCallback((source: { read(): Uint8Array }) => native?.presented(source.read()), [native]);
   const [pdfHighlight, setPdfHighlight] = useState<{page: number; x: number; y: number; width: number; height: number}>();
@@ -100,7 +99,7 @@ export default function LatexEditor({ project, documentId, initialName = "Untitl
     undo: () => { if (view.current) undo(view.current); },
     redo: () => { if (view.current) redo(view.current); },
   }, project);
-  useEffect(() => { if (!compiler) return; const next = new LatexSession(project, compiler, settledResult); session.current = next; next.schedule(0); return () => { next.dispose(); if (session.current === next) session.current = null; clearTimeout(outlineTimer.current); }; }, [project, compiler, settledResult]);
+  useEffect(() => { if (!compiler) return; const next = new LatexSession(project, compiler, setState); session.current = next; next.schedule(0); return () => { next.dispose(); if (session.current === next) session.current = null; clearTimeout(outlineTimer.current); }; }, [project, compiler]);
   useLayoutEffect(() => { if (!root.current) return; const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width)); observer.observe(root.current); return () => observer.disconnect(); }, []);
   const changed = useCallback(() => { onChange?.(); session.current?.schedule(); clearTimeout(outlineTimer.current); outlineTimer.current = setTimeout(() => { setEntries(outline(String(project.read(pathRef.current) ?? ""))); }, 600); }, [project, onChange]);
   const onView = useCallback((next: EditorView | null) => {
@@ -210,7 +209,7 @@ export default function LatexEditor({ project, documentId, initialName = "Untitl
     if (visible === "pdf") setLayout(narrow ? "source" : "both");
     setFinding({ replace });
   };
-  const downloadPdf = () => { if (exactPdf) download(name.replace(/\.tex$/i, "") + ".pdf", exactPdf); };
+  const downloadPdf = () => { if (exactPdf && session.current?.state.downloadablePdf === exactPdf) download(name.replace(/\.tex$/i, "") + ".pdf", exactPdf); };
   const addProjectFiles = () => { if (isWriteAdmitted() && !readOnly) fileInput.current?.click(); };
   const navigable = (d: LatexDiagnostic) => d.line > 0 && project.isText(d.file);
   const jumpToDiagnostic = (d: LatexDiagnostic) => {

@@ -1,5 +1,5 @@
 import { Kbd } from "@/components/ui/kbd";
-import { menuItemClass, menuSurfaceClass } from "@/components/ui/surface";
+import { menuItemClass } from "@/components/ui/surface";
 import { action, formatKeys, matchesShortcut } from "@/lib/shortcuts";
 import { useModules } from "@/lib/modules";
 import {
@@ -243,7 +243,7 @@ export function CommandPalette() {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [actionsOpen, setActionsOpen] = useState(false);
-  const [actionIndex, setActionIndex] = useState(0);
+  const actionsTrigger = useRef<HTMLButtonElement>(null);
   const openRef = useRef(false);
   openRef.current = open;
   const [scope, setScope] = useState<{ moduleId: string; name: string; parent: number | null; moduleQuery: string } | null>(null);
@@ -285,7 +285,7 @@ export function CommandPalette() {
       if (!isWriteAdmitted() || isRestoring()) return;
       // Inside the palette, the same keys open its actions, like Raycast;
       // Escape closes the palette.
-      if (openRef.current) { setActionsOpen(value => !value); setActionIndex(0); return; }
+      if (openRef.current) { actionsTrigger.current?.click(); return; }
       restoreFocus.current = true;
       setOpen(true);
     };
@@ -389,8 +389,10 @@ export function CommandPalette() {
   const itemsKey = items.map((item) => item.key).join("\n");
   const active = items[Math.min(activeIndex, items.length - 1)];
 
+  const staleNote = !!trimmed && (trimmed !== debouncedQuery || search.isPlaceholderData);
+
   // What the highlighted row can do; the first is the footer's main action.
-  const actions: { label: string; keys: string; run: () => void }[] = !active ? [] : [
+  const actions: { label: string; keys: string; run: () => void }[] = !active || (active.kind === "note" && staleNote) ? [] : [
     { label: active.kind === "command" ? "Run command" : active.kind === "note" ? "Open note" : "Open section", keys: "Enter", run: () => activate(active) },
     ...(active.kind === "note" || (active.kind === "heading" && active.hasChildren) ? [{ label: "Browse sections", keys: "Mod-Enter", run: () => drill(active) }] : []),
     ...(active.kind === "note" && capabilities.windowControls ? [{
@@ -404,7 +406,7 @@ export function CommandPalette() {
   ];
   const runAction = (index: number) => { const chosen = actions[index]; setActionsOpen(false); chosen?.run(); };
   useEffect(() => { if (!open) setActionsOpen(false); }, [open]);
-  useEffect(() => setActionsOpen(false), [active?.key]);
+  useEffect(() => setActionsOpen(false), [active?.key, staleNote]);
 
   // Read the highlighted module's sections ahead of a drill-in, after a short
   // pause so arrowing through the list doesn't load every note.
@@ -437,7 +439,7 @@ export function CommandPalette() {
 
   const drill = (item: Item) => {
     if (item.kind === "note") {
-      if (trimmed && (trimmed !== debouncedQuery || search.isPlaceholderData)) return;
+      if (staleNote) return;
       setScope({ moduleId: item.moduleId, name: item.name, parent: null, moduleQuery: query });
     } else if (item.kind === "heading" && item.hasChildren) {
       setScope(current => current && { ...current, parent: item.heading.pos });
@@ -478,7 +480,7 @@ export function CommandPalette() {
     }
 
     // Results still on screen from the previous query are not this query's.
-    if (trimmed && (trimmed !== debouncedQuery || search.isPlaceholderData)) return;
+    if (staleNote) return;
 
     const terms = trimmed ? findTermsFor(trimmed, item.snippet ?? "") : [];
     const isOpenNote = showingNote(item.moduleId);
@@ -491,24 +493,15 @@ export function CommandPalette() {
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
-    if (actionsOpen) {
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        event.preventDefault();
-        const step = event.key === "ArrowDown" ? 1 : -1;
-        setActionIndex(index => (index + step + actions.length) % Math.max(1, actions.length));
-        return;
-      }
-      if (event.key === "Enter") { event.preventDefault(); runAction(actionIndex); return; }
-      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setActionsOpen(false); return; }
-      setActionsOpen(false);
-    }
+    const input = event.currentTarget;
+    const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
     const count = items.length;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (!count) return;
       const step = event.key === "ArrowDown" ? 1 : -1;
       setActiveIndex((index) => (Math.min(index, count - 1) + step + count) % count);
-    } else if (event.key === "ArrowRight" || matchesShortcut(event.nativeEvent, "Mod-Enter")) {
+    } else if ((atEnd && matchesShortcut(event.nativeEvent, "ArrowRight")) || matchesShortcut(event.nativeEvent, "Mod-Enter")) {
       event.preventDefault();
       if (active) drill(active);
     } else if (scope && !query && (event.key === "ArrowLeft" || event.key === "Backspace")) {
@@ -522,6 +515,8 @@ export function CommandPalette() {
 
   const optionId = (item: Item) => `${listId}-${item.key}`;
   const isSearching = !scope && trimmed !== "" && (trimmed !== debouncedQuery || search.isFetching);
+
+  const searchFailed = !scope && !!trimmed && !isSearching && search.isError;
 
   return (
     <Dialog
@@ -550,7 +545,7 @@ export function CommandPalette() {
             aria-expanded={items.length > 0}
             aria-controls={listId}
             aria-autocomplete="list"
-            aria-activedescendant={active ? optionId(active) : undefined}
+            aria-activedescendant={active && !actionsOpen ? optionId(active) : undefined}
             aria-label="Search modules and commands"
             className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             placeholder={scope ? "Find a section" : "Search modules and commands"}
@@ -563,6 +558,10 @@ export function CommandPalette() {
             onKeyDown={handleKeyDown}
           />
         </div>
+        {searchFailed && <div className="flex items-center gap-2 px-3 py-1 text-sm">
+          <span role="alert">Could not search notes.</span>
+          <Button variant="ghost" size="sm" onClick={() => { inputRef.current?.focus(); void search.refetch(); }}>Retry</Button>
+        </div>}
         <div
           id={listId}
           role="listbox"
@@ -641,7 +640,7 @@ export function CommandPalette() {
               ))}
             </div>
           ))}
-          {items.length === 0 && (
+          {items.length === 0 && !searchFailed && (
             <div className="px-2 py-6 text-center text-sm text-muted-foreground">
               {scope && storedOutline.isError ? "Could not load headings" : scope && storedOutline.isFetching ? "Loading headings…" : isSearching ? "Searching…" : trimmed ? "No matches" : scope ? "No headings" : "No modules yet"}
             </div>
@@ -656,20 +655,20 @@ export function CommandPalette() {
             className="flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1 whitespace-nowrap text-foreground hover:bg-accent">
             {actions[0].label.split(" ")[0]} <Kbd>{formatKeys(actions[0].keys)}</Kbd>
           </button>}
-          <button type="button" aria-expanded={actionsOpen} onMouseDown={event => event.preventDefault()} onClick={() => { setActionsOpen(value => !value); setActionIndex(0); }}
-            className="flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1 whitespace-nowrap hover:bg-accent aria-expanded:bg-accent">
-            Actions <Kbd>{formatKeys(action("palette.open").keys)}</Kbd>
-          </button>
-          {actionsOpen && actions.length > 0 && <div role="menu" aria-label="Actions" className={cn(menuSurfaceClass, "absolute right-2 bottom-full mb-1 max-w-[calc(100%-1rem)]")}>
-            {actions.map((item, index) => <div key={item.label} role="menuitem" aria-selected={index === actionIndex}
-              onMouseDown={event => event.preventDefault()} onMouseMove={() => setActionIndex(index)} onClick={() => runAction(index)}
-              className={cn(menuItemClass, "cursor-default aria-selected:bg-accent aria-selected:text-accent-foreground")}>
-              <span className="min-w-0 flex-1 truncate">{item.label}</span>{item.keys && <Kbd>{formatKeys(item.keys)}</Kbd>}
-            </div>)}
-          </div>}
+          <DropdownMenu open={actionsOpen && actions.length > 0} onOpenChange={setActionsOpen}>
+            <DropdownMenuTrigger ref={actionsTrigger} disabled={!actions.length}
+              className="flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1 whitespace-nowrap hover:bg-accent aria-expanded:bg-accent disabled:opacity-50">
+              Actions <Kbd>{formatKeys(action("palette.open").keys)}</Kbd>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="end" aria-label="Actions" finalFocus={inputRef}>
+              {actions.map((item, index) => <DropdownMenuItem key={item.label} onClick={() => runAction(index)}>
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>{item.keys && <Kbd>{formatKeys(item.keys)}</Kbd>}
+              </DropdownMenuItem>)}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
         <div aria-live="polite" className="sr-only">
-          {open && !isSearching && trimmed
+          {open && !isSearching && !searchFailed && trimmed
             ? `${items.length} ${items.length === 1 ? "result" : "results"}`
             : ""}
         </div>

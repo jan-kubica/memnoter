@@ -4,7 +4,7 @@ import { useEditorState } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 import { useSelector } from "@tanstack/react-store";
 import { useActiveEditor } from "@/lib/active-editor-context";
-import { pendingPdfQuote } from "@/lib/pending-pdf-quote";
+import { pdfQuoteStore } from "@/lib/pending-pdf-quote";
 import { isWriteAdmitted, retryFailedImages } from "@/lib/write-lifecycle";
 import { outline } from "@/lib/outline";
 import { ChevronDown, X } from "lucide-react";
@@ -14,6 +14,7 @@ import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
 export function PdfQuoteControls({ moduleId, onInserted }: { moduleId: string; onInserted?: () => void }) {
+  const pendingPdfQuote = pdfQuoteStore(moduleId);
   const pending = useSelector(pendingPdfQuote, state => state);
   const { activeEditor } = useActiveEditor();
   const [choosing, setChoosing] = useState(false);

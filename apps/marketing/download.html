@@ -24,12 +24,13 @@
   <main id="main" class="page">
     <h1>Downloads</h1>
     <ul class="download-options prose" role="list">
-      <li><a href="{{mac-arm}}">Mac, Apple silicon</a></li>
-      <li><a href="{{mac-intel}}">Intel Mac</a></li>
-      <li><a href="{{windows}}">Windows</a></li>
-      <li><a href="{{linux}}">Linux</a></li>
-      <li><a href="https://github.com/princhman/memnoter/releases/latest">deb and rpm, version <span data-version>{{version}}</span></a></li>
+      <li><a data-platform="mac-arm" href="{{mac-arm}}">Mac, Apple silicon</a></li>
+      <li><a data-platform="mac-intel" href="{{mac-intel}}">Intel Mac</a></li>
+      <li><a data-platform="windows" href="{{windows}}">Windows</a></li>
+      <li><a data-platform="linux" href="{{linux}}">Linux (x86-64 AppImage)</a></li>
+      <li><a data-release href="https://github.com/princhman/memnoter/releases/tag/v{{version}}">deb and rpm, version <span data-version>{{version}}</span></a></li>
     </ul>
+    <p class="prose">Linux builds require an x86-64 processor. Linux on ARM is not supported.</p>
     <p class="prose">iPhone and iPad builds are not publicly available yet.</p>
   </main>
 
