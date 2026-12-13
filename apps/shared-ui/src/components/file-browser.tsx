@@ -47,14 +47,14 @@ function FolderLabel({ folder, open }: { folder: FileFolder; open: boolean }) {
   return <>
     <ChevronRight className={`size-3 shrink-0 text-muted-foreground motion-safe:transition-transform ${open ? "rotate-90" : ""}`} />
     <Folder className="size-4 shrink-0 text-muted-foreground" />
-    <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+    <span className="min-w-0 flex-1 truncate" title={folder.name}>{folder.name}</span>
   </>;
 }
 
 function FileLabel({ doc }: { doc: DocumentRecord }) {
   return <>
     <DocumentIcon kind={doc.kind} className="size-4 shrink-0 text-muted-foreground" />
-    <span className="min-w-0 flex-1 truncate">{documentName(doc.name)}</span>
+    <span className="min-w-0 flex-1 truncate" title={doc.name}>{documentName(doc.name)}</span>
     <span className="shrink-0 text-xs text-muted-foreground">{documentLabel(doc)}</span>
   </>;
 }
@@ -888,7 +888,7 @@ export function FileBrowser({
                 return <section key={scope ?? "unassigned"} aria-label={title} className="relative">
                   {scope !== null && <h2 className="relative mb-1 text-sm font-semibold">
                     {(scope && renderModuleHeading?.(scope, title, `${rowInteraction} block truncate rounded-md px-2 py-1.5`))
-                      || <span className="block px-2 py-1.5">{title}</span>}
+                      || <span className="block truncate px-2 py-1.5" title={title}>{title}</span>}
                     <FileRootDropTarget scope={scope} position="header" enabled={canDropAtRoot(scope)} />
                   </h2>}
                   <ul>{itemRows(null, 0, scope)}

@@ -79,6 +79,7 @@ struct SidebarModuleDisclosure: View {
             Button(action: open) {
                 Text(name)
                     .lineLimit(compact ? 1 : nil)
+                    .truncationMode(.middle)
                     .fixedSize(horizontal: false, vertical: !compact)
                     .padding(.leading, inFolder ? 20 : 0)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -127,7 +128,7 @@ struct SidebarSectionRows: View {
                 .accessibilityIdentifier("sidebar.section.\(module.id).\(section.key)")
             }
         } else {
-            Text(snapshot?.error ?? (snapshot == nil ? "Loading sections…" : "No sections"))
+            Text(snapshot?.error ?? (snapshot == nil ? "Loading sections…" : "No level 1 headings"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .padding(.leading, inset)

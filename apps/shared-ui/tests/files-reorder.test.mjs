@@ -547,6 +547,7 @@ test("Word imports convert and preserve their extension through rename and delet
     const browser = await webkit.launch();
     const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
     page.setDefaultTimeout(4000);
+    page.setDefaultNavigationTimeout(30_000);
     let docs = [], picked = 0;
     const added = [];
     const contents = new Map();

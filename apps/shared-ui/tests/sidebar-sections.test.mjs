@@ -1595,6 +1595,28 @@ test("WebKit: Enter confirms a focused Select All composition without adding a p
   }
 });
 
+test("a narrow note keeps the header actions and both Find rows on screen", async () => {
+  const page = await openNote(course);
+  try {
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.keyboard.press("Meta+Alt+f");
+    const find = page.getByRole("textbox", { name: "Find", exact: true });
+    await find.fill("Notes");
+    await page.getByRole("textbox", { name: "Replace with" }).waitFor();
+    await page.waitForFunction(() => {
+      const controls = document.querySelectorAll(".app-header button, .app-header a, .floating-surface:has(input[aria-label=Find]) :is(button,input)");
+      return Array.from(controls).every(control => {
+        const rect = control.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= innerWidth;
+      });
+    });
+    await page.getByRole("button", { name: "Toggle replace" }).click();
+    await page.getByRole("textbox", { name: "Replace with" }).waitFor({ state: "hidden" });
+  } finally {
+    await page.close();
+  }
+});
+
 for (const all of [false, true]) {
   test(all ? "Replace All reveals the whole note before editing hidden matches" : "Replace reveals a hidden current match before changing it", async () => {
     const name = all ? "Replace all sections" : "Replace in sections";

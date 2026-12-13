@@ -28,6 +28,7 @@ function Thumbnail({ editor, index, queue }: { editor: PptxEditorInstance; index
       dispose = editor.renderThumbnail(index, element, { managed: true, imageEdge });
       previous?.();
       const svg = element.querySelector('svg');
+      svg?.setAttribute('preserveAspectRatio', 'xMidYMid meet');
       const capture = ++generation;
       if (svg && !svg.querySelector('[data-pptx-picture-pending]')) queue.enqueue(captureJob, () => {
         if (!visible || stopped || capture !== generation || svg.parentNode !== element) return;

@@ -57,7 +57,11 @@ export function Menu({ label, ariaLabel, icon, children, disabled, triggerClassN
 function LayoutPreview({ editor, id }: { editor: PptxEditorInstance; id: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (ref.current) editor.renderLayoutThumbnail(id, ref.current); }, [editor, id]);
-  return <div className="presentation-layout-preview" ref={ref} />;
+  const { slideWidth, slideHeight } = editor.snapshot();
+  const ratio = slideWidth / slideHeight;
+  return <div className="presentation-layout-preview flex items-center justify-center">
+    <div ref={ref} className={ratio > 16 / 9 ? "w-full" : "h-full"} style={{ aspectRatio: ratio }} />
+  </div>;
 }
 export function LayoutMenu({ editor, insert = false, anchor }: { editor: PptxEditorInstance; insert?: boolean; anchor?: HTMLElement | null }) {
   return <Picker anchor={anchor} label={insert ? "New slide layouts" : "Layout"} disabled={editor.snapshot().mode === "view"} icon={insert ? <ChevronDown /> : <LayoutTemplate className="size-4" />}>{close => <div className="grid max-h-80 w-96 max-w-[80vw] grid-cols-2 gap-2 overflow-auto p-1">{editor.snapshot().layouts?.map(layout => <button type="button" key={layout.id} className="presentation-layout" onClick={() => { editor.exec({ type: insert ? "addSlide" : "applyLayout", layoutId: layout.id }); close(); editor.focus(); }}><LayoutPreview editor={editor} id={layout.id} /><span>{layout.name}</span></button>)}</div>}</Picker>;

@@ -163,7 +163,7 @@ function ModuleEntry({ module, isActive }: { module: Module; isActive: boolean }
       onPointerDown={event => event.stopPropagation()}>
       {loading && <li className="px-2 py-1 text-xs text-muted-foreground" role="status">Loading sections…</li>}
       {error && <li className="px-2 py-1 text-xs text-muted-foreground" role="alert">Could not load sections.</li>}
-      {!loading && !error && !sections.length && <li className="px-2 py-1 text-xs text-muted-foreground">No H1 sections</li>}
+      {!loading && !error && !sections.length && <li className="px-2 py-1 text-xs text-muted-foreground">No level 1 headings</li>}
       {sections.map(section => <SidebarSectionRow key={section.key}
           moduleId={module.id} headingId={section.key}
           title={section.title}

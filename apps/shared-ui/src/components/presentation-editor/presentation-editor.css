@@ -27,7 +27,10 @@
 .presentation-slide { position:relative; display:flex; align-items:flex-start; gap:8px; width:100%; margin-bottom:12px; padding:3px; border-radius:6px; text-align:left; }
 .presentation-slide-number { flex:none; width:18px; padding-top:4px; text-align:right; font-size:11px; color:var(--muted-foreground); }
 .presentation-thumbnail { contain:paint; flex:1; min-width:0; aspect-ratio:16/9; background:white; border-radius:2px; box-shadow:0 1px 4px #00000020; overflow:hidden; }
-.presentation-thumbnail > img, .presentation-thumbnail > svg, .presentation-layout-preview > svg { display:block; width:100%; height:100%; }
+.presentation-thumbnail > img, .presentation-thumbnail > svg, .presentation-layout-preview svg { display:block; width:100%; height:100%; }
+/* Match the bitmap's integral pixel grid. WebKit otherwise resamples the text
+   when the live SVG is replaced by its 2x raster in a fractional-height rail. */
+.presentation-thumbnail > img, .presentation-thumbnail > svg { height:round(nearest, 100%, 1px); }
 .presentation-thumbnail > img { object-fit:contain; }
 .presentation-slide[data-selected=true] .presentation-thumbnail { outline:2px solid var(--primary); outline-offset:2px; }
 .presentation-slide[data-hidden=true] .presentation-thumbnail { opacity:.45; }

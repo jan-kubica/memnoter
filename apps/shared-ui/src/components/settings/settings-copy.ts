@@ -30,7 +30,7 @@ export const settingsCopy = {
   skipToday: setting("skip-today", "Skip cards added to this device today",
     "Unreviewed cards first indexed on this device today become available after local midnight, including cards from older synced notes."),
   sync: setting("sync", "Sync",
-    "Keep your notes up to date on your Mac, iPad and iPhone. Notes are end-to-end encrypted."),
+    "Keep your notes up to date across devices. Notes are end-to-end encrypted."),
   mainSync: setting("main-sync", "Open sync and backups in main window"),
   localBackup: setting("local-backup", "Local backup",
     "Export Markdown, images and PDFs to a Memnoter Backup folder every 10 minutes while the app is open."),

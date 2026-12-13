@@ -123,7 +123,7 @@ const SignIn = () => {
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 rounded-lg bg-muted/50 p-3">
+    <form onSubmit={submit} className="flex min-w-0 flex-col gap-3 rounded-lg bg-muted/50 p-3">
       {step.kind === "email" && (
         <>
           {import.meta.env.DEV && (
@@ -272,14 +272,18 @@ const SyncSection = () => {
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col items-start justify-between gap-3 @min-[24rem]:flex-row @min-[24rem]:gap-4">
         <div className="flex flex-col gap-1">
           <h2 id={settingsCopy.sync.id} className="font-medium">{settingsCopy.sync.label}</h2>
           <p className="text-sm text-muted-foreground">
-            {status.account
-              ? `Signed in as ${status.account.email}. ${describe(status)}`
-              : settingsCopy.sync.description}
+            {status.account ? `Signed in as ${status.account.email}.` : settingsCopy.sync.description}
           </p>
+          {status.account && (
+            <p role={status.state === "error" ? "alert" : "status"}
+              className={status.state === "error" ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
+              {describe(status)}
+            </p>
+          )}
         </div>
         {status.account && (
           <div className="flex shrink-0 gap-2">
@@ -314,7 +318,7 @@ const SyncSection = () => {
       {status.loaded && !status.account && <SignIn />}
       {status.account && !status.signOutFailed && status.ownershipUpgrade && (
         <div>
-          <Button variant="outline" size="sm" onClick={() => setUpgrading(true)}>
+          <Button variant="outline" size="sm" className="h-auto min-h-7 max-w-full whitespace-normal" onClick={() => setUpgrading(true)}>
             {status.ownershipUpgrade === "pending" ? "Resume PDF move upgrade…" : "Enable PDF moves between modules…"}
           </Button>
         </div>
@@ -341,9 +345,9 @@ const EnablePdfMoves = ({ open, onOpenChange }: { open: boolean; onOpenChange: (
       setError(null);
       onOpenChange(next);
     }}>
-      <DialogContent showCloseButton={!busy}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" showCloseButton={!busy}>
         <DialogHeader>
-          <DialogTitle>Enable PDF moves between modules?</DialogTitle>
+          <DialogTitle className="pr-8">Enable PDF moves between modules?</DialogTitle>
           <DialogDescription>
             Update and finish syncing every device first. Enabling this upgrade changes this vault permanently.
             Older apps will need an update to sync it.
@@ -388,9 +392,9 @@ const DeleteCloudData = ({ open, onOpenChange, resetAccount }: {
         onOpenChange(next);
       }}
     >
-      <DialogContent showCloseButton={!busy}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" showCloseButton={!busy}>
         <DialogHeader>
-          <DialogTitle>{resetAccount ? "Delete sync account?" : "Delete cloud data?"}</DialogTitle>
+          <DialogTitle className="pr-8">{resetAccount ? "Delete sync account?" : "Delete cloud data?"}</DialogTitle>
           <DialogDescription>
             {resetAccount
               ? `Your passphrase can’t be recovered. Deleting the sync account for ${resetAccount.email} permanently removes all cloud notes, files and review history and signs out every device. Local copies stay on your devices. Back them up first. Anything stored only in the cloud will be lost. Sign in again to create a new account and passphrase.`

@@ -127,9 +127,9 @@ function Settings() {
 
   return (
     <div className="@container mx-auto h-full w-full max-w-3xl px-4">
-      <div className="grid items-start gap-6 @min-[36rem]:h-full @min-[36rem]:grid-cols-[11rem_minmax(0,1fr)] @min-[36rem]:grid-rows-[minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @min-[36rem]:h-full @min-[36rem]:grid-cols-[11rem_minmax(0,1fr)] @min-[36rem]:grid-rows-[minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-2">
-          <div className="relative w-full max-w-44">
+          <div className="relative w-full @min-[36rem]:max-w-44">
             <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-2 size-4 text-muted-foreground" />
             <Input type="search" aria-label="Search settings" placeholder="Search settings" value={query}
               onChange={event => {
@@ -146,8 +146,8 @@ function Settings() {
                 id={`settings-nav-${id}`}
                 type="button"
                 size="sm"
-                variant={activeSection === id ? "pressed" : "ghost"}
-                aria-current={activeSection === id ? "true" : undefined}
+                variant={!searching && activeSection === id ? "pressed" : "ghost"}
+                aria-current={!searching && activeSection === id ? "true" : undefined}
                 aria-controls={`settings-section-${id}`}
                 className="justify-start"
                 onClick={() => selectSection(id)}
@@ -157,7 +157,7 @@ function Settings() {
             ))}
           </nav>
         </div>
-        <div ref={contentPane} className="min-w-0 pb-16 @min-[36rem]:h-full @min-[36rem]:overflow-y-auto @min-[36rem]:overscroll-contain @min-[36rem]:[scrollbar-gutter:stable]">
+        <div ref={contentPane} className="@container flex min-w-0 flex-col gap-8 pb-16 [overflow-wrap:anywhere] [&>section]:shrink-0 @min-[36rem]:h-full @min-[36rem]:overflow-y-auto @min-[36rem]:overscroll-contain @min-[36rem]:[scrollbar-gutter:stable]">
           {searching && matches.length === 0 && <p role="status" className="text-sm text-muted-foreground">No settings match “{query.trim()}”.</p>}
           <section id="settings-section-sync-backups" aria-labelledby="settings-nav-sync-backups" tabIndex={-1} hidden={!showSection("sync-backups")}>
             {searchHeading("sync-backups")}

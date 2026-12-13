@@ -251,9 +251,10 @@ export function PdfViewer({ doc, fullscreen = false, leading, trailing, initialP
     | { kind: "area"; anchors: readonly PdfAnnotationAnchor[] }
   );
   const [annotationEditor, setAnnotationEditor] = useState<AnnotationEditor | null>(null);
+  const areaMenu = useRef<HTMLDivElement>(null);
   const annotationPosition = useCallback((bounds: DOMRect) => {
     const host = root.current?.getBoundingClientRect();
-    return { left: Math.max(8, Math.min((host?.width ?? 280) - 264, bounds.left - (host?.left ?? 0))),
+    return { left: Math.max(8, Math.min((host?.width ?? 280) - (areaMenu.current?.offsetWidth ?? 256) - 8, bounds.left - (host?.left ?? 0))),
       top: Math.max(40, Math.min((host?.height ?? 400) - 240, bounds.bottom - (host?.top ?? 0) + 6)) };
   }, []);
   const openAnnotation = useCallback((id: string, bounds: DOMRect, page: number) => {
@@ -818,9 +819,12 @@ export function PdfViewer({ doc, fullscreen = false, leading, trailing, initialP
     };
     reposition();
     const viewport = container.current;
+    const observer = new ResizeObserver(reposition);
+    if (root.current) observer.observe(root.current);
+    if (areaMenu.current) observer.observe(areaMenu.current);
     viewport?.addEventListener("scroll", reposition);
     window.addEventListener("resize", reposition);
-    return () => { viewport?.removeEventListener("scroll", reposition); window.removeEventListener("resize", reposition); };
+    return () => { observer.disconnect(); viewport?.removeEventListener("scroll", reposition); window.removeEventListener("resize", reposition); };
   }, [annotationEditor, annotations.annotations, annotationPosition, zoom]);
   const annotateText = (kind: "highlight" | "comment", color = highlightColor) => {
     if (preview || selecting || cropping || pinching || pending || writeBlocked || !annotations.ready || !content.current) return;
@@ -1019,14 +1023,14 @@ export function PdfViewer({ doc, fullscreen = false, leading, trailing, initialP
     event.preventDefault();
     const page = shownPage.current + step;
     if (page >= 1 && page <= pages.length) jump(page);
-  }} className="pdf-viewer relative flex h-full min-h-0 min-w-0 flex-col bg-background">
-    {annotationEditor?.kind === "area" && <div role="group" aria-label="PDF area actions" className={`${surfaceClass} pdf-floating-menu absolute z-30 w-max max-w-[calc(100%-1rem)] p-1`} style={annotationEditor}>
-      <div className="flex items-center gap-0.5">
-        <button type="button" className={cn(menuRowClass, "w-auto shrink-0")} aria-label="Highlight area" disabled={!annotations.ready || writeBlocked} onClick={() => highlightArea()}><Highlighter aria-hidden="true" />Highlight</button>
+  }} className="pdf-viewer @container/pdf relative flex h-full min-h-0 min-w-0 flex-col bg-background">
+    {annotationEditor?.kind === "area" && <div ref={areaMenu} role="group" aria-label="PDF area actions" className={`${surfaceClass} pdf-floating-menu absolute z-30 w-max max-w-[calc(100%-1rem)] p-1`} style={annotationEditor}>
+      <div className="flex flex-wrap items-center justify-center gap-0.5">
+        <button type="button" className={cn(menuRowClass, "w-auto shrink-0")} aria-label="Highlight area" disabled={!annotations.ready || writeBlocked} onClick={() => highlightArea()}><Highlighter className="@max-[23rem]/pdf:hidden" aria-hidden="true" />Highlight</button>
         <ToolButton size="icon-xs" label="Highlight colour" pressed={showHighlightColors} aria-expanded={showHighlightColors} disabled={!annotations.ready || writeBlocked} onClick={() => setShowHighlightColors(value => !value)}>
           <span className="size-2 rounded-full" style={{ backgroundColor: pdfHighlightColors[highlightColor].value }} /><ChevronDown className="size-3" />
         </ToolButton>
-        <button type="button" className={cn(menuRowClass, "w-auto shrink-0")} aria-label="Comment on area" disabled={!annotations.ready || writeBlocked} onClick={() => setAnnotationEditor({ ...annotationEditor, kind: "new" })}><MessageSquare aria-hidden="true" />Comment</button>
+        <button type="button" className={cn(menuRowClass, "w-auto shrink-0")} aria-label="Comment on area" disabled={!annotations.ready || writeBlocked} onClick={() => setAnnotationEditor({ ...annotationEditor, kind: "new" })}><MessageSquare className="@max-[23rem]/pdf:hidden" aria-hidden="true" />Comment</button>
         <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
         <ToolButton size="icon-xs" className="pdf-menu-close" label="Cancel area annotation" onClick={() => setAnnotationEditor(null)}><X /></ToolButton>
       </div>

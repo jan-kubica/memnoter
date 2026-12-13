@@ -155,28 +155,13 @@ struct ReviewView: View {
         if let moduleId = state.moduleId, let cardId = state.cardId { editCard(moduleId, cardId) }
     }
     private var countsLabel: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            countLabel(state.counts.learning, later: state.laterToday.learning, current: state.currentKind == "learning", index: 0)
-            countLabel(state.counts.review, later: state.laterToday.review, current: state.currentKind == "review", index: 1)
-            countLabel(state.counts.new, later: 0, current: state.currentKind == "new", index: 2)
-        }
+        ReviewCountLabel(learning: state.counts.learning, due: state.counts.review, new: state.counts.new,
+                         laterLearning: state.laterToday.learning, laterDue: state.laterToday.review, currentKind: state.currentKind)
         .font(.system(size: 14)).monospacedDigit()
         .fixedSize(horizontal: true, vertical: false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(state.countsLabel)
         .accessibilityIdentifier("review.counts")
-    }
-    private func countLabel(_ count: Int, later: Int, current: Bool, index: Int) -> some View {
-        let rgb = (colorScheme == .dark ? ReviewPalette.countsDark : ReviewPalette.countsLight)[index]
-        return HStack(alignment: .firstTextBaseline, spacing: 1) {
-            Text(count.formatted(.number.grouping(.never)))
-                .fontWeight(current ? .bold : .regular).underline(current)
-                .opacity(count > 0 ? 1 : 0.4)
-            if later > 0 {
-                Text("+\(later)").font(.system(size: 9)).baselineOffset(5).opacity(0.7)
-            }
-        }
-        .foregroundStyle(Color(red: Double((rgb >> 16) & 255) / 255, green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255))
     }
     private let gradeTitles = ["Again", "Hard", "Good", "Easy"]
     private func color(_ rgb: Int) -> Color {
@@ -194,7 +179,7 @@ struct ReviewView: View {
                         Button { rate(index + 1) } label: {
                             HStack(spacing: 6) {
                                 Text(gradeTitles[index])
-                                if intervals.count == 4 { Text("(\(intervals[index]))").fontWeight(.regular).opacity(0.7).monospacedDigit() }
+                                if intervals.count == 4 { Text("(\(intervals[index]))").fontWeight(.regular).monospacedDigit() }
                             }
                             .font(.system(size: 14, weight: .medium))
                             .frame(maxWidth: .infinity).frame(height: 48)
@@ -229,5 +214,38 @@ struct ReviewView: View {
             do { _ = try await session.callReview(method, args, parameters: parameters) }
             catch { session.error = String(describing: error) }
         }
+    }
+}
+
+struct ReviewCountLabel: View {
+    let learning: Int
+    let due: Int
+    let new: Int
+    var laterLearning = 0
+    var laterDue = 0
+    var currentKind: String?
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            countLabel(learning, later: laterLearning, current: currentKind == "learning", index: 0)
+            countLabel(due, later: laterDue, current: currentKind == "review", index: 1)
+            countLabel(new, later: 0, current: currentKind == "new", index: 2)
+        }
+        .monospacedDigit()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(learning) learn, \(due) due, \(new) new")
+    }
+
+    private func countLabel(_ count: Int, later: Int, current: Bool, index: Int) -> some View {
+        let rgb = (colorScheme == .dark ? ReviewPalette.countsDark : ReviewPalette.countsLight)[index]
+        return HStack(alignment: .firstTextBaseline, spacing: 1) {
+            Text(count.formatted(.number.grouping(.never)))
+                .fontWeight(current ? .bold : .regular).underline(current)
+            if later > 0 {
+                Text("+\(later)").font(.system(size: 9)).baselineOffset(5)
+            }
+        }
+        .foregroundStyle(Color(red: Double((rgb >> 16) & 255) / 255, green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255))
     }
 }

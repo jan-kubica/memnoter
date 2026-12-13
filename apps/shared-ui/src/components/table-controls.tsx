@@ -7,7 +7,7 @@ import { Plus } from "lucide-react";
 import { TableBubbleActions } from "@/components/table-bubble-actions";
 import { IconTooltip } from "@/components/icon-tooltip";
 
-type Placement = { table: HTMLTableElement; left: number; top: number; right: number; bottom: number; limit: number; caret: boolean };
+type Placement = { table: HTMLTableElement; left: number; top: number; right: number; bottom: number; limit: number; caret: boolean; caretBottom?: number };
 
 // Lives outside contenteditable: these controls never enter copied HTML or Yjs.
 export function TableControls({ editor, notesShortcuts }: { editor: Editor; notesShortcuts: boolean }) {
@@ -37,7 +37,12 @@ export function TableControls({ editor, notesShortcuts }: { editor: Editor; note
       const left = Math.max(rect.left, clip.left, 8);
       const right = Math.min(rect.right, clip.right, window.innerWidth - 24);
       if (rect.bottom < clip.top || rect.top > clip.bottom || right <= left) { setPlacement(null); return; }
-      setPlacement({ table, left, right, top: Math.max(rect.top, clip.top), bottom: Math.min(rect.bottom, clip.bottom), limit: rect.bottom > clip.bottom ? clip.bottom : window.innerHeight, caret: focused && table === active && selection.empty });
+      const top = Math.max(rect.top, clip.top), bottom = Math.min(rect.bottom, clip.bottom);
+      const limit = rect.bottom > clip.bottom ? clip.bottom : window.innerHeight;
+      const caret = focused && table === active && selection.empty;
+      const caretBottom = caret && top < 80 && bottom + 100 > limit
+        ? editor.view.coordsAtPos(selection.from).bottom : undefined;
+      setPlacement({ table, left, right, top, bottom, limit, caret, caretBottom });
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
     const over = (event: PointerEvent) => {
@@ -79,7 +84,7 @@ export function TableControls({ editor, notesShortcuts }: { editor: Editor; note
 
   if (!placement) return null;
   const { table, left, right, top, bottom, caret } = placement;
-  const { rowTop, toolbarTop, above } = tableActionPlacement(top, bottom, placement.limit);
+  const { rowTop, toolbarTop, above } = tableActionPlacement(top, bottom, placement.limit, placement.caretBottom);
   const append = (column: boolean) => {
     const pos = editor.view.posAtDOM(table, 0);
     const $pos = editor.state.doc.resolve(pos);

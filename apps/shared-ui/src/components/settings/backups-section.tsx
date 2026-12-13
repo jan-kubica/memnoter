@@ -49,7 +49,7 @@ const RestoreBackup = ({
         onOpenChange(nextOpen);
       }}
     >
-      <DialogContent showCloseButton={!mutation.isPending}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" showCloseButton={!mutation.isPending}>
         <DialogHeader>
           <DialogTitle>Restore backup?</DialogTitle>
           <DialogDescription>
@@ -78,7 +78,7 @@ const RestoreBackup = ({
             disabled={mutation.isPending}
             onClick={() => backup && mutation.mutate(backup.id)}
           >
-            {mutation.isPending ? "Restoring..." : "Restore"}
+            {mutation.isPending ? "Restoring…" : "Restore"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -98,7 +98,7 @@ const BackupsSection = () => {
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col items-start justify-between gap-3 @min-[22rem]:flex-row @min-[22rem]:gap-4">
         <div className="flex flex-col gap-1">
           <h2 id={settingsCopy.backups.id} className="font-medium">{settingsCopy.backups.label}</h2>
           <p className="text-sm text-muted-foreground">
@@ -115,7 +115,7 @@ const BackupsSection = () => {
           disabled={backupNow.isPending}
           onClick={() => backupNow.mutate()}
         >
-          {backupNow.isPending ? "Backing up..." : settingsCopy.backupNow.label}
+          {backupNow.isPending ? "Backing up…" : settingsCopy.backupNow.label}
         </Button>
       </div>
 
@@ -131,7 +131,7 @@ const BackupsSection = () => {
       )}
 
       {backups && backups.length > 0 && (
-        <ul className="divide-y rounded-lg bg-muted/50">
+        <ul className="rounded-lg bg-muted/50">
           {backups.map((backup) => (
             <li
               key={backup.id}

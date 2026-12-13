@@ -23,7 +23,7 @@ import { createPortal } from "react-dom";
 import { TextLayer, type PDFDocumentProxy, type PDFPageProxy } from "pdfjs-dist";
 import { loadPdf } from "@/lib/pdf-loading";
 import "pdfjs-dist/web/pdf_viewer.css";
-import { Pen, Eraser, Type, Hand, Undo2, Redo2, ZoomIn, ZoomOut, SquareDashedMousePointer, Highlighter, MessageSquare, Quote, ChevronDown, X } from "lucide-react";
+import { Check, Pen, Eraser, Type, Hand, Undo2, Redo2, ZoomIn, ZoomOut, SquareDashedMousePointer, Highlighter, MessageSquare, Quote, ChevronDown, X } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { setDocumentPageCount, type DocumentRecord } from "@/lib/documents";
@@ -122,8 +122,8 @@ function ReaderTools({ children, fullscreen, leading, trailing }: { children: Re
   const [target, setTarget] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => { if (fullscreen) setTarget(document.getElementById("pdf-toolbar")); }, [fullscreen]);
   if (fullscreen) return target && createPortal(children, target);
-  return <div className={`pdf-reader-tools flex shrink-0 items-center gap-1 border-b bg-background px-1.5 ${IS_MAC ? "@container min-h-9 flex-wrap justify-end py-0.5" : "h-9"}`}>
-    <div className={`pdf-reader-leading flex min-w-0 flex-1 items-center gap-1 ${IS_MAC && leading ? "@max-[23rem]:basis-full" : ""}`}>{leading}</div><div className="pdf-reader-controls contents">{children}</div>{trailing && <div className="pdf-reader-trailing contents">{trailing}</div>}
+  return <div className={`pdf-reader-tools flex shrink-0 items-center gap-1 border-b bg-background px-1.5 ${IS_IOS ? "h-9" : "@container min-h-9 flex-wrap justify-end py-0.5"}`}>
+    <div className={`pdf-reader-leading flex min-w-0 flex-1 items-center gap-1 ${!IS_IOS && leading ? "min-w-[min(100%,6rem)] @max-[23rem]:basis-full" : ""}`}>{leading}</div><div className="pdf-reader-controls contents">{children}</div>{trailing && <div className="pdf-reader-trailing contents">{trailing}</div>}
   </div>;
 }
 
@@ -216,9 +216,10 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
     | { kind: "area"; anchors: readonly PdfAnnotationAnchor[] }
   );
   const [annotationEditor, setAnnotationEditor] = useState<AnnotationEditor | null>(null);
+  const areaMenu = useRef<HTMLDivElement>(null);
   const annotationPosition = useCallback((bounds: DOMRect) => {
     const host = root.current?.getBoundingClientRect();
-    return { left: Math.max(8, Math.min((host?.width ?? 280) - 264, bounds.left - (host?.left ?? 0))),
+    return { left: Math.max(8, Math.min((host?.width ?? 280) - (areaMenu.current?.offsetWidth ?? 256) - 8, bounds.left - (host?.left ?? 0))),
       top: Math.max(40, Math.min((host?.height ?? 400) - 240, bounds.bottom - (host?.top ?? 0) + 6)) };
   }, []);
   const openAnnotation = useCallback((id: string, bounds: DOMRect, page: number) => {
@@ -732,9 +733,12 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
     };
     reposition();
     const viewport = container.current;
+    const observer = new ResizeObserver(reposition);
+    if (root.current) observer.observe(root.current);
+    if (areaMenu.current) observer.observe(areaMenu.current);
     viewport?.addEventListener("scroll", reposition);
     window.addEventListener("resize", reposition);
-    return () => { viewport?.removeEventListener("scroll", reposition); window.removeEventListener("resize", reposition); };
+    return () => { observer.disconnect(); viewport?.removeEventListener("scroll", reposition); window.removeEventListener("resize", reposition); };
   }, [annotationEditor, annotations.annotations, annotationPosition, zoom]);
   const annotateText = (kind: "highlight" | "comment", color = highlightColor) => {
     if (selecting || cropping || pinching || pending || writeBlocked || !annotations.ready || !content.current) return;
@@ -1014,14 +1018,14 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
   }, [nativeState, doc.id]);
   return <div ref={root} data-document-destinations data-pdf-ios={IS_IOS || undefined} data-pdf-ipad={IS_IPAD || undefined} tabIndex={-1} onKeyDown={event => {
     if (event.key === "Escape" && annotationEditor?.kind === "area") setAnnotationEditor(null);
-  }} className="pdf-viewer relative flex h-full min-h-0 min-w-0 flex-col bg-background">
-    {annotationEditor?.kind === "area" && <div role="group" aria-label="PDF area actions" className={`${surfaceClass} pdf-floating-menu absolute z-30 w-max max-w-[calc(100%-1rem)] p-1`} style={annotationEditor}>
-      <div className="flex items-center gap-0.5">
-        <IconTooltip label="Highlight area" hint={pdfShortcutHint("text.highlight")}><button type="button" className={cn(menuRowClass, "w-auto shrink-0")} aria-label="Highlight area" disabled={!annotations.ready || writeBlocked} onClick={() => highlightArea()}><Highlighter aria-hidden="true" />Highlight</button></IconTooltip>
+  }} className="pdf-viewer @container/pdf relative flex h-full min-h-0 min-w-0 flex-col bg-background">
+    {annotationEditor?.kind === "area" && <div ref={areaMenu} role="group" aria-label="PDF area actions" className={`${surfaceClass} pdf-floating-menu absolute z-30 w-max max-w-[calc(100%-1rem)] p-1`} style={annotationEditor}>
+      <div className="flex flex-wrap items-center justify-center gap-0.5">
+        <IconTooltip label="Highlight area" hint={pdfShortcutHint("text.highlight")}><button type="button" className={cn(menuRowClass, "w-auto shrink-0")} aria-label="Highlight area" disabled={!annotations.ready || writeBlocked} onClick={() => highlightArea()}><Highlighter className="@max-[23rem]/pdf:hidden" aria-hidden="true" />Highlight</button></IconTooltip>
         <ToolButton size="icon-xs" label="Highlight colour" pressed={showHighlightColors} aria-expanded={showHighlightColors} disabled={!annotations.ready || writeBlocked} onClick={() => setShowHighlightColors(value => !value)}>
           <span className="size-2 rounded-full" style={{ backgroundColor: pdfHighlightColors[highlightColor].value }} /><ChevronDown className="size-3" />
         </ToolButton>
-        <button type="button" className={cn(menuRowClass, "w-auto shrink-0")} aria-label="Comment on area" disabled={!annotations.ready || writeBlocked} onClick={() => setAnnotationEditor({ ...annotationEditor, kind: "new" })}><MessageSquare aria-hidden="true" />Comment</button>
+        <button type="button" className={cn(menuRowClass, "w-auto shrink-0")} aria-label="Comment on area" disabled={!annotations.ready || writeBlocked} onClick={() => setAnnotationEditor({ ...annotationEditor, kind: "new" })}><MessageSquare className="@max-[23rem]/pdf:hidden" aria-hidden="true" />Comment</button>
         <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
         <ToolButton size="icon-xs" className="pdf-menu-close" label="Cancel area annotation" onClick={() => setAnnotationEditor(null)}><X /></ToolButton>
       </div>
@@ -1082,12 +1086,14 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
     </ReaderTools>}
     {nativeTools && <div className="native-pdf-find-launcher flex justify-end">{find.button}</div>}
     {find.bar}
-    {!IS_IOS && (canvasTool === "pen" || canvasTool === "eraser" || canvasTool === "text") && <div role="group" aria-label="PDF drawing tools" className="absolute right-4 z-30 flex items-center gap-1 rounded-lg floating-surface p-1 shadow-md" style={{ top: fullscreen ? 8 : 44 }}>
-      {canvasTool !== "text" && <><ToolButton label="Pen" hint={pdfShortcutHint(pdfToolActions.pen)} pressed={canvasTool === "pen"} onClick={() => chooseCanvasTool("pen")}><Pen /></ToolButton>
-      <ToolButton label="Eraser" hint={pdfShortcutHint(pdfToolActions.eraser)} pressed={canvasTool === "eraser"} onClick={() => chooseCanvasTool("eraser")}><Eraser /></ToolButton>
-      {INK_COLORS.map((color, index) => <ToolButton key={color} label={["Primary ink", "Red ink", "Green ink", "Blue ink"][index]} pressed={inkColor === color} onClick={() => { setInkColor(color); setCanvasTool("pen"); }}><span className="size-3 rounded-full" style={{ background: pdfInkColor(color) }} /></ToolButton>)}</>}
-      <ToolButton label="Undo" hint={formatKeys(action("history.undo").keys)} disabled={!undo.current.length || writeBlocked} onClick={() => history(true)}><Undo2 /></ToolButton>
-      <ToolButton label="Redo" hint={formatKeys(action("history.redo").keys)} disabled={!redo.current.length || writeBlocked} onClick={() => history(false)}><Redo2 /></ToolButton>
+    {!IS_IOS && (canvasTool === "pen" || canvasTool === "eraser" || canvasTool === "text") && <div className="relative h-0 shrink-0">
+      <div role="group" aria-label="PDF drawing tools" className="absolute right-2 top-2 z-30 flex max-w-[calc(100%-1rem)] items-center gap-1 overflow-x-auto rounded-lg floating-surface p-1 shadow-md">
+        {canvasTool !== "text" && <><ToolButton label="Pen" hint={pdfShortcutHint(pdfToolActions.pen)} pressed={canvasTool === "pen"} onClick={() => chooseCanvasTool("pen")}><Pen /></ToolButton>
+        <ToolButton label="Eraser" hint={pdfShortcutHint(pdfToolActions.eraser)} pressed={canvasTool === "eraser"} onClick={() => chooseCanvasTool("eraser")}><Eraser /></ToolButton>
+        {INK_COLORS.map((color, index) => <ToolButton key={color} label={["Primary ink", "Red ink", "Green ink", "Blue ink"][index]} pressed={inkColor === color} onClick={() => { setInkColor(color); setCanvasTool("pen"); }}><span className="grid size-4 place-items-center rounded-full" style={{ background: pdfInkColor(color) }}>{inkColor === color && <Check className="size-3 text-white" strokeWidth={3} />}</span></ToolButton>)}</>}
+        <ToolButton label="Undo" hint={formatKeys(action("history.undo").keys)} disabled={!undo.current.length || writeBlocked} onClick={() => history(true)}><Undo2 /></ToolButton>
+        <ToolButton label="Redo" hint={formatKeys(action("history.redo").keys)} disabled={!redo.current.length || writeBlocked} onClick={() => history(false)}><Redo2 /></ToolButton>
+      </div>
     </div>}
     {(selecting || cropping || quoteError || (quoteInNote && pending?.moduleId === moduleId)) && <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex max-h-[calc(100%-1.5rem)] justify-center">
       <div className="pdf-hint pointer-events-auto flex min-w-0 max-w-sm flex-wrap items-center gap-2 overflow-y-auto rounded-lg floating-surface p-2 text-xs shadow-md [overflow-wrap:anywhere]" role="status">

@@ -1,12 +1,12 @@
 import { Kbd } from "@/components/ui/kbd";
 import { useEffect, useRef } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { CheckCircle2, Clock } from "lucide-react";
+import { ReviewStatus } from "@/components/review-status";
 import { Button } from "@/components/ui/button";
 import { CardFace } from "@/components/card-face";
 import { ReviewControls } from "@/components/review-controls";
 import { flushCardSyncs } from "@/lib/card-sync";
-import { formatInterval, GRADES } from "@/lib/fsrs";
+import { GRADES } from "@/lib/fsrs";
 import { setModulePage } from "@/lib/store";
 import { requestCardReveal } from "@/lib/card-reveal";
 import { useNativeHistory } from "@/lib/native-history";
@@ -98,8 +98,8 @@ function Review() {
             <p>Review is incomplete: {unindexed.length} {unindexed.length === 1 ? "note" : "notes"} could not be checked for cards. Open each note below to include its cards, then return to review.</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {unindexed.map((note) => (
-                <Button key={note.id} variant="outline" onClick={() => void router.navigate({ to: "/$moduleId", params: { moduleId: note.id } })}>
-                  Open {note.name || "Untitled note"}
+                <Button key={note.id} variant="outline" className="max-w-full" onClick={() => void router.navigate({ to: "/$moduleId", params: { moduleId: note.id } })}>
+                  <span className="truncate">Open {note.name || "Untitled note"}</span>
                 </Button>
               ))}
             </div>
@@ -114,30 +114,16 @@ function Review() {
         {queue === null && !error && (
           <p className="text-center text-muted-foreground">Loading cards…</p>
         )}
-        {queue !== null && !card && nextDueAt !== null && (
-          <div className="grid justify-items-center gap-3 text-center">
-            <Clock className="size-10 text-muted-foreground" />
-            <h1 className="text-2xl font-semibold">Next card in {formatInterval(nextDueAt - now)}</h1>
-            <p className="text-muted-foreground">It shows here once it is due.</p>
+        {queue !== null && !card && (nextDueAt !== null || skipped === 0) && (
+          <ReviewStatus nextDueAt={nextDueAt} now={now} reviewed={reviewed} incomplete={unindexed.length > 0}>
             <Button variant="secondary" className="mt-2" disabled={!canShowNow} onClick={() => showNow()}>
               Show now
               <Kbd>Space</Kbd>
             </Button>
-          </div>
+          </ReviewStatus>
         )}
         {!card && skipped > 0 && (
           <Button variant="secondary" onClick={session.retrySkipped}>Retry skipped cards ({skipped})</Button>
-        )}
-        {queue !== null && !card && nextDueAt === null && skipped === 0 && (
-          <div className="grid justify-items-center gap-3 text-center">
-            <CheckCircle2 className="size-10 text-emerald-800 dark:text-emerald-400" />
-            <h1 className="text-2xl font-semibold">{unindexed.length ? "No due cards in checked notes" : "All caught up"}</h1>
-            <p className="text-muted-foreground">
-              {reviewed > 0
-                ? `You reviewed ${reviewed} ${reviewed === 1 ? "card" : "cards"}.`
-                : "No cards are due right now."}
-            </p>
-          </div>
         )}
         {card && (
           <section className="min-w-0 py-7 sm:py-8" aria-label="Review card">

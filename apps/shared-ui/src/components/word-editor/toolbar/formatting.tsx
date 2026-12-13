@@ -140,17 +140,41 @@ export function WordToolbar(props: WordControlsProps) {
     setDialog("link");
   };
   const state = editor.current?.getEditor()?.getState();
-  const image =
-    state?.selection.$from.nodeAfter?.type.name === "image"
-      ? { pos: state.selection.from, node: state.selection.$from.nodeAfter }
-      : null;
+  // Read the active view when the menu command runs. React's last selection
+  // can still refer to the document before an undo or a switch to a header.
+  const selectedImage = () => {
+    const view = editor.current?.getEditorRef()?.getActiveView();
+    const selection = view?.state.selection;
+    const node = selection?.$from.nodeAfter;
+    return view && selection && node?.type.name === "image" ? { view, pos: selection.from, node } : null;
+  };
   const replacingImage = useRef(false);
-  const imageTarget = useRef<typeof image>(null);
+  const imageTarget = useRef<ReturnType<typeof selectedImage>>(null);
   const openImage = () => { replacingImage.current = false; imageTarget.current = null; imageInput.current?.click(); };
-  const replaceImage = () => { imageTarget.current = image; replacingImage.current = true; imageInput.current?.click(); };
-  const imageProperties = () => { imageTarget.current = image; setDialog("image"); };
-  const imageSize = () => { imageTarget.current = image; setDialog("image-size"); };
+  const withImage = (action: "replace" | "image" | "image-size") => {
+    imageTarget.current = selectedImage();
+    if (!imageTarget.current) { toast.error("Select the image again."); return; }
+    if (action === "replace") { replacingImage.current = true; imageInput.current?.click(); }
+    else setDialog(action);
+  };
+  const replaceImage = () => withImage("replace");
+  const imageProperties = () => withImage("image");
+  const imageSize = () => withImage("image-size");
   const dialogImage = imageTarget.current;
+  const validImage = ({ view, pos, node }: NonNullable<ReturnType<typeof selectedImage>>) =>
+    !view.isDestroyed && view.editable && !readonly && isWriteAdmitted() &&
+    pos <= view.state.doc.content.size && view.state.doc.nodeAt(pos)?.eq(node);
+  const updateImage = (attrs: { width: number; height: number } | { alt: string; title: string }) => {
+    setDialog(null);
+    if (!dialogImage) return;
+    const { view, pos, node } = dialogImage;
+    if (!validImage(dialogImage)) {
+      toast.error("The document changed. Select the image again.");
+      return;
+    }
+    view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attrs }));
+    view.focus();
+  };
   const size = (selection?.textFormatting.fontSize ?? 24) / 2;
   const model = useWordModel(editor);
   const sectionIndex = caretSectionIndex(editor);
@@ -407,13 +431,16 @@ export function WordToolbar(props: WordControlsProps) {
             accept="image/*"
             onChange={(event) => {
               const file = event.target.files?.[0];
-              const view = editor.current?.getEditorRef()?.getActiveView();
-              if (file && view) {
-                const replaceAt = replacingImage.current ? imageTarget.current?.pos : undefined;
-                replacingImage.current = false;
-                void insertImageFiles(view, [file], replaceAt);
-              }
+              const target = replacingImage.current ? imageTarget.current : null;
+              replacingImage.current = false;
               event.target.value = "";
+              if (!file) return;
+              if (target && !validImage(target)) {
+                toast.error("The document changed. Select the image again.");
+                return;
+              }
+              const view = target?.view ?? editor.current?.getEditorRef()?.getActiveView();
+              if (view) void insertImageFiles(view, [file], target?.pos);
             }}
           />
           <Suspense fallback={null}>
@@ -421,28 +448,12 @@ export function WordToolbar(props: WordControlsProps) {
               <ImageSizeDialog
                 node={dialogImage.node}
                 onClose={() => setDialog(null)}
-                onApply={(width, height) => {
-                  const view = editor.current?.getEditorRef()?.getActiveView();
-                  if (view) {
-                    view.dispatch(
-                      view.state.tr.setNodeMarkup(dialogImage.pos, undefined, {
-                        ...dialogImage.node.attrs,
-                        width,
-                        height,
-                      }),
-                    );
-                    view.focus();
-                  }
-                  setDialog(null);
-                }}
+                onApply={(width, height) => updateImage({ width, height })}
               />
             )}
             {dialog === "image" && dialogImage && (
-              <ImageDescriptionDialog node={dialogImage.node} onClose={() => setDialog(null)} onApply={(alt, title) => {
-                const view = editor.current?.getEditorRef()?.getActiveView();
-                if (view) { view.dispatch(view.state.tr.setNodeMarkup(dialogImage.pos, undefined, { ...dialogImage.node.attrs, alt, title })); view.focus(); }
-                setDialog(null);
-              }} />
+              <ImageDescriptionDialog node={dialogImage.node} onClose={() => setDialog(null)}
+                onApply={(alt, title) => updateImage({ alt, title })} />
             )}
             {dialog === "symbol" && (
               <InsertSymbolDialog

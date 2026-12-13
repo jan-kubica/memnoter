@@ -43,6 +43,7 @@ struct HomeView: View {
                                         .foregroundStyle(.secondary)
                                     Text(module.name)
                                         .lineLimit(UIDevice.current.userInterfaceIdiom == .pad ? 2 : 1)
+                                        .truncationMode(.middle)
                                     Spacer(minLength: 0)
                                 }
                                 .font(.subheadline)

@@ -32,7 +32,7 @@ export default function LocalBackupSection() {
           {settingsCopy.localBackup.description}
         </p>
       </div>
-      <div className="flex items-center justify-between gap-4 text-sm">
+      <div className="flex flex-col items-start justify-between gap-3 text-sm @min-[22rem]:flex-row @min-[22rem]:items-center @min-[22rem]:gap-4">
         <span className="min-w-0 break-all">{data?.folder ?? "Backup folder"}</span>
         <Button variant="outline" size="sm" className="shrink-0" disabled={isPending || save.isPending || check.isPending}
           onClick={() => save.mutate({ kind: "pick" })}>

@@ -448,18 +448,21 @@ struct RootView: View {
     private var sidebarDestinations: AnyView {
         AnyView(Group {
             destinationLink("home") { Label("Home", systemImage: "house") }
+            destinationLink("files") { Label("Files", systemImage: "doc.text") }
+            if session != nil {
+                destinationLink("questions") { Label("Questions", systemImage: "questionmark.circle") }
+            }
             destinationLink("review") {
                 HStack {
                     Label("Review", systemImage: "rectangle.stack")
                     Spacer()
-                    Text("\(store.counts.reduce(0) { $0 + $1.learning }) / \(store.counts.reduce(0) { $0 + $1.review }) / \(store.counts.reduce(0) { $0 + $1.new })")
-                        .monospacedDigit().foregroundStyle(.secondary)
-                        .accessibilityLabel("\(store.counts.reduce(0) { $0 + $1.learning }) learn, \(store.counts.reduce(0) { $0 + $1.review }) due, \(store.counts.reduce(0) { $0 + $1.new }) new")
+                    ReviewCountLabel(learning: store.counts.reduce(0) { $0 + $1.learning },
+                                     due: store.counts.reduce(0) { $0 + $1.review },
+                                     new: store.counts.reduce(0) { $0 + $1.new })
+                        .font(.subheadline)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
-            }
-            destinationLink("files") { Label("Files", systemImage: "doc.text") }
-            if session != nil {
-                destinationLink("questions") { Label("Questions", systemImage: "questionmark.circle") }
             }
         })
     }
@@ -570,8 +573,10 @@ struct RootView: View {
                                 // WebKit can hide the keyboard while selecting text. Keep
                                 // formatting available for the retained selection, also
                                 // when an iPad hardware keyboard has no onscreen frame.
-                                let showBar = ((selected != "questions" && !session.questionsOpen) || session.worksheetAnswerFocused) && session.worksheetDrawing.request == nil && (keyboardDocked || session.state.hasSelection) && session.state.suppressKeyboard != true && !session.pdfCoveringNote && !session.pdfFocused
                                 let editorFrame = geometry.frame(in: .global)
+                                // A hardware keyboard can focus the editor without sending a frame notification.
+                                let hardwareFocus = session.state.hasFocus && !editorFrame.intersects(keyboardFrame)
+                                let showBar = ((selected != "questions" && !session.questionsOpen) || session.worksheetAnswerFocused) && session.worksheetDrawing.request == nil && (keyboardDocked || hardwareFocus || session.state.hasSelection) && session.state.suppressKeyboard != true && !session.pdfCoveringNote && !session.pdfFocused
                                 // Also keep the caret above an undocked/floating keyboard
                                 // when it overlaps this editor column.
                                 let keyboardInset = editorFrame.intersects(keyboardFrame) ? max(0, editorFrame.maxY - keyboardFrame.minY) : 0
@@ -1217,8 +1222,9 @@ struct RootView: View {
             Label {
                 Text(item.name ?? "")
                     .lineLimit(isPhone ? 1 : nil)
+                    .truncationMode(.middle)
                     .fixedSize(horizontal: false, vertical: !isPhone)
-                    .padding(.trailing, isPhone ? 0 : 16)
+                    .padding(.trailing, 16)
             } icon: {
                 Image(systemName: item.collapsed ? "folder" : "folder.fill")
             }
@@ -1249,6 +1255,7 @@ struct RootView: View {
                 destinationLink(module.id) {
                     Text(module.name)
                         .lineLimit(isPhone ? 1 : nil)
+                        .truncationMode(.middle)
                         .fixedSize(horizontal: false, vertical: !isPhone)
                         .badge(store.counts.first { $0.moduleId == module.id }?.count ?? 0)
                         .padding(.leading, inFolder ? 20 : 0)
@@ -1327,12 +1334,12 @@ struct RootView: View {
                 .disabled(session?.ready != true)
         }
         Button("Rename") { rename = module; name = module.name; editingName = true }
-        Button("Review") { reviewModule = module.id; navigate("review") }
         Button("Files", systemImage: "doc.text") { filesModuleFilter = module.id; navigate("files") }
         if session != nil {
             Button("Questions", systemImage: "questionmark.circle") { navigate("questions", questionScope: module.id) }
         }
-        Button("Add PDF…", systemImage: "doc.badge.plus") { beginPdfImport(module.id) }
+        Button("Review", systemImage: "rectangle.stack") { reviewModule = module.id; navigate("review") }
+        Button("Add PDF", systemImage: "doc.badge.plus") { beginPdfImport(module.id) }
         let items = store.sidebarItems
         let folders = items.filter(\.isFolder)
         let current = items.first { $0.id == module.id }?.folder_id

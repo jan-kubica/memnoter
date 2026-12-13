@@ -255,11 +255,11 @@ const NormalRootLayout = () => {
           <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
             {/* Tauri's deep region includes noninteractive breadcrumb wrappers,
                 while links, buttons, inputs and menu items block dragging. */}
-            <header data-tauri-drag-region="deep" className={`app-header relative z-40 flex shrink-0 items-center bg-background ${compactPdfHeader ? "h-11" : "h-8"}`}>
-              <div className="flex min-w-0 items-center">
+            <header data-tauri-drag-region="deep" className={`app-header relative z-40 flex shrink-0 items-center bg-background ${compactPdfHeader ? "h-11" : "min-h-8 flex-wrap"}`}>
+              <div className={`app-header-path flex items-center ${compactPdfHeader ? "min-w-0" : "h-8 flex-1"}`}>
                 <FileBreadcrumb />
               </div>
-              <div className={`ml-auto flex items-center gap-2 pr-3 ${compactPdfHeader ? "min-w-0" : "shrink-0"}`}>
+              <div className={`ml-auto flex items-center gap-2 pr-3 ${compactPdfHeader ? "min-w-0" : "min-h-8 max-w-full shrink-0 overflow-x-auto [scrollbar-width:none]"}`}>
                 <div id={WORKSHEET_ACTIONS_SLOT} className="contents" />
                 <PdfHeaderActions />
                 <div id={QUESTION_BANK_ACTIONS_SLOT} className="contents" />
@@ -270,7 +270,7 @@ const NormalRootLayout = () => {
             </header>
 
             <UpdateNotice />
-            <FindBar />
+            <div className="relative h-0 shrink-0"><FindBar /></div>
 
             <main className={ownScroll ? "min-h-0 flex-1 overflow-hidden" : "app-scroll-container min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pt-8"}>
               <Outlet />

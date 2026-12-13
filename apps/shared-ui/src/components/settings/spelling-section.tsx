@@ -26,7 +26,7 @@ export default function SpellingSection() {
   const selected = data.selected ?? "";
   return (
     <section className="flex flex-col gap-3">
-      <label className="flex items-start justify-between gap-4">
+      <label className="flex flex-col items-start justify-between gap-3 @min-[28rem]:flex-row @min-[28rem]:gap-4">
         <div className="flex flex-col gap-1">
           <h2 id={settingsCopy.spelling.id} className="font-medium">{settingsCopy.spelling.label}</h2>
           <p className="text-sm text-muted-foreground">
@@ -35,7 +35,7 @@ export default function SpellingSection() {
         </div>
         <select value={selected} disabled={change.isPending}
           onChange={event => change.mutate(event.target.value || null)}
-          className="form-menu-select w-44 shrink-0 rounded bg-muted px-2 py-1 text-sm text-foreground">
+          className="form-menu-select w-full max-w-56 min-w-0 shrink-0 rounded bg-muted px-2 py-1 text-sm text-foreground">
           <option value="">Windows display language</option>
           {data.available.map(tag => <option key={tag} value={tag}>{languageName(tag)}</option>)}
         </select>

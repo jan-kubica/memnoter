@@ -22,7 +22,7 @@ test('Word objects save and undo through table and image controls', async () => 
   try {
     await server.listen(); browser = await harness.webkit.launch();
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } }); page.setDefaultTimeout(15000);
-    const errors = []; page.on('pageerror', error => { errors.push(error.message); console.error(error.message); }); 
+    const errors = []; page.on('pageerror', error => { errors.push(error.message); console.error(error.stack ?? error.message); });
     await page.addInitScript(({ base64 }) => {
       const record = { id: 'word', moduleId: 'module', moduleName: 'Notes', name: 'Example.docx', kind: 'docx', size: 100, pageCount: null, createdAt: 0, available: true, contentId: 'v1' };
       const state = JSON.parse(localStorage.getItem('word-fixture') ?? 'null') ?? { record, base64, copies: [], saves: 0, publishes: 0 };
@@ -49,7 +49,7 @@ test('Word objects save and undo through table and image controls', async () => 
       const saves = await page.evaluate(() => window.wordFixture.saves);
       await action();
       await page.waitForFunction(saves => window.wordFixture.saves > saves, saves);
-      assert.equal(await page.locator('.ProseMirror').evaluateAll(nodes => nodes.includes(document.activeElement)), true, 'object action restores text focus');
+      await page.locator('.ProseMirror:focus').waitFor({ state: 'attached' });
       const xml = await savedXml();
       assert.match(xml, /Original paragraph/, 'object actions preserve surrounding paragraphs');
       assert.match(xml, /Separate words/, 'object actions preserve the paragraph before the table');
@@ -63,6 +63,7 @@ test('Word objects save and undo through table and image controls', async () => 
 
     const tableTools = page.getByRole('toolbar', { name: 'Table actions', exact: true });
     const more = async label => {
+      await page.locator('[data-slot=dropdown-menu-content]').waitFor({ state: 'detached' });
       await tableTools.getByRole('button', { name: 'More table options', exact: true }).click();
       await page.getByRole('menuitem', { name: label, exact: true }).click();
     };
@@ -118,6 +119,8 @@ test('Word objects save and undo through table and image controls', async () => 
       const endCell = await page.locator('.layout-table-cell').last().boundingBox();
       await page.mouse.move(startCell.x + 10, startCell.y + 10); await page.mouse.down();
       await page.mouse.move(endCell.x + endCell.width - 20, endCell.y + 10, { steps: 12 }); await page.mouse.up();
+      // Wait for the drag selection to reach the toolbar before opening its menu.
+      await tableTools.locator('button[aria-label="Merge cells"]:enabled').waitFor();
       await more('Table borders');
       const xml = await change(() => page.getByRole('menuitem', { name: label, exact: true }).click());
       assert.match(xml, label === 'Remove borders' ? /w:val="(?:nil|none)"/ : /w:val="single"/, label);
@@ -172,7 +175,11 @@ test('Word objects save and undo through table and image controls', async () => 
 
     await page.locator('.layout-page img').first().click();
     const imageTools = page.getByRole('button', { name: 'Image actions', exact: true });
-    const imageMenu = async label => { await imageTools.click(); await page.getByRole('menuitem', { name: label, exact: true }).click(); };
+    const imageMenu = async label => {
+      await imageTools.click();
+      await page.getByRole('menuitem', { name: label, exact: true }).click();
+      if (label !== 'Text wrapping') await page.locator('[data-slot=dropdown-menu-content]').waitFor({ state: 'detached' });
+    };
     await imageTools.waitFor();
     assert.ok(await page.locator('.layout-page img').first().evaluate(img => img.clientWidth <= 624));
     for (const corner of ['nw', 'ne', 'sw', 'se']) {
@@ -242,6 +249,7 @@ test('Word objects save and undo through table and image controls', async () => 
     assert.equal(await page.locator('.layout-page img').count(), 2);
     const zip = await JSZip.loadAsync(await page.evaluate(() => window.wordFixture.base64), { base64: true });
     assert.equal(Object.keys(zip.files).filter(name => name.startsWith('word/media/') && name.endsWith('.png')).length, 1, 'resizing and formatting do not duplicate the large photo');
+    assert.deepEqual(errors, []);
     await page.screenshot({ path: join(proof, 'objects.png') });
     console.log('PROOF', proof);
   } finally { await browser?.close(); await server.close(); }

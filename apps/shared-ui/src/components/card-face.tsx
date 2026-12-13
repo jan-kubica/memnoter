@@ -21,7 +21,8 @@ const MARK_TAGS: Record<string, keyof HTMLElementTagNameMap> = {
 
 function TexMath({ tex, display = false }: { tex: string; display?: boolean }) {
   const html = renderLatex(tex, display);
-  return <span dangerouslySetInnerHTML={{ __html: html }} />;
+  // A wide display equation can scroll independently of the card and its controls.
+  return <span className={display ? "block overflow-x-auto [&>.katex-display]:min-w-max" : undefined} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 // Another cloze of the card's text: hidden like the one asked, but a click
@@ -121,20 +122,20 @@ export function CardFace({
     return imageSrc ? <OcclusionImage face={face} src={imageSrc} /> : <OcclusionReview key={face.fileId} face={face} onReady={onImageReady} />;
   }
   if (!Array.isArray(front) || !Array.isArray(back)) return <p role="alert">This card has an unsupported payload. Open its note to repair it.</p>;
-  const text = "card-face min-w-0 whitespace-pre-wrap break-words text-xl leading-relaxed sm:text-2xl";
+  const text = "card-face min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-xl leading-relaxed sm:text-2xl";
   switch (kind) {
     case "list":
-      return <div className="grid gap-7"><div className={text}><Segments segments={front} /></div><div className={text}>{back.map((step, index) => <div key={index}>{revealed || index < revealedSteps ? <Segments segments={[step]} /> : <div className="my-2 rounded-md bg-muted px-3 text-muted-foreground">{index + 1}. […]</div>}</div>)}</div><p className="text-sm text-muted-foreground">{Math.min(revealedSteps, back.length)}/{back.length} revealed · Grade once after the last item</p></div>; // lint-allow: middle-dot (approved PRI-334 labels)
+      return <div className="grid grid-cols-1 gap-7"><div className={text}><Segments segments={front} /></div><div className={text}>{back.map((step, index) => <div key={index}>{revealed || index < revealedSteps ? <Segments segments={[step]} /> : <div className="my-2 rounded-md bg-muted px-3 text-muted-foreground">{index + 1}. […]</div>}</div>)}</div><p className="text-sm text-muted-foreground">{Math.min(revealedSteps, back.length)}/{back.length} revealed · Grade once after the last item</p></div>; // lint-allow: middle-dot (approved PRI-334 labels)
     case "basic":
       return (
-        <div className="grid gap-7">
-          <div className="grid gap-3">
+        <div className="grid grid-cols-1 gap-7">
+          <div className="grid grid-cols-1 gap-3">
             <div className={text}>
               <Segments segments={front} />
             </div>
           </div>
           {revealed && (
-            <div className="grid gap-7">
+            <div className="grid grid-cols-1 gap-7">
               <hr className="mx-auto w-1/3 border-border/70" />
               <div className={text}>
                 <Segments segments={back} />

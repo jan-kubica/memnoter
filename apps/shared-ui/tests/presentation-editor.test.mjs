@@ -209,7 +209,14 @@ test('app slide and thumbnail pixels use bundled Calibri and Cambria substitutes
         const surface = page.locator(selector);
         const actual = await surface.screenshot({ animations: 'disabled' });
         const bitmap = selector === surfaces[1];
-        if (bitmap) await surface.evaluate(element => element.replaceChildren(window.fontPreview.cloneNode(true)));
+        if (bitmap) {
+          await surface.evaluate(element => element.replaceChildren(window.fontPreview.cloneNode(true)));
+          const scale = await surface.locator('svg').evaluate(svg => {
+            const matrix = svg.getScreenCTM();
+            return Math.abs(matrix.a / matrix.d - 1);
+          });
+          assert.ok(scale < 0.001, 'the 4:3 slide retains its proportions in the widescreen rail');
+        }
         const target = `${selector} text`;
         const diagnostic = await page.locator(target).evaluateAll(nodes => nodes.filter(node => node.textContent === 'Title of the first slide').map(node => ({ family: node.getAttribute('font-family'), computed: getComputedStyle(node).fontFamily, weight: getComputedStyle(node).fontWeight, loaded: [...document.fonts].some(face => face.family === node.getAttribute('font-family')?.split(',')[0] && face.status === 'loaded') })));
         assert.equal(diagnostic.length, 1);
@@ -241,6 +248,16 @@ test('app slide and thumbnail pixels use bundled Calibri and Cambria substitutes
         else assert.equal(differences[0], 0, `${family}: app ${selector} paints the bundled face pixels`);
         assert.ok(differences[1] > 10, `${family}: app ${selector} must differ from Arial`);
         await override('');
+      }
+      if (family === 'Calibri') {
+        await page.getByRole('button', { name: 'New slide layouts', exact: true }).click();
+        const layout = page.locator('.presentation-layout-preview svg').first();
+        await layout.waitFor();
+        const ratio = await layout.evaluate(svg => {
+          const bounds = svg.getBoundingClientRect();
+          return bounds.width / bounds.height;
+        });
+        assert.ok(Math.abs(ratio - 4 / 3) < 0.01, 'layout picker preserves the deck aspect ratio');
       }
       await page.close();
     }

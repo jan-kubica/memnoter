@@ -101,3 +101,24 @@ test("cropping warns before flattening, locks dismissal while saving and retries
   assert.equal(await page.evaluate(() => editor.state.doc.firstChild.attrs.fileId), "cropped");
   await page.evaluate(async () => (await import("/src/lib/write-lifecycle.ts")).flushAll());
 });
+
+test("description fields stay onscreen and save on blur for a narrow image", async t => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 560 } });
+  t.after(() => page.close());
+  const image = await openImage(page);
+  await image.click();
+  await page.evaluate(() => editor.commands.updateAttributes("image", { width: 90, height: 45 }));
+  await page.getByRole("button", { name: "Image actions" }).click();
+  await page.getByRole("menuitem", { name: "Alt text and title" }).click();
+  const description = page.locator(".note-image-description");
+  await description.waitFor();
+  const box = await description.boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 320);
+  await description.getByLabel("Alt text").fill("Calibration figure");
+  await description.getByLabel("Title").click();
+  await page.waitForFunction(() => editor.state.doc.firstChild.attrs.alt === "Calibration figure");
+  await description.getByLabel("Title").fill("First reading");
+  await page.getByText("Paragraph 6", { exact: true }).click();
+  await page.waitForFunction(() => editor.state.doc.firstChild.attrs.title === "First reading");
+  await description.waitFor({ state: "detached" });
+});

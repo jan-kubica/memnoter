@@ -87,7 +87,7 @@ export function editorState(editor: Editor, reduced = false): EditorState {
     folded: !reduced && editor.can().unfoldCurrentSection(),
     canFold: !reduced && editor.can().foldCurrentSection(),
     canUndo: editor.can().undo(), canRedo: editor.can().redo(),
-    hasSelection: !editor.state.selection.empty, editable: editor.isEditable,
+    hasSelection: !editor.state.selection.empty, hasFocus: editor.isFocused, editable: editor.isEditable,
     suppressKeyboard: suppressesTextInput(editor.state.selection),
   };
 }

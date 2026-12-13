@@ -199,6 +199,7 @@ struct EditorState: Codable {
     var canUndo: Bool = false
     var canRedo: Bool = false
     var hasSelection: Bool = false
+    var hasFocus: Bool = false
     var editable: Bool = false
     var suppressKeyboard: Bool = false
 }

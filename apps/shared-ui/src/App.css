@@ -167,13 +167,19 @@ body {
     -webkit-text-size-adjust: 100%;
 }
 
-.app-header {
+.app-header-path {
     /* The inset ends at the wrapper's right edge, so the difference in widths
        is its left offset, including every frame of the sidebar transition. */
-    padding-left: max(8px, calc(
+    --navigation-space: max(8px, calc(
         100% - 100vw + env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)
         + var(--app-toolbar-controls-width, 6.5rem) + var(--app-traffic-lights-width, 0px) + 12px
     ));
+    padding-left: var(--navigation-space);
+}
+
+/* Let actions wrap below the path before they cover its two menus. */
+.app-header-path:has([data-slot="breadcrumb-separator"]) {
+    min-width: min(100%, calc(var(--navigation-space) + 9rem));
 }
 
 .app-scroll-container {
@@ -448,6 +454,7 @@ body {
 }
 
 .tiptap .note-code-block {
+    container: note-code / inline-size;
     display: grid;
     grid-template-columns: minmax(0, 1fr) fit-content(100%);
     margin: 1.25rem 0;
@@ -474,6 +481,20 @@ body {
     min-width: 0;
     padding: 1rem 0.5rem 0 0;
     font-size: 0.75rem;
+}
+
+/* In phone and split panes the picker can take most of every code line.
+   Keep the controls visible in their own row when the block itself is narrow. */
+@container note-code (width < 28rem) {
+    .note-code-toolbar {
+        grid-area: 1 / 1 / 2 / -1;
+        padding-top: 0.5rem;
+    }
+
+    .tiptap .note-code-block pre {
+        grid-area: 2 / 1 / 3 / -1;
+        padding: 0.25rem 1.1rem 1rem;
+    }
 }
 
 .note-code-language {
@@ -1286,6 +1307,21 @@ body {
 }
 
 /* ---------- Floating table of contents ---------- */
+/* Narrow notes need room for the Contents rail even when the Files pane
+   takes most of a wide window. Keep that space stable as headings change. */
+.note-with-pdfs > .app-scroll-container {
+    container: note-pane / inline-size;
+}
+
+@container note-pane (width < 840px) {
+    .note-with-pdfs .toc {
+        right: calc(1rem + var(--pdf-pane-width, 0px));
+    }
+    .toc .toc-rail, .toc .toc-dash { padding-left: 0; }
+    .toc .toc-dash > span { max-width: 1rem; }
+    .tiptap { padding-right: 1.75rem; }
+}
+
 .toc {
     position: fixed;
     z-index: var(--z-sticky);
@@ -2079,6 +2115,13 @@ body {
 .tiptap .inline-math-widget.is-selected * {
     color: var(--foreground) !important;
 }
+/* Reading-mode separators already draw an arrow over their hidden colons. */
+@media (forced-colors: none) {
+    .tiptap .card-block:not(.card-block-active) .card-sep.text-range-selected {
+        color: transparent !important;
+    }
+}
+
 .tiptap .text-range-selected :is(mark, code, .inline-math-widget) {
     background-color: transparent;
 }

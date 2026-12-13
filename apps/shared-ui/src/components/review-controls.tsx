@@ -14,34 +14,36 @@ export function ReviewControls({ revealed, preview, now, onReveal, onRate }: {
   onRate: (rating: Grade) => void;
 }) {
   return (
-    <div className="mt-auto grid w-full shrink-0 grid-cols-2 gap-2 pt-6 pb-2 sm:grid-cols-4">
-      {!revealed ? (
-        <button
-          type="button"
-          className={cn(REVIEW_BUTTON, "col-span-full bg-foreground text-background hover:bg-foreground/90")}
-          onClick={onReveal}
-        >
-          Show answer
-          <Kbd>Space</Kbd>
-        </button>
-      ) : (
-        GRADES.map(({ rating, label, key }) => (
+    <div className="@container mt-auto w-full shrink-0 pt-6 pb-2">
+      <div className="grid grid-cols-2 gap-2 @min-[40rem]:grid-cols-4">
+        {!revealed ? (
           <button
-            key={rating}
             type="button"
-            className={cn(REVIEW_BUTTON, GRADE_STYLES[rating])}
-            onClick={() => onRate(rating)}
+            className={cn(REVIEW_BUTTON, "col-span-full bg-foreground text-background hover:bg-foreground/90")}
+            onClick={onReveal}
           >
-            {label}
-            {preview && (
-              <span className="font-normal tabular-nums">
-                ({formatInterval(preview[rating] - now)})
-              </span>
-            )}
-            <Kbd>{key}</Kbd>
+            Show answer
+            <Kbd>Space</Kbd>
           </button>
-        ))
-      )}
+        ) : (
+          GRADES.map(({ rating, label, key }) => (
+            <button
+              key={rating}
+              type="button"
+              className={cn(REVIEW_BUTTON, GRADE_STYLES[rating])}
+              onClick={() => onRate(rating)}
+            >
+              {label}
+              {preview && (
+                <span className="font-normal tabular-nums">
+                  ({formatInterval(preview[rating] - now)})
+                </span>
+              )}
+              <Kbd>{key}</Kbd>
+            </button>
+          ))
+        )}
+      </div>
     </div>
   );
 }

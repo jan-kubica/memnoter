@@ -86,10 +86,12 @@ struct FilesView: View {
             ForEach(modules.filter { moduleFilter == nil || $0.id == moduleFilter }) { module in
                 let files = visible.filter { $0.moduleId == module.id }
                 if !files.isEmpty {
-                    Section(module.name) {
+                    Section {
                         ForEach(files) { document in
                             documentRow(document)
                         }
+                    } header: {
+                        if moduleFilter == nil { Text(module.name) }
                     }
                 }
             }
@@ -97,9 +99,7 @@ struct FilesView: View {
                 ContentUnavailableView {
                     Label("No files", systemImage: "doc.text")
                 } description: {
-                    Text(modules.isEmpty ? "Create a module to add PDFs." : "Choose PDFs to add to your library.")
-                } actions: {
-                    importButton
+                    Text(modules.isEmpty ? "Create a module to add PDFs." : "Tap Add PDF to choose a file.")
                 }
                 .listRowBackground(Color.clear)
             }
@@ -110,21 +110,9 @@ struct FilesView: View {
         .onReceive(NotificationCenter.default.publisher(for: .coreDidWrite)) { _ in revision += 1 }
         .onReceive(NotificationCenter.default.publisher(for: .syncDidApply)) { _ in revision += 1 }
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if UIDevice.current.userInterfaceIdiom == .phone {
-                Menu {
-                    Button("All modules") { moduleFilter = nil }
-                    ForEach(modules) { module in
-                        Button { moduleFilter = module.id } label: {
-                            if moduleFilter == module.id { Label(module.name, systemImage: "checkmark") }
-                            else { Text(module.name) }
-                        }
-                    }
-                } label: {
-                    Label(moduleFilter.flatMap { id in modules.first { $0.id == id }?.name } ?? "All modules", systemImage: "line.3.horizontal.decrease")
-                }
-                }
-                importButton
+            // RootView's breadcrumb already offers module selection on both devices.
+            if !modules.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) { importButton.disabled(busy || saving) }
             }
         }
         .alert("Rename file", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
@@ -152,14 +140,13 @@ struct FilesView: View {
         Button { open(document) } label: {
             HStack(spacing: 10) {
                 Image(systemName: "doc.text").foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(document.displayName).foregroundStyle(.primary).lineLimit(2)
-                    if !document.moduleId.isEmpty {
-                        Text(document.moduleName).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer()
+                Text(document.displayName)
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
                 Text(document.metadata).font(.caption).foregroundStyle(.secondary)
+                    .layoutPriority(1)
             }
             .contentShape(Rectangle())
         }
@@ -181,7 +168,6 @@ struct FilesView: View {
             Menu {
                 ForEach(modules) { module in Button(module.name) { addPdf(module.id) } }
             } label: { Label("Add PDF", systemImage: "doc.badge.plus") }
-            .disabled(modules.isEmpty)
         }
     }
     private func beginRename(_ document: LibraryDocument) {

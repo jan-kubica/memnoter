@@ -157,7 +157,7 @@ export interface EditorState {
   inListCard: boolean; inBlockCard: boolean;
   folded: boolean; canFold: boolean;
   canUndo: boolean; canRedo: boolean;
-  hasSelection: boolean; editable: boolean; suppressKeyboard: boolean;
+  hasSelection: boolean; hasFocus: boolean; editable: boolean; suppressKeyboard: boolean;
 }
 export interface NativeViewState {
   openedModuleId: string | null;

@@ -26,7 +26,9 @@ export function documentDownloadName(name: string, kind: DocumentKind) {
   return name.toLowerCase().endsWith(`.${extension}`) ? name : `${name}.${extension}`;
 }
 export function documentLabel(doc: { kind: DocumentKind; available: boolean; pageCount: number | null }) {
-  return !doc.available ? "Downloading" : doc.kind === "pdf" && doc.pageCount !== null ? `${doc.pageCount} pages` : documentKinds[doc.kind].label;
+  if (!doc.available) return "Downloading";
+  if (doc.kind === "pdf" && doc.pageCount !== null) return doc.pageCount === 1 ? "1 page" : `${doc.pageCount} pages`;
+  return documentKinds[doc.kind].label;
 }
 
 export function DocumentIcon({ kind, className }: { kind: DocumentKind; className?: string }) {

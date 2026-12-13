@@ -5,6 +5,8 @@ import { tableActionPlacement } from '../src/lib/table-viewport.ts';
 test('tall tables keep the actions and Add row inside the visible pane', () => {
   for (const bottom of [260, 720]) {
     const { rowTop, toolbarTop, above } = tableActionPlacement(40, bottom, bottom);
+    const editing = tableActionPlacement(40, bottom, bottom, bottom - 32);
+    assert.ok(!editing.above && editing.toolbarTop + 80 < bottom - 32);
     assert.ok(rowTop + 18 <= bottom);
     assert.ok(above && toolbarTop <= rowTop && toolbarTop >= 80);
   }
