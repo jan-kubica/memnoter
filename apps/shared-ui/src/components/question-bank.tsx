@@ -20,7 +20,7 @@ import { ownPartLabel as own, questionCropSeams, questionHeadingClass, questionP
 import { useCreateWorksheet } from "@/lib/worksheet-session";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "./ui/dropdown-menu";
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem } from "./ui/context-menu";
-import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import "./saved-image.css";
 import "./question-bank.css";
 
@@ -77,8 +77,8 @@ function BankCrop({ moduleId, crop, alt, seam, disabled, onTrim, children }: { m
         {children}
       </ImageActionsMenu>
     </div>
-    <ImagePreviewDialog imageClassName="question-sheet-image" open={previewOpen} onOpenChange={setPreviewOpen} src={image?.src} alt={alt} />
-    {trimming && image && <CropDialog imageClassName="question-sheet-image" image={image} onCancel={() => setTrimming(false)} onSave={save} />}
+    <ImagePreviewDialog open={previewOpen} onOpenChange={setPreviewOpen} src={image?.src} alt={alt} />
+    {trimming && image && <CropDialog image={image} onCancel={() => setTrimming(false)} onSave={save} />}
   </figure>;
 }
 
@@ -154,29 +154,39 @@ function BankRow({ id, data, disabled, actions, children }: { id: string; data: 
 
 // Rename in a dialog so the field is not constrained by the part-label gutter.
 function EditableLabel({ editing, value, placeholder, renameTitle, onStart, onSave, onCancel, children, ...rest }: { editing: boolean; value: string; placeholder?: string; renameTitle: string; onStart: () => void; onSave: (value: string) => void; onCancel: () => void; children: React.ReactNode } & Omit<React.ComponentProps<"button">, "onDoubleClick">) {
-  const settled = useRef(false);
-  const input = useRef<HTMLInputElement>(null);
-  const finish = (save: boolean, text: string) => { if (settled.current) return; settled.current = true; if (save) onSave(text); else onCancel(); };
   return <>
     <button type="button" title={isNativeHost() ? undefined : "Right-click to rename"} data-bank-drag-label {...rest} onDoubleClick={onStart} onKeyDown={event => { if (event.key === "F2") { event.preventDefault(); onStart(); } }}>{children}</button>
-    {editing && <Dialog open onOpenChange={open => { if (!open) finish(false, ""); }}>
-      <DialogContent>
-        <DialogTitle>{renameTitle}</DialogTitle>
-        <form className="space-y-4" onSubmit={event => { event.preventDefault(); finish(true, input.current?.value ?? value); }}>
-          <input ref={input} autoFocus defaultValue={value} placeholder={placeholder} aria-label="Name" maxLength={120} className="h-9 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" onFocus={event => { settled.current = false; event.currentTarget.select(); }} /> {/* lint-allow: surface-outline, text input */}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => finish(false, "")}>Cancel</Button>
-            <Button type="submit">Save</Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>}
+    {editing && <RenameDialog title={renameTitle} value={value} placeholder={placeholder} onSave={onSave} onCancel={onCancel} />}
   </>;
+}
+
+function RenameDialog({ title, value, placeholder, onSave, onCancel }: {
+  title: string; value: string; placeholder?: string; onSave: (value: string) => void; onCancel: () => void;
+}) {
+  const [name, setName] = useState(value);
+  return <Dialog open onOpenChange={open => { if (!open) onCancel(); }}>
+    <DialogContent>
+      <form className="grid gap-4" onSubmit={event => {
+        event.preventDefault();
+        if (name.trim()) onSave(name.trim());
+      }}>
+        <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
+        <label className="grid gap-2 text-sm font-medium">Name
+          <Input autoFocus value={name} placeholder={placeholder} maxLength={120} className="h-9 font-normal"
+            onFocus={event => event.currentTarget.select()} onChange={event => setName(event.target.value)} />
+        </label>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
+          <Button type="submit" disabled={!name.trim()}>Rename</Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  </Dialog>;
 }
 
 // The bank reads like the worksheet it came from: each question's number, its
 // shared crops, then its parts in the margin. Clicking a question or part
-// makes it where the next crop goes; crop controls appear on hover.
+// makes it where the next crop goes; crop controls appear on selection.
 function openWorksheet(moduleId: string) {
   const id = readOpenWorksheet(moduleId);
   return id ? { moduleId, id } : null;
@@ -564,7 +574,7 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
       </div>;
     })()}
     <Dialog open={namingWorksheet} onOpenChange={open => { if (!busy) setNamingWorksheet(open); }}>
-      <DialogContent>
+      <DialogContent showCloseButton={!busy}>
         <form className="grid gap-4" onSubmit={event => {
           event.preventDefault();
           void startWorksheet(worksheetTitle, shownQuestions.filter(([id]) => selectedQuestions.has(id)).map(([id]) => id));
@@ -573,9 +583,12 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
             <DialogTitle>New worksheet</DialogTitle>
             <p className="text-sm text-muted-foreground">{(() => { const n = questions.filter(([id]) => selectedQuestions.has(id)).length; return `${n} ${n === 1 ? "question" : "questions"}`; })()}</p>
           </div>
-          <Input autoFocus aria-label="Worksheet title" placeholder="Worksheet" maxLength={120} value={worksheetTitle} onChange={event => setWorksheetTitle(event.target.value)} className="h-9" />
+          <Input autoFocus disabled={busy} aria-label="Worksheet title" placeholder="Worksheet" maxLength={120} value={worksheetTitle} onChange={event => setWorksheetTitle(event.target.value)} className="h-9" />
           {failure && namingWorksheet && <p role="alert" className="text-sm text-destructive">{failure}</p>}
-          <div className="flex justify-end gap-2"><Button type="button" variant="ghost" disabled={busy} onClick={() => setNamingWorksheet(false)}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Starting…" : "Start"}</Button></div>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setNamingWorksheet(false)}>Cancel</Button>
+            <Button type="submit" disabled={busy}>{busy ? "Starting…" : "Start"}</Button>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

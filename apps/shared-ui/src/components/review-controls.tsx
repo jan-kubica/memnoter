@@ -6,8 +6,9 @@ import { cn } from "@/lib/utils";
 const REVIEW_BUTTON =
   "group relative flex h-12 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring";
 
-export function ReviewControls({ revealed, preview, now, onReveal, onRate }: {
+export function ReviewControls({ revealed, preview, now, onReveal, onRate, gradingDisabled = false }: {
   revealed: boolean;
+  gradingDisabled?: boolean;
   preview?: Record<Grade, number> | null;
   now: number;
   onReveal: () => void;
@@ -30,10 +31,11 @@ export function ReviewControls({ revealed, preview, now, onReveal, onRate }: {
             <button
               key={rating}
               type="button"
-              className={cn(REVIEW_BUTTON, GRADE_STYLES[rating])}
+              disabled={gradingDisabled}
+              className={cn(REVIEW_BUTTON, GRADE_STYLES[rating], "disabled:pointer-events-none disabled:bg-muted disabled:text-muted-foreground")}
               onClick={() => onRate(rating)}
             >
-              <span className="flex flex-col items-center leading-tight @min-[20rem]:flex-row @min-[20rem]:gap-1.5">
+              <span className="flex flex-col items-center leading-tight @min-[22rem]:flex-row @min-[22rem]:gap-1.5">
                 {label}
                 {preview && (
                   <span className="font-normal tabular-nums">

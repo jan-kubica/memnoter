@@ -38,9 +38,6 @@
   --question-paper: #fff;
   --question-paper-seam: rgb(0 0 0 / 9%);
 }
-.dark .question-bank-page {
-  --question-paper: #e8e8e8;
-}
 .bank-question-list:not(.native-phone *) > .bank-file-heading:has(+ .bank-file-heading) {
   margin-block-end: 0;
 }
@@ -100,7 +97,6 @@
   display: flow-root;
   overflow: clip;
 }
-.dark .question-sheet-image { filter: brightness(0.91); }
 .question-sheet-note {
   padding-block: 5px;
   color: #555;

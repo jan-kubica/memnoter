@@ -34,7 +34,7 @@ function HiddenCloze({ children }: { children: Segment[] }) {
       type="button"
       aria-pressed={shown}
       aria-label={shown ? undefined : "Show this cloze"}
-      className="mx-0.5 inline-block min-w-12 cursor-pointer rounded-md bg-muted px-2 text-center text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
+      className="mx-0.5 inline-block min-w-12 max-w-[calc(100%-0.25rem)] cursor-pointer rounded-md bg-muted px-2 text-center text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground aria-pressed:text-foreground [overflow-wrap:anywhere]"
       // Keep focus off it, so Space still shows the answer.
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => setShown((value) => !value)}
@@ -56,7 +56,7 @@ function Segments({ segments }: { segments: Segment[] }) {
           <div
             key={index}
             className="cloze-note-block"
-            style={segment.depth ? { paddingLeft: `${segment.depth * 1.5}em` } : undefined}
+            style={segment.depth ? { paddingLeft: `min(${segment.depth * 1.5}em, 40%)` } : undefined}
           >
             {segment.marker !== undefined && (
               <span className="cloze-note-marker" aria-hidden="true">

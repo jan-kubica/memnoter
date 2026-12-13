@@ -5,9 +5,8 @@ import { Button } from "./ui/button";
 export type Crop = Box;
 const MIN_CROP = 0.05;
 
-export function CropDialog({ image, imageClassName, onCancel, onSave }: {
+export function CropDialog({ image, onCancel, onSave }: {
   image: HTMLImageElement;
-  imageClassName?: string;
   onCancel: () => void;
   onSave: (crop: Crop, allowStill: boolean) => Promise<void | "confirm-still">;
 }) {
@@ -65,7 +64,7 @@ export function CropDialog({ image, imageClassName, onCancel, onSave }: {
         </DialogHeader>
         <div className="image-crop-preview">
           <div ref={frame} className="image-crop-frame">
-            <img className={imageClassName} src={image.src} alt="Crop preview" draggable={false} />
+            <img src={image.src} alt="Crop preview" draggable={false} />
             <div className="image-crop-shade-clip"><div className="image-crop-shade" style={area} /></div>
             <div className="image-crop-selection" style={area} onPointerDown={(event) => beginDrag(event, "move")} onPointerMove={updateDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
               {HANDLES.map((handle) => (

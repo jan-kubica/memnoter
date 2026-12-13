@@ -79,10 +79,10 @@ function ReviewHost() {
     {card ? <>
       {source.length > 0 && <p className="mb-8 text-xs text-muted-foreground">{source.join(" / ")}</p>}
       <CardFace kind={card.kind} front={card.front} back={card.back} revealed={revealed} revealedSteps={state.revealedSteps} onImageReady={ready => session.setImageReady(card, ready)} />
-      {!state.cardReady && <Button variant="secondary" className="mt-5 min-h-11 w-full" onClick={session.skipImage}>Skip this card</Button>}
+      {!state.cardReady && <Button variant="secondary" className="mt-5 min-h-11 w-full" disabled={state.loading || state.busy} onClick={session.skipImage}>Skip this card</Button>}
     </>
       : (state.loading || state.queue === null) && !state.error ? <p role="status" className="text-center text-muted-foreground">Loading cards…</p>
-      : state.queue === null || (state.nextDueAt === null && state.skipped > 0) ? null
+      : state.queue === null || state.loading || (state.nextDueAt === null && (state.skipped > 0 || state.error)) ? null
       : <ReviewStatus nextDueAt={state.nextDueAt} now={now} reviewed={state.reviewed} incomplete={state.unindexed.length > 0} />}
     {!card && state.skipped > 0 && <Button className="mt-5 min-h-11 w-full" variant="secondary" onClick={session.retrySkipped}>Retry skipped cards ({state.skipped})</Button>}
   </main>;

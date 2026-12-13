@@ -33,7 +33,7 @@ function isTypingInField() {
 function Review() {
   const { module: moduleId } = Route.useSearch();
   const router = useRouter();
-  const { session, queue, card, cardReady, skipped, now, revealed, reviewed, error, unindexed, preview,
+  const { session, queue, card, cardReady, skipped, loading, busy, now, revealed, reviewed, error, unindexed, preview,
     nextDueAt, canShowNow, counts, currentKind, canUndo, canRedo } = useReviewSession(moduleId);
   const { reveal, rate, undo, redo, showNow } = session;
   const source = card ? [...(moduleId ? [] : [card.moduleName || "Untitled module"]), ...card.section] : [];
@@ -106,10 +106,10 @@ function Review() {
             {queue === null && <Button variant="secondary" onClick={session.refresh}>Retry</Button>}
           </div>
         )}
-        {queue === null && !error && (
+        {!card && (loading || queue === null) && !error && (
           <p role="status" className="text-center text-muted-foreground">Loading cards…</p>
         )}
-        {queue !== null && !card && (nextDueAt !== null || skipped === 0) && (
+        {queue !== null && !card && !loading && (nextDueAt !== null || (!error && skipped === 0)) && (
           <ReviewStatus nextDueAt={nextDueAt} now={now} reviewed={reviewed} incomplete={unindexed.length > 0}>
             <Button variant="secondary" className="mt-2" disabled={!canShowNow} onClick={() => showNow()}>
               Show now
@@ -139,9 +139,9 @@ function Review() {
         )}
       </div>
 
-      {card && !cardReady && <Button variant="secondary" onClick={session.skipImage}>Skip this card</Button>}
+      {card && !cardReady && <Button variant="secondary" disabled={loading || busy} onClick={session.skipImage}>Skip this card</Button>}
       {card && cardReady && (
-        <ReviewControls revealed={revealed} preview={preview} now={now} onReveal={reveal} onRate={rating => void rate(rating)} />
+        <ReviewControls gradingDisabled={busy || loading} revealed={revealed} preview={preview} now={now} onReveal={reveal} onRate={rating => void rate(rating)} />
       )}
     </div>
   );

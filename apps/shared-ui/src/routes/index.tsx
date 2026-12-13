@@ -40,7 +40,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const { data: modules } = useModules();
+  const { data: modules, isPending, isError } = useModules();
   const recentIds = useSelector(appStore, (state) => state.recentModuleIds);
 
   // Recently opened ones first, then the rest in the sidebar's order.
@@ -56,9 +56,9 @@ function Index() {
         <img src={appIcon} alt="" className="size-16 rounded-2xl" draggable={false} />
         <div>
           <h1 className="font-heading text-2xl font-semibold">Memnoter</h1>
-          <p className="text-sm text-muted-foreground">
-            {modules?.length
-              ? "Pick up where you left off, or start something new."
+          <p className="text-pretty text-sm text-muted-foreground" aria-live="polite">
+            {isPending ? "Loading modules…" : isError && !modules ? "Could not load modules."
+              : modules?.length ? "Pick up where you left off, or start something new."
               : "Create your first module to start taking notes."}
           </p>
         </div>
@@ -82,10 +82,10 @@ function Index() {
                 <Link
                   to="/$moduleId"
                   params={{ moduleId: module.id }}
-                  className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-none"
+                  className="group/recent flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-hidden focus-visible:inset-ring-2 focus-visible:inset-ring-ring active:bg-accent active:text-accent-foreground any-pointer-coarse:min-h-11"
                 >
-                  <FileText className="size-4 shrink-0 text-muted-foreground" />
-                  <MiddleTruncate text={module.name} />
+                  <FileText aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-hover/recent:text-accent-foreground group-focus-visible/recent:text-accent-foreground group-active/recent:text-accent-foreground" />
+                  <MiddleTruncate text={module.name || "Untitled module"} />
                 </Link>
               </li>
             ))}
