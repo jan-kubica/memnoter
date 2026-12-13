@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState, type DragEvent, type Mo
 import { createPortal } from "react-dom";
 import { DndContext, DragOverlay, MeasuringStrategy, PointerSensor, pointerWithin, useDndContext, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Ellipsis, Folder, FolderInput, FolderPlus, FolderX, Pencil, Trash2, Upload } from "lucide-react";
+import { ChevronRight, CloudDownload, Folder, FolderInput, FolderPlus, FolderX, Pencil, Trash2, Upload } from "lucide-react";
 import { documentsKey, useDocumentOwnershipMoves, useDocuments } from "@/lib/use-documents";
 import { moveDocument, type DocumentRecord } from "@/lib/documents";
 import { canMoveTo, fileFolderLayout, type FileFolder, type FileFolderItem, type FileFolderSource } from "@/lib/file-folders";
@@ -10,20 +10,19 @@ import { useModules } from "@/lib/modules";
 import { documentName } from "@/lib/pdf-state";
 import { DocumentIcon, documentLabel } from "@/lib/document-kinds";
 import { writeOperation } from "@/lib/write-lifecycle";
-import { DocumentActions } from "@/components/document-actions";
+import { DocumentActions, FileRowActions } from "@/components/document-actions";
 import { FileCreateMenuItems } from "@/components/file-create-menu";
 import { FolderNameDialog } from "@/components/folder-name-dialog";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import type { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { ToolButton } from "@/components/ui/tool-button";
 import { addFilesLabel, receiveDocumentDrop, pickPdfs } from "@/components/add-pdf";
 import { call, isNativeHost, isTauri } from "@/lib/backend";
 
 const rowClass = "@container/file-row flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm";
 const rowInteraction = "hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none";
-const trackedRowInteraction = "data-[file-hovered]:bg-accent data-[file-hovered]:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none";
 const fileFoldersKey = [...documentsKey, "folders"];
 const folderFoldPrefix = "file-folders-collapsed:";
 const folderDropHighlight = "bg-primary/15";
@@ -53,7 +52,8 @@ function FileLabel({ doc }: { doc: DocumentRecord }) {
   return <>
     <DocumentIcon kind={doc.kind} className="size-4 shrink-0 text-muted-foreground" />
     <span className="min-w-0 flex-1 truncate" title={doc.name}>{documentName(doc.name)}</span>
-    <span className={`shrink-0 text-xs text-muted-foreground ${doc.available ? "@max-[12rem]/file-row:sr-only" : ""}`}>{documentLabel(doc)}</span>
+    <span className="shrink-0 text-xs text-muted-foreground @max-[12rem]/file-row:sr-only">{documentLabel(doc)}</span>
+    {!doc.available && <span className="hidden shrink-0 text-muted-foreground @max-[12rem]/file-row:block" title={documentLabel(doc)}><CloudDownload aria-hidden className="size-4" /></span>}
   </>;
 }
 
@@ -120,15 +120,15 @@ function FileRow(props: FileRowProps) {
 }
 
 const FileRowView = memo(function FileRowView({
-  doc, indent, selected, active, dragging, onSelect, onOpen, alternateOpen, onMove, onNewFolder, setNodeRef, listeners,
+  doc, disabled, indent, selected, active, dragging, onSelect, onOpen, alternateOpen, onMove, onNewFolder, setNodeRef, listeners,
 }: FileRowProps & DragRowBindings) {
   return <li style={{ paddingInlineStart: `min(${indent}px, 30%)` }} onDrop={event => receiveDocumentDrop(event, doc.moduleId)}>
-    <div ref={setNodeRef} className={`relative ${dragging ? "opacity-40" : ""}`}>
-      <DocumentActions doc={doc} onOpen={() => onOpen(doc)}
+    <div className={`relative ${dragging ? "opacity-40" : ""}`}>
+      <DocumentActions doc={doc} disabled={disabled} highlight={active ? "bg-primary/25" : selected ? folderDropHighlight : undefined} onOpen={() => onOpen(doc)}
         alternateOpen={alternateOpen && { label: alternateOpen.label, run: () => alternateOpen.run(doc) }}
         onMove={onMove} onNewFolder={onNewFolder}>
-        <button type="button" draggable={false} aria-current={active || undefined} data-file-selected={selected || undefined} data-file-hover-row
-          className={`${rowClass} ${active ? "bg-primary/25" : selected ? folderDropHighlight : trackedRowInteraction} w-full select-none text-left focus-visible:outline-primary`}
+        <button ref={setNodeRef} type="button" draggable={false} aria-current={active || undefined} data-file-selected={selected || undefined}
+          className={`${rowClass} flex-1 select-none text-left focus-visible:outline-primary`}
           onPointerDown={event => listeners?.onPointerDown?.(event)} onClick={event => {
             onSelect(event);
             if (!event.defaultPrevented) onOpen(doc);
@@ -172,7 +172,6 @@ const FolderRowView = memo(function FolderRowView({
   isDragging: boolean; isOver: boolean; overBefore: boolean; overAfter: boolean;
   setDropRef: DragRowBindings["setNodeRef"]; setBeforeRef: DragRowBindings["setNodeRef"]; setAfterRef: DragRowBindings["setNodeRef"];
 }) {
-  const RowTrigger = isNativeHost() ? "div" : ContextMenuTrigger;
   const menuItems = (Item: typeof ContextMenuItem | typeof DropdownMenuItem, Separator: typeof ContextMenuSeparator | typeof DropdownMenuSeparator) => <>
     {onNew && <Item onClick={onNew}><FolderPlus />New folder</Item>}
     <Item onClick={onRename}><Pencil />Rename</Item>
@@ -183,23 +182,13 @@ const FolderRowView = memo(function FolderRowView({
   </>;
   return <li className="relative">
     <div className="relative" style={{ marginInlineStart: `min(${indent}px, 30%)` }}>
-      <ContextMenu disabled={disabled || isNativeHost()}>
-        <RowTrigger data-file-folder-drop={isOver || undefined} data-file-hover-row
-          className={`flex items-center rounded-md ${isOver ? folderDropHighlight : "data-[file-hovered]:bg-accent data-[file-hovered]:text-accent-foreground has-[>button:focus-visible]:bg-accent has-[>button:focus-visible]:text-accent-foreground"}`}>
-          <button ref={setNodeRef} type="button" aria-expanded={open} onClick={() => onOpen(folder.id, !open)}
-            onPointerDown={event => listeners?.onPointerDown?.(event)}
-            className={`${rowClass} flex-1 select-none text-left ${isOver ? "" : "focus-visible:outline-none"} ${isDragging ? "opacity-40" : ""}`}>
-            <FolderLabel folder={folder} open={open} />
-          </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" disabled={disabled} aria-label={`Actions for ${folder.name}`} className="text-muted-foreground hover:bg-transparent" />}><Ellipsis /></DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {menuItems(DropdownMenuItem, DropdownMenuSeparator)}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </RowTrigger>
-        <ContextMenuContent>{menuItems(ContextMenuItem, ContextMenuSeparator)}</ContextMenuContent>
-      </ContextMenu>
+      <FileRowActions name={folder.name} disabled={disabled} items={menuItems} folderDrop={isOver} highlight={isOver ? folderDropHighlight : undefined}>
+        <button ref={setNodeRef} type="button" aria-expanded={open} onClick={() => onOpen(folder.id, !open)}
+          onPointerDown={event => listeners?.onPointerDown?.(event)}
+          className={`${rowClass} flex-1 select-none text-left focus-visible:outline-primary ${isDragging ? "opacity-40" : ""}`}>
+          <FolderLabel folder={folder} open={open} />
+        </button>
+      </FileRowActions>
       <div ref={setDropRef} aria-hidden className={`pointer-events-none absolute inset-x-0 ${draggingFolder ? "inset-y-1/4" : "inset-y-0"}`} />
       <div ref={setBeforeRef} aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-1/4" />
       <div ref={setAfterRef} aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-1/4" />
@@ -342,13 +331,13 @@ export function FileBrowser({
       hoveredRow.current = next;
     };
     window.addEventListener("pointermove", updateHover, true);
-    window.addEventListener("pointerup", clearRowHover, true);
+    window.addEventListener("scroll", clearRowHover, true);
     window.addEventListener("pointercancel", clearRowHover, true);
     window.addEventListener("blur", clearRowHover);
     return () => {
       clearRowHover();
       window.removeEventListener("pointermove", updateHover, true);
-      window.removeEventListener("pointerup", clearRowHover, true);
+      window.removeEventListener("scroll", clearRowHover, true);
       window.removeEventListener("pointercancel", clearRowHover, true);
       window.removeEventListener("blur", clearRowHover);
     };

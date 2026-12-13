@@ -1,11 +1,13 @@
 import { DocumentIcon, documentKinds, documentDownloadName } from "@/lib/document-kinds";
 import { useId, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FolderInput, FolderPlus, Maximize2, PanelRight, Pencil, Trash2 } from "lucide-react";
+import { Ellipsis, FolderInput, FolderPlus, Maximize2, PanelRight, Pencil, Trash2 } from "lucide-react";
 import { deleteDocument, renameDocument, type DocumentRecord } from "@/lib/documents";
 import { documentName } from "@/lib/pdf-state";
+import { isNativeHost } from "@/lib/backend";
 import { documentsKey } from "@/lib/use-documents";
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from "./ui/context-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from "./ui/dialog";
 import { Field, FieldError, FieldGroup } from "./ui/field";
 import { Input } from "./ui/input";
@@ -49,8 +51,36 @@ export function RenameDocumentDialog({ doc, onClose }: { doc: DocumentRecord; on
   </DialogContent></Dialog>;
 }
 
-export function DocumentActions({ doc, children, onOpen, alternateOpen, onMove, onNewFolder }: {
-  doc: DocumentRecord; children: ReactNode; onOpen: () => void;
+type RowMenuItems = (
+  Item: typeof ContextMenuItem | typeof DropdownMenuItem,
+  Separator: typeof ContextMenuSeparator | typeof DropdownMenuSeparator,
+  context: boolean,
+) => ReactNode;
+
+export function FileRowActions({ name, children, disabled, highlight, folderDrop, items }: {
+  name: string; children: ReactNode; disabled: boolean; highlight?: string; folderDrop?: boolean; items: RowMenuItems;
+}) {
+  const native = isNativeHost();
+  const RowTrigger = native ? "div" : ContextMenuTrigger;
+  return <ContextMenu disabled={disabled || native}>
+    <RowTrigger data-file-hover-row data-file-folder-drop={folderDrop || undefined}
+      className={`group/file-actions flex min-w-0 items-center rounded-md ${highlight ?? "data-[file-hovered]:bg-accent data-[file-hovered]:text-accent-foreground has-[:focus-visible]:bg-accent has-[:focus-visible]:text-accent-foreground has-[[aria-haspopup=menu][aria-expanded=true]]:bg-accent"}`}>
+      {children}
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" disabled={disabled}
+          aria-label={`Actions for ${name}`}
+          className="text-muted-foreground transition-none hover:bg-transparent pointer-fine:opacity-0 group-data-[file-hovered]/file-actions:opacity-100 group-has-[:focus-visible]/file-actions:opacity-100 aria-expanded:opacity-100 any-pointer-coarse:opacity-100" />}>
+          <Ellipsis />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">{items(DropdownMenuItem, DropdownMenuSeparator, false)}</DropdownMenuContent>
+      </DropdownMenu>
+    </RowTrigger>
+    <ContextMenuContent>{items(ContextMenuItem, ContextMenuSeparator, true)}</ContextMenuContent>
+  </ContextMenu>;
+}
+
+export function DocumentActions({ doc, children, disabled, highlight, onOpen, alternateOpen, onMove, onNewFolder }: {
+  doc: DocumentRecord; children: ReactNode; disabled: boolean; highlight?: string; onOpen: () => void;
   alternateOpen?: { label: string; run: () => void }; onMove?: () => void; onNewFolder?: () => void;
 }) {
   const client = useQueryClient();
@@ -58,15 +88,15 @@ export function DocumentActions({ doc, children, onOpen, alternateOpen, onMove, 
   const mutation = useMutation({ mutationFn: () => deleteDocument({ id: doc.id }),
     onSuccess: () => { void client.invalidateQueries({ queryKey: documentsKey }); setAction(null); } });
   return <>
-    <ContextMenu><ContextMenuTrigger render={<div />}>{children}</ContextMenuTrigger><ContextMenuContent>
-      <ContextMenuItem onClick={onOpen}><DocumentIcon kind={doc.kind} />Open</ContextMenuItem>
-      {alternateOpen && <ContextMenuItem onClick={alternateOpen.run}>{alternateOpen.label === "Open full screen" ? <Maximize2 /> : <PanelRight />}{alternateOpen.label}</ContextMenuItem>}
-      <ContextMenuItem onClick={() => setAction("rename")}><Pencil />Rename</ContextMenuItem>
-      {onMove && <ContextMenuItem onClick={onMove}><FolderInput />Move to…</ContextMenuItem>}
-      {onNewFolder && <ContextMenuItem onClick={onNewFolder}><FolderPlus />New folder</ContextMenuItem>}
-      <ContextMenuSeparator />
-      <ContextMenuItem variant="destructive" onClick={() => { mutation.reset(); setAction("delete"); }}><Trash2 />Delete</ContextMenuItem>
-    </ContextMenuContent></ContextMenu>
+    <FileRowActions name={documentName(doc.name)} disabled={disabled} highlight={highlight} items={(Item, Separator, context) => <>
+      {context && <Item onClick={onOpen}><DocumentIcon kind={doc.kind} />Open</Item>}
+      {alternateOpen && <Item onClick={alternateOpen.run}>{alternateOpen.label === "Open full screen" ? <Maximize2 /> : <PanelRight />}{alternateOpen.label}</Item>}
+      <Item onClick={() => setAction("rename")}><Pencil />Rename</Item>
+      {onMove && <Item onClick={onMove}><FolderInput />Move to…</Item>}
+      {onNewFolder && <Item onClick={onNewFolder}><FolderPlus />New folder</Item>}
+      <Separator />
+      <Item variant="destructive" onClick={() => { mutation.reset(); setAction("delete"); }}><Trash2 />Delete</Item>
+    </>}>{children}</FileRowActions>
     {action === "rename" && <RenameDocumentDialog doc={doc} onClose={() => setAction(null)} />}
     <Dialog open={action === "delete"} onOpenChange={open => { if (!open && !mutation.isPending) setAction(null); }}><DialogContent>
       <form onSubmit={event => { event.preventDefault(); if (!mutation.isPending) mutation.mutate(); }}>

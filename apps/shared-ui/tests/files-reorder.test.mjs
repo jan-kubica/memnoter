@@ -60,8 +60,8 @@ test("a pointer drop in Files moves the row to the indicated edge and keeps File
       await page.mouse.move(to.x + 220, to.y + to.height / 4, { steps: 18 });
       await target.locator("xpath=ancestor::li[1]").locator("[data-file-drop-indicator]").waitFor();
     };
-    const lectureNotes = list.getByRole("button", { name: /Lecture notes/ });
-    const examReview = list.getByRole("button", { name: /Exam review/ });
+    const lectureNotes = list.getByRole("button", { name: /^Lecture notes/ });
+    const examReview = list.getByRole("button", { name: /^Exam review/ });
     await lectureNotes.waitFor();
     // A remembered preview moved to Geometry while Algebra was closed.
     await page.evaluate(() => localStorage.setItem("files-preview:module:algebra", "second"));
@@ -74,15 +74,15 @@ test("a pointer drop in Files moves the row to the indicated edge and keeps File
     await list.locator("[data-file-drop-indicator]").waitFor({ state: "detached" });
     await page.goto(url);
     const region = name => page.getByRole("region", { name, exact: true });
-    await region("Geometry").getByRole("button", { name: /Practice exam/ }).waitFor();
-    assert.deepEqual(await region("Algebra").getByRole("button").allTextContents(), [
+    await region("Geometry").getByRole("button", { name: /^Practice exam/ }).waitFor();
+    assert.deepEqual(await region("Algebra").getByRole("button", { name: /pages$/ }).allTextContents(), [
       "Lecture notes18 pages", "Exam review12 pages",
     ]);
     assert.deepEqual(moves, []);
 
     await page.goto(`${url}?module=algebra`);
-    const source = list.getByRole("button", { name: /Exam review/ });
-    const target = list.getByRole("button", { name: /Lecture notes/ });
+    const source = list.getByRole("button", { name: /^Exam review/ });
+    const target = list.getByRole("button", { name: /^Lecture notes/ });
     await source.waitFor();
     await pause();
     await dragToEdge(source, target);
@@ -102,16 +102,17 @@ test("a pointer drop in Files moves the row to the indicated edge and keeps File
     assert.equal(new URL(page.url()).pathname.replace(/\/$/, ""), "/files");
     await page.goto(url);
     await region("Algebra").getByRole("button").first().filter({ hasText: "Exam review" }).waitFor();
-    assert.deepEqual(await region("Algebra").getByRole("button").allTextContents(), [
+    assert.deepEqual(await region("Algebra").getByRole("button", { name: /pages$/ }).allTextContents(), [
       "Exam review12 pages", "Lecture notes18 pages",
     ]);
-    assert.deepEqual(await region("Geometry").getByRole("button").allTextContents(), [
+    assert.deepEqual(await region("Geometry").getByRole("button", { name: /pages$/ }).allTextContents(), [
       "Problem set6 pages", "Practice exam9 pages",
     ]);
     await pause();
     await page.goto(`${url}?module=algebra`);
     await list.getByRole("button").first().filter({ hasText: "Exam review" }).waitFor();
-    assert.equal(await list.getByRole("button").count(), 2);
+    assert.equal(await list.getByRole("button", { name: /pages$/ }).count(), 2);
+    assert.equal(await list.getByRole("button", { name: /^Actions for / }).count(), 2);
     await pause();
     await page.close();
   } finally {
@@ -331,7 +332,7 @@ test("Files keeps nested folders and folds after reload, and confirms deletion o
 
     const nested = files.getByRole("list", { name: "Linear Algebra", exact: true });
     const lectures = nested.getByRole("list", { name: "Lecture PDFs", exact: true });
-    const link = (within, name) => within.getByRole("button", { name: new RegExp(name) });
+    const link = (within, name) => within.getByRole("button", { name: new RegExp("^" + name) });
     await link(files, "Problem set").click({ button: "right" });
     await contextNewFolder("Loose PDFs");
     await files.locator(":scope > li").getByRole("button", { name: "Loose PDFs", exact: true }).waitFor();
@@ -365,7 +366,7 @@ test("Files keeps nested folders and folds after reload, and confirms deletion o
     await page.mouse.up();
     await marker.waitFor({ state: "detached" });
     await link(lectures, "Lecture notes").waitFor({ state: "detached" });
-    await files.locator(":scope > li").last().getByRole("button", { name: /Lecture notes/ }).waitFor();
+    await files.locator(":scope > li").last().getByRole("button", { name: /^Lecture notes/ }).waitFor();
     await drag(link(files, "Lecture notes"), folderTarget("Lecture PDFs"));
     await link(lectures, "Lecture notes").waitFor();
 
@@ -583,20 +584,20 @@ test("Word imports convert and preserve their extension through rename and delet
       await page.getByRole("menuitem", { name, exact: true }).click();
     };
     await createFile("Add files…");
-    await list.getByRole("button", { name: /Picked/ }).waitFor();
+    await list.getByRole("button", { name: /^Picked/ }).waitFor();
     assert.match(await list.textContent(), /PickedWord/);
     await createFile("Add files…");
-    await list.getByRole("button", { name: /Legacy/ }).waitFor();
+    await list.getByRole("button", { name: /^Legacy/ }).waitFor();
     assert.equal(added[0].name, "Legacy.docx");
     assert.deepEqual(added[0].bytes.slice(0, 2), [80, 75]);
     const transfer = await page.evaluateHandle(() => { const transfer = new DataTransfer(); transfer.items.add(new File(["docx"], "Dropped.docx")); return transfer; });
     await list.dispatchEvent("drop", { dataTransfer: transfer });
-    await list.getByRole("button", { name: /Dropped/ }).waitFor();
-    await list.getByRole("button", { name: /Picked/ }).click({ button: "right" });
+    await list.getByRole("button", { name: /^Dropped/ }).waitFor();
+    await list.getByRole("button", { name: /^Picked/ }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
     await page.getByLabel("Name", { exact: true }).fill("Renamed");
     await page.getByRole("button", { name: "Rename", exact: true }).click();
-    await list.getByRole("button", { name: /Renamed/ }).waitFor();
+    await list.getByRole("button", { name: /^Renamed/ }).waitFor();
     assert.equal(docs[0].name, "Renamed.docx");
     await page.getByRole("dialog").waitFor({ state: "detached" });
     if (process.env.PROOF_DIR) {
@@ -606,31 +607,31 @@ test("Word imports convert and preserve their extension through rename and delet
       await page.locator("html.dark").waitFor();
       await page.screenshot({ path: `${process.env.PROOF_DIR}/word-files-dark.png` });
     }
-    await list.getByRole("button", { name: /Renamed/ }).click({ button: "right" });
+    await list.getByRole("button", { name: /^Renamed/ }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
     await page.getByRole("button", { name: "Delete document", exact: true }).click();
-    await list.getByRole("button", { name: /Renamed/ }).waitFor({ state: "detached" });
+    await list.getByRole("button", { name: /^Renamed/ }).waitFor({ state: "detached" });
     await page.getByRole("dialog").waitFor({ state: "detached" });
     await createFile("New Word document");
     await page.locator("[data-word-editor]").waitFor();
     assert.equal(added.at(-1).name, "Untitled document.docx");
     assert.deepEqual(added.at(-1).bytes.slice(0, 2), [80, 75]);
     await page.goto(url);
-    await list.getByRole("button", { name: /Legacy/ }).click();
+    await list.getByRole("button", { name: /^Legacy/ }).click();
     await page.getByRole("button", { name: "Choose document destination" }).click();
     await page.getByRole("menuitemradio", { name: /^Open beside note/ }).click();
     await page.locator("[data-pdf-note] [data-word-editor]").waitFor();
     await page.goto(url);
     const presentation = await page.evaluateHandle(bytes => { const transfer = new DataTransfer(); transfer.items.add(new File([new Uint8Array(bytes)], "Slides.pptx")); return transfer; }, slidesBytes);
     await list.dispatchEvent("drop", { dataTransfer: presentation });
-    const slides = list.getByRole("button", { name: /Slides/ });
+    const slides = list.getByRole("button", { name: /^Slides/ });
     await slides.waitFor();
     assert.match(await slides.textContent(), /SlidesPowerPoint/);
     await slides.click({ button: "right" });
     await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
     await page.getByLabel("Name", { exact: true }).fill("Presentation title");
     await page.getByRole("button", { name: "Rename", exact: true }).click();
-    const renamedSlides = list.getByRole("button", { name: /Presentation title/ });
+    const renamedSlides = list.getByRole("button", { name: /^Presentation title/ });
     await renamedSlides.waitFor();
     assert.equal(docs.find(doc => doc.kind === "pptx").name, "Presentation title.pptx");
     await renamedSlides.click({ button: "right" });
