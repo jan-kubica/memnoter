@@ -177,10 +177,10 @@ test('Files creates a LaTeX project; worker autosave, close and reload preserve 
     await page.evaluate(async () => { const {flushAll} = await import('/src/lib/write-lifecycle.ts'); await flushAll(); });
     await projectAction(page, 'New file');
     await page.getByRole('dialog').getByRole('textbox').fill('spare.txt');
-    await page.getByRole('button',{name:'Apply',exact:true}).click();
+    await page.getByRole('button',{name:'Create',exact:true}).click();
     await projectFilesAction(page, 'main.tex');
     await projectFilesAction(page, 'Rename current file');
-    await page.getByRole('dialog').getByRole('button',{name:'Apply',exact:true}).click();
+    await page.getByRole('dialog').getByRole('button',{name:'Rename',exact:true}).click();
     await page.locator('.cm-content').click(); await page.keyboard.press('ControlOrMeta+End');
     await page.keyboard.type('After unchanged rename');
     await page.evaluate(async () => { const {flushAll} = await import('/src/lib/write-lifecycle.ts'); await flushAll(); });
@@ -188,7 +188,7 @@ test('Files creates a LaTeX project; worker autosave, close and reload preserve 
     assert.match(await firstSave.file('main.tex').async('string'), /After unchanged rename/);
     await page.waitForFunction(() => window.latexApp.saves > 0);
     await projectAction(page, 'New file');
-    await page.getByRole('dialog').getByRole('textbox').fill('chapter.tex'); await page.getByRole('button', {name:'Apply',exact:true}).click();
+    await page.getByRole('dialog').getByRole('textbox').fill('chapter.tex'); await page.getByRole('button', {name:'Create',exact:true}).click();
     await page.locator('.cm-content').click(); await page.keyboard.type('Chapter text', {delay:50});
     await projectFilesAction(page, 'main.tex'); await projectFilesAction(page, 'chapter.tex');
     await page.getByRole('button', {name:'Undo',exact:true}).click(); assert.doesNotMatch(await page.locator('.cm-content').innerText(), /Chapter text/);
@@ -566,7 +566,7 @@ test('an import claims its unique filename after reading without replacing inter
     await page.locator('input[type=file]').setInputFiles({name:'chapter.tex',mimeType:'text/plain',buffer:Buffer.from('Imported source')});
     await page.waitForFunction(() => !!window.releaseImport);
     await projectAction(page, 'New file');
-    await page.getByRole('dialog').getByRole('textbox').fill('chapter.tex');await page.getByRole('button',{name:'Apply',exact:true}).click();
+    await page.getByRole('dialog').getByRole('textbox').fill('chapter.tex');await page.getByRole('button',{name:'Create',exact:true}).click();
     await page.locator('.cm-content').click();await page.keyboard.type('Created meanwhile');
     await page.evaluate(() => releaseImport());
     await page.getByRole('button', {name:'Project files',exact:true}).click();
