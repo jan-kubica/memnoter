@@ -65,8 +65,9 @@ test('Word toolbar preserves selection, saves formatting and stays in one row', 
     };
     const selectFirst = async () => {
       await line.scrollIntoViewIfNeeded();
-      const box = await line.boundingBox(); assert.ok(box);
-      await page.mouse.click(box.x + 1, box.y + box.height / 2);
+      // Resizing refits and recentres the page asynchronously. Locator clicks
+      // wait for that geometry to settle before choosing the pointer position.
+      await line.click();
       await page.waitForFunction(() => document.activeElement?.classList.contains('ProseMirror'));
       await page.keyboard.press('Home');
       await page.waitForFunction(() => window.getSelection()?.isCollapsed && window.getSelection()?.anchorOffset === 0);

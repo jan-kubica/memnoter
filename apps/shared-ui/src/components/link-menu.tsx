@@ -170,7 +170,7 @@ export function LinkField({
       <input
         ref={input}
         aria-label="Link URL"
-        className="h-7 w-60 min-w-0 rounded-md bg-muted px-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:inset-ring-2 focus-visible:inset-ring-ring"
+        className="h-7 w-60 min-w-0 pointer-coarse:h-11 pointer-coarse:text-base rounded-md bg-muted px-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:inset-ring-2 focus-visible:inset-ring-ring"
         placeholder="Paste or type a link"
         value={value}
         spellCheck={false}
@@ -203,7 +203,7 @@ function IconButton({
   onClick?: () => void;
   children: ReactNode;
 }) {
-  return (<ToolButton label={label} hint={hint} type={type} onClick={onClick}>{children}</ToolButton>);
+  return (<ToolButton className="pointer-coarse:size-11" label={label} hint={hint} type={type} onClick={onClick}>{children}</ToolButton>);
 }
 
 export function LinkPreview({ href, onEdit, onRemove, onOpen = openLink }: { href: string; onEdit: () => void; onRemove: () => void; onOpen?: (href: string) => void }) {

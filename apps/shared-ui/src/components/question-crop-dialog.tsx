@@ -95,9 +95,9 @@ export function QuestionCropDialog({ moduleId, draft, onClose, onSaved }: { modu
           <ChevronsUpDown className="size-3 opacity-60" />
         </DropdownMenuTrigger>
         <DropdownMenuContent anchor={bar} side="top" align="center" aria-labelledby={undefined} aria-label="Choose where crops go" className="question-crop-target-menu max-h-[min(14rem,var(--available-height))] data-open:animate-none data-closed:animate-none">
-          {list.map(item => <DropdownMenuItem key={`${item.questionId}:${item.partId}`} style={{ paddingInlineStart: item.depth ? Math.min(6 + item.depth * 12, 72) : undefined }} aria-current={!!targetName && item === selected} className="justify-between aria-[current=true]:bg-accent aria-[current=true]:text-accent-foreground" onClick={() => { setBankTarget({ moduleId, questionId: item.questionId, partId: item.partId }); setPicked(true); }}>
+          {list.map(item => <DropdownMenuItem key={`${item.questionId}:${item.partId}`} style={{ paddingInlineStart: item.depth ? Math.min(6 + item.depth * 12, 72) : undefined }} aria-current={!!targetName && item === selected} className="group/crop-target justify-between aria-[current=true]:bg-accent aria-[current=true]:text-accent-foreground" onClick={() => { setBankTarget({ moduleId, questionId: item.questionId, partId: item.partId }); setPicked(true); }}>
             <span className="min-w-0 truncate">{item.label}</span>
-            {item.depth === 0 && <span className="min-w-0 truncate text-xs font-normal text-muted-foreground">{sourceName(item.source)}</span>}
+            {item.depth === 0 && <span className="min-w-0 truncate text-xs font-normal text-muted-foreground group-focus/crop-target:text-accent-foreground group-data-highlighted/crop-target:text-accent-foreground group-aria-[current=true]/crop-target:text-accent-foreground">{sourceName(item.source)}</span>}
           </DropdownMenuItem>)}
         </DropdownMenuContent>
       </DropdownMenu>}
