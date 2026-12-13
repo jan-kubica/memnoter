@@ -597,7 +597,7 @@ export function SavedImageView(props: NodeViewProps) {
         <ImageResizeHandles anchor={controlsAnchor} image={image.current} availableWidth={getAvailableWidth} onCommit={commitResize} />}
       {selected && editor.isEditable && (
         <ImageControlsLayer anchor={controlsAnchor}>
-          <ImageActionsMenu label="Image actions" finalFocus={environment.isNative || captionFromMenu.current ? false : () => editor.isDestroyed ? null : editor.view.dom}>
+          <ImageActionsMenu label="Image actions" finalFocus={environment.isNative || captionFromMenu.current || describing ? false : () => editor.isDestroyed ? null : editor.view.dom}>
               {isNativeTablet && canEditDrawing && <DropdownMenuItem onClick={openDrawing}><Pencil />Edit drawing</DropdownMenuItem>}
               {(!isNativeTablet || hasImage) && <DropdownMenuItem disabled={!hasImage} onClick={() => setPreviewOpen(true)}><Maximize2 />Open image full screen</DropdownMenuItem>}
               <DropdownMenuItem onClick={() => { captionFromMenu.current = true; setEditingCaption(true); }}><Subtitles />{caption ? "Edit caption" : "Add caption"}</DropdownMenuItem>

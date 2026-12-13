@@ -74,7 +74,7 @@ test('Word pages preserve colours, fit and print all pages; review changes persi
     await page.locator('.word-editor').evaluate(element => { element.style.width = '420px'; element.style.flex = 'none'; }); await page.waitForTimeout(400);
     const fits = () => page.locator('.layout-page').first().evaluate(element => { const p = element.getBoundingClientRect(); const host = element.closest('.word-editor').getBoundingClientRect(); return p.left >= host.left && p.right <= host.right; });
     assert.equal(await fits(), true, 'whole page fits in a 420px pane');
-    await page.getByRole('button', { name: 'More', exact: true }).click(); await page.getByRole('menuitem', { name: 'Actual size', exact: true }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click(); await page.getByRole('menuitem', { name: /^Actual size(?: |$)/ }).click();
     await page.locator('.word-editor').evaluate(element => { element.style.width = '500px'; }); await page.waitForTimeout(300);
     assert.equal(await fits(), false, 'manual zoom sticks after resizing');
     await page.getByRole('button', { name: 'More', exact: true }).click(); await page.getByRole('menuitem', { name: 'Fit width', exact: true }).click(); await page.waitForTimeout(300);

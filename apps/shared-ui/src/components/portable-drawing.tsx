@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { call } from "@/lib/backend";
 import { openDraft, withDrawingLock } from "@/lib/portable-draft";
@@ -243,7 +243,7 @@ function PortableDrawing({ draft, request, initial, base, recovered, finish }: {
   const close = () => { cancel(); if (changed.current && !checkpoint(current.current)) return; finish({ status: "cancel", hasChanges: changed.current, expectedSourceId: base, asCopy: false }); };
   // A close request can arrive while this canvas is still loading. Preserve
   // the latest sample, including a stroke in progress, before draining writes.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (saving) return;
     return watchWindowClose(() => {
       if (changed.current && !checkpoint(current.current)) return;
