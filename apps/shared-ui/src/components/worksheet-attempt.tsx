@@ -186,7 +186,7 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
   useEffect(() => {
     if (isNativeHost() && nativeToolbar) postNativeEvent("worksheetState", { title: attempt?.title || "Worksheet", answered: progress.answered, total: progress.total, status: nativeStatus, finished, index: currentIndex, count: questionCount, labels: questionLabels });
   }, [nativeToolbar, attempt?.title, progress.answered, progress.total, nativeStatus, finished, currentIndex, questionCount, labelsKey]);
-  if (!attempt || attempt.deleted) return <section className="space-y-3"><Button variant="ghost" onClick={close}>Back to questions</Button><p role="alert">This worksheet is unavailable.</p></section>;
+  if (!attempt || attempt.deleted) return <section className="space-y-3"><Button variant="ghost" onClick={close}>Back to questions</Button><p role="alert" className="text-sm text-destructive">This worksheet is unavailable.</p></section>;
   const pin = attempt.questions[currentIndex];
   const revision = pin && bank.revisions[pin.revisionId];
   const label = pin ? questionLabels[currentIndex] : "";
@@ -249,7 +249,7 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
       {answers.error && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{answers.error} Your draft is retained.</p>}
       {answers.backupError && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{answers.backupError}</p>}
     </header>
-    {!pin ? <p role="alert">This worksheet has no questions.</p> : !outline || !revision || revision.questionId !== pin.questionId ? <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">The pinned question revision is unavailable. Return to questions and try reopening the worksheet.</p> : <article aria-label={`Question ${label}`}>
+    {!pin ? <p role="alert" className="text-sm text-destructive">This worksheet has no questions.</p> : !outline || !revision || revision.questionId !== pin.questionId ? <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">The pinned question revision is unavailable. Return to questions and try reopening the worksheet.</p> : <article aria-label={`Question ${label}`}>
       {outline.map((part, partIndex) => {
         const key = answerKey(attemptId, pin.revisionId, part.id);
         const foldKey = JSON.stringify([moduleId, key]);
@@ -284,10 +284,10 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
             {answered && <span className="worksheet-answered relative ml-2 shrink-0 text-xs leading-7 font-normal text-muted-foreground">Answered</span>}
           </h3>
           <div hidden={collapsed} className={layout.contentClass}>
-            {cropIds.map(cropId => {
+            {cropIds.map((cropId, cropIndex) => {
               const crop = revision.crops[cropId];
               return crop
-                ? <QuestionCropImage as="figure" key={`${cropId}:${crop.assetId}`} assetId={crop.assetId} alt={`Question ${part.label}`} seam={seams?.get(cropId)} />
+                ? <QuestionCropImage as="figure" key={`${cropId}:${crop.assetId}`} assetId={crop.assetId} alt={`Question ${part.label}, crop ${cropIndex + 1}`} seam={seams?.get(cropId)} />
                 : <p key={cropId} role="alert" className="question-sheet-note">A pinned question crop is unavailable.</p>;
             })}
             {!cropIds.length && !root && <p className="question-sheet-note">No crops yet</p>}

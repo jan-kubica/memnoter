@@ -1,10 +1,11 @@
+import { DocumentZoom } from "../../document-zoom";
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from "@stll/folio-core/utils/zoom";
 import { IS_APPLE } from "@/lib/platform";
 import { wordKeys } from "../shortcuts";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Download, Eye, ListTree, MessageSquare, MessageSquarePlus, MoreHorizontal, MoveHorizontal,
-  Pencil, Printer, Replace, Ruler, Scan, Search, TextCursorInput, ZoomOut, ZoomIn, type LucideIcon,
+  Pencil, Printer, Replace, Ruler, Scan, Search, TextCursorInput, type LucideIcon,
 } from "lucide-react";
 import { HistoryButtons } from "@/components/undo-redo";
 import { ToolButton } from "@/components/ui/tool-button";
@@ -98,11 +99,7 @@ export function WordDocumentControls(props: WordControlsProps & { beside?: React
           {item("Outline", ListTree, () => setOutline(!outline), outline)}
           {mode !== "viewing" && item("Ruler", Ruler, () => setRuler(!ruler), ruler)}
           <DropdownMenuSeparator />
-          {props.zoomInMenu && <div className="flex items-center gap-1 px-1.5 py-1">
-            <Search aria-hidden="true" className="size-3.5 shrink-0" />
-            <span className="mr-auto text-sm">Zoom</span>
-            <WordZoom zoom={zoom} onZoom={onZoom} />
-          </div>}
+          {props.zoomInMenu && <WordZoom inMenu zoom={zoom} onZoom={onZoom} />}
           {item("Fit width", MoveHorizontal, onFitWidth, fitWidth)}
           {item("Actual size", Scan, () => onZoom(1), !fitWidth && zoom === 100, "Mod-0")}
           <DropdownMenuSeparator />
@@ -153,12 +150,10 @@ export function WordDocumentControls(props: WordControlsProps & { beside?: React
 }
 
 
-export function WordZoom({ zoom, onZoom }: Pick<WordControlsProps, "zoom" | "onZoom">) {
-  return <>
-    <ToolButton label="Zoom out" hint={formatKeys("Mod-−")} disabled={zoom <= ZOOM_MIN * 100} onClick={() => onZoom(stepZoom(zoom, -1))}><ZoomOut /></ToolButton>
-    <span className="min-w-8 text-center text-[11px] tabular-nums text-muted-foreground" aria-label="Zoom level">{zoom}%</span>
-    <ToolButton label="Zoom in" hint={formatKeys("Mod-=")} disabled={zoom >= ZOOM_MAX * 100} onClick={() => onZoom(stepZoom(zoom, 1))}><ZoomIn /></ToolButton>
-  </>;
+export function WordZoom({ zoom, onZoom, inMenu }: Pick<WordControlsProps, "zoom" | "onZoom"> & { inMenu?: boolean }) {
+  return <DocumentZoom inMenu={inMenu} percent={zoom} canDecrease={zoom > ZOOM_MIN * 100} canIncrease={zoom < ZOOM_MAX * 100}
+    outHint={formatKeys("Mod-−")} inHint={formatKeys("Mod-=")}
+    decrease={() => onZoom(stepZoom(zoom, -1))} increase={() => onZoom(stepZoom(zoom, 1))} />;
 }
 
 export function WordHistory(props: WordControlsProps) {

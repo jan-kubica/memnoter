@@ -295,10 +295,10 @@ test("Files keeps nested folders and folds after reload, and confirms deletion o
       await page.getByRole("button", { name: `Actions for ${folder}`, exact: true }).click();
       await page.getByRole("menuitem", { name, exact: true }).click();
     };
-    const saveName = async name => {
+    const saveName = async (name, action = "Create") => {
       const dialog = page.getByRole("dialog");
       await dialog.getByLabel("Name").fill(name);
-      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await dialog.getByRole("button", { name: action, exact: true }).click();
       await dialog.waitFor({ state: "hidden" });
       await folderButton(name, true).waitFor();
     };
@@ -325,7 +325,7 @@ test("Files keeps nested folders and folds after reload, and confirms deletion o
     }
     await contextNewFolder("Week 1");
     await action("Week 1", "Rename");
-    await saveName("Lecture PDFs");
+    await saveName("Lecture PDFs", "Rename");
     const bounds = await files.boundingBox();
     await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height + 50, { button: "right" });
     await contextNewFolder("Archive");

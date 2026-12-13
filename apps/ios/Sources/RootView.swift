@@ -690,7 +690,7 @@ struct RootView: View {
                             if chrome.count <= 3 && detailWidth >= 650 {
                                 ForEach(0..<chrome.count, id: \.self) { index in
                                     Button { session?.worksheetQuestion(index) } label: {
-                                        fittedText(chrome.label(index), width: min(160, detailWidth * 0.3 / CGFloat(chrome.count)))
+                                        fittedText(chrome.label(index), width: questionLabelWidth(chrome, index: index))
                                             .font(.subheadline.weight(.medium)).padding(.horizontal, 6).frame(minWidth: 30, minHeight: 30)
                                             .foregroundStyle(index == chrome.index ? Color.white : Color.primary)
                                             .background(index == chrome.index ? DrawingStyle.accent : .clear, in: RoundedRectangle(cornerRadius: 8))
@@ -702,8 +702,9 @@ struct RootView: View {
                                         Button("Question \(chrome.label(index))") { session?.worksheetQuestion(index) }
                                     }
                                 } label: {
-                                    fittedText("\(chrome.label(chrome.index)) (\(chrome.index + 1)/\(chrome.count))", width: 100)
+                                    questionMenuLabel(chrome, tablet: true)
                                 }
+                                .accessibilityLabel("Question \(chrome.label(chrome.index)), \(chrome.index + 1) of \(chrome.count)")
                             }
                             Button { session?.worksheetQuestion(chrome.index + 1) } label: { Image(systemName: "chevron.right") }
                                 .disabled(chrome.index + 1 >= chrome.count).accessibilityLabel("Next question")
@@ -806,7 +807,7 @@ struct RootView: View {
                                     Button("Question \(chrome.label(index))") { session.worksheetQuestion(index) }
                                 }
                             } label: {
-                                Text("\(chrome.label(chrome.index)) (\(chrome.index + 1)/\(chrome.count))").font(.subheadline.weight(.medium))
+                                questionMenuLabel(chrome, tablet: false)
                             }
                             .accessibilityLabel("Question \(chrome.label(chrome.index)), \(chrome.index + 1) of \(chrome.count)")
                         }
@@ -897,11 +898,33 @@ struct RootView: View {
         if session?.worksheetChrome != nil { return { session?.worksheetAction() } }
         return nil
     }
+    private func questionLabelWidth(_ chrome: WorksheetChrome, index: Int) -> CGFloat {
+        min(TabletBreadcrumb.textWidth(chrome.label(index)), detailWidth * 0.3 / CGFloat(max(1, chrome.count)))
+    }
+
+    private func questionMenuWidth(_ chrome: WorksheetChrome) -> CGFloat {
+        let label = "\(chrome.label(chrome.index)) (\(chrome.index + 1)/\(chrome.count))"
+        return min(TabletBreadcrumb.textWidth(label) + 6, max(100, detailWidth * 0.2))
+    }
+
+    private func questionMenuLabel(_ chrome: WorksheetChrome, tablet: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(chrome.label(chrome.index)).lineLimit(1)
+            Text("(\(chrome.index + 1)/\(chrome.count))").fixedSize()
+        }
+        .font(.subheadline.weight(.medium))
+        .frame(width: tablet ? questionMenuWidth(chrome) : nil)
+    }
+
     @ViewBuilder private var tabletBreadcrumb: some View {
         if selected == "questions", !primaryFileContent, let worksheet = session?.worksheetChrome {
             let leading: CGFloat = tabletShowsSidebarButton ? 130 : 80
             let history: CGFloat = session?.worksheetAnswerFocused == true && session?.worksheetDrawing.request == nil ? 88 : 0
-            let navigation: CGFloat = worksheet.count <= 3 && detailWidth >= 650 ? 92 + CGFloat(worksheet.count) * 46 : 174
+            let navigation: CGFloat = worksheet.count <= 3 && detailWidth >= 650
+                ? (0..<worksheet.count).reduce(CGFloat(92)) { width, index in
+                    width + max(30, questionLabelWidth(worksheet, index: index) + 12) + 8
+                }
+                : 92 + questionMenuWidth(worksheet)
             let finishAndOpenBeside: CGFloat = (worksheet.finished == true ? 60 : 140) + (worksheet.status == "Save failed" ? 40 : 0)
             TabletWorksheetTitle(title: worksheet.title ?? "Worksheet",
                                  maximumWidth: max(100, detailWidth - leading - history - navigation - finishAndOpenBeside))

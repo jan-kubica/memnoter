@@ -1,3 +1,4 @@
+import { DocumentZoom } from "../document-zoom";
 import { createPortal } from "react-dom";
 import { useNativeHistory } from "@/lib/native-history";
 import { isWriteAdmitted, watchWriteAdmission } from "@/lib/write-lifecycle";
@@ -9,7 +10,7 @@ import { EditorView } from "@codemirror/view";
 import { undo, redo, undoDepth, redoDepth, toggleLineComment } from "@codemirror/commands";
 import { setDiagnostics } from "@codemirror/lint";
 import { HistoryButtons } from "@/components/undo-redo";
-import { Bold, Italic, Sigma, List, Plus, MoreHorizontal, PanelRightOpen, FileCode2, Search, FolderOpen, ArrowLeft, Columns2, Code, FileText, ImageIcon, FilePlus2, Upload, Pencil, Star, Trash2, Download, FileArchive } from "lucide-react";
+import { MoveHorizontal, Scan, ZoomIn, Bold, Italic, Sigma, List, Plus, MoreHorizontal, PanelRightOpen, FileCode2, Search, FolderOpen, ArrowLeft, Columns2, Code, FileText, ImageIcon, FilePlus2, Upload, Pencil, Star, Trash2, Download, FileArchive } from "lucide-react";
 import { Menu, WordFocus } from "@/components/word-editor/toolbar/shared";
 import { ToolButton } from "@/components/ui/tool-button";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuGroup, DropdownMenuSeparator, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@/components/ui/dropdown-menu";
@@ -298,15 +299,20 @@ export default function LatexEditor({ project, documentId, initialName = "Untitl
   ) : null;
   const headerControls = <div ref={header} className="latex-header-controls flex shrink-0 items-center gap-1">
       {visible !== "source" && <Menu label="Zoom" disabled={!pdfSource} chevron={!compact} className="w-auto px-1" icon={<span className="text-xs tabular-nums">{Math.round(zoom * 100)}%</span>}>
-        <DropdownMenuRadioGroup value={manualZoom ?? "fit"} onValueChange={value => setManualZoom(value === "fit" ? null : Number(value))}>
-          <DropdownMenuRadioItem value="fit">Fit width</DropdownMenuRadioItem>
-          <DropdownMenuSeparator />
-          {[0.75, 1, 1.25, 1.5].map(preset => <DropdownMenuRadioItem key={preset} value={preset}>{Math.round(preset * 100)}%</DropdownMenuRadioItem>)}
-        </DropdownMenuRadioGroup>
+        <DocumentZoom inMenu percent={Math.round(zoom * 100)} canDecrease={zoom > 0.25} canIncrease={zoom < 3}
+          outHint={hint("pdf.zoom-out")} inHint={hint("pdf.zoom-in")}
+          decrease={() => setManualZoom(Math.max(25, Math.round(zoom * 100) - 10) / 100)}
+          increase={() => setManualZoom(Math.min(300, Math.round(zoom * 100) + 10) / 100)} />
+        <DropdownMenuItem className={manualZoom === null ? "bg-accent text-accent-foreground" : undefined} onClick={() => setManualZoom(null)}><MoveHorizontal />Fit width</DropdownMenuItem>
+        <DropdownMenuItem className={manualZoom === 1 ? "bg-accent text-accent-foreground" : undefined} onClick={() => setManualZoom(1)}><Scan />Actual size</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {[50, 75, 125, 150, 200].map(percent => <DropdownMenuItem key={percent} className={manualZoom === percent / 100 ? "bg-accent text-accent-foreground" : undefined} onClick={() => setManualZoom(percent / 100)}><ZoomIn />{percent}%</DropdownMenuItem>)}
       </Menu>}
       <Menu label="View" chevron={!compact} hint={canPreview ? hint("latex.preview") : undefined} icon={visible === "both" ? <Columns2 /> : visible === "pdf" ? <FileText /> : <Code />}>
         <DropdownMenuRadioGroup value={visible} onValueChange={value => setLayout(value as Layout)}>
-          {(["source", "both", "pdf"] satisfies Layout[]).filter(mode => mode !== "both" || (!narrow && canPreview)).map(mode => <DropdownMenuRadioItem key={mode} value={mode}>{mode === "both" ? "Source and PDF" : mode === "source" ? "Source" : "PDF"}</DropdownMenuRadioItem>)}
+          {(["source", "both", "pdf"] satisfies Layout[]).filter(mode => mode !== "both" || (!narrow && canPreview)).map(mode => <DropdownMenuRadioItem key={mode} value={mode} showIndicator={false} disabled={mode === "pdf" && !canPreview && !pdfSource}>
+            {mode === "both" ? <Columns2 /> : mode === "source" ? <Code /> : <FileText />}
+            {mode === "both" ? "Source and PDF" : mode === "source" ? "Source" : "PDF"}</DropdownMenuRadioItem>)}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator /><DropdownMenuItem disabled={!recompile} onClick={recompile}>Recompile LaTeX<ShortcutHint id="latex.compile" /></DropdownMenuItem></Menu>
       {!narrow && <ToolButton label="Open PDF beside source" disabled={!state.result.pdf || visible === "both"} onClick={() => { if (onOpenBeside) onOpenBeside(); else setLayout("both"); }}><PanelRightOpen /></ToolButton>}

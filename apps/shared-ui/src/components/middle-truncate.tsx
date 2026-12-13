@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 /** Preserve both ends of a name as its available width changes. */
-export function MiddleTruncate({ text }: { text: string }) {
+export function MiddleTruncate({ text, title = text }: { text: string; title?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(text);
   useLayoutEffect(() => {
@@ -45,7 +45,7 @@ export function MiddleTruncate({ text }: { text: string }) {
   return (
     <span
       ref={ref}
-      title={text}
+      title={title}
       aria-label={text}
       data-full={text}
       className="block min-w-0 max-w-full overflow-hidden text-clip! whitespace-nowrap after:invisible after:block after:h-0 after:content-[attr(data-full)]"

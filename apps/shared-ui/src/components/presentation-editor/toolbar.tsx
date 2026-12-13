@@ -1,9 +1,10 @@
+import { DocumentZoom } from "../document-zoom";
 import { toast } from "sonner";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { slideThemeFonts } from "@pptx-editor.dev/core/editor";
 import type { PptxEditorInstance } from "@pptx-editor.dev/core/editor";
 import type { EditorCommand, EditorSnapshot } from "@pptx-editor.dev/core/contracts";
-import { Bold, Italic, Underline, Scan, ZoomOut, Plus, ChevronDown, Type, ImagePlus, Shapes, Table2, MoreHorizontal, Play, PaintBucket, Pencil, Crop, AlignLeft, List, ListOrdered, AlignVerticalSpaceAround, Layers, Minus, LayoutTemplate, AlignCenter, AlignHorizontalJustifyCenter, AlignHorizontalSpaceBetween, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, AlignVerticalSpaceBetween, ArrowDown, ArrowUp, BringToFront, CaseSensitive, Download, FlipHorizontal, FlipVertical, Folder, Folders, Group, Heading, Maximize, PanelBottom, Pilcrow, Printer, RotateCcw, RotateCw, Search, Replace, SendToBack, Ungroup, ZoomIn } from "lucide-react";
+import { Bold, Italic, Underline, Scan, Plus, ChevronDown, Type, ImagePlus, Shapes, Table2, MoreHorizontal, Play, PaintBucket, Pencil, Crop, AlignLeft, List, ListOrdered, AlignVerticalSpaceAround, Layers, Minus, LayoutTemplate, AlignCenter, AlignHorizontalJustifyCenter, AlignHorizontalSpaceBetween, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, AlignVerticalSpaceBetween, ArrowDown, ArrowUp, BringToFront, CaseSensitive, Download, FlipHorizontal, FlipVertical, Folder, Folders, Group, Heading, Maximize, PanelBottom, Pilcrow, Printer, RotateCcw, RotateCw, Search, Replace, SendToBack, Ungroup, ZoomIn } from "lucide-react";
 import { HistoryButtons } from "../undo-redo";
 import { ToolButton } from "../ui/tool-button";
 import { Button } from "../ui/button";
@@ -41,13 +42,10 @@ export function PresentationControls({ editor, flushForDownload, present, find, 
   };
   const [footer, setFooter] = useState(false);
   return <div className="ml-auto flex shrink-0 items-center gap-1">
-    <Menu label={state.fit ? "Fit" : `${Math.round(state.zoom * 100)}%`} ariaLabel="Zoom" disabled={!state.ready}>
-      <div className="flex items-center gap-1 px-1.5 py-1">
-        <span className="mr-auto text-sm">Zoom</span>
-        <ToolButton label="Zoom out" hint={presentationHint("zoomOut")} disabled={state.zoom <= .1} onClick={() => stepPresentationZoom(editor, -1)}><ZoomOut /></ToolButton>
-        <span className="min-w-8 text-center text-[11px] tabular-nums text-muted-foreground" aria-label="Zoom level">{Math.round(state.zoom * 100)}%</span>
-        <ToolButton label="Zoom in" hint={presentationHint("zoomIn")} disabled={state.zoom >= 4} onClick={() => stepPresentationZoom(editor, 1)}><ZoomIn /></ToolButton>
-      </div>
+    <Menu label={`${Math.round(state.zoom * 100)}%`} ariaLabel="Zoom" disabled={!state.ready}>
+      <DocumentZoom inMenu percent={Math.round(state.zoom * 100)} canDecrease={state.zoom > .1} canIncrease={state.zoom < 4}
+        outHint={presentationHint("zoomOut")} inHint={presentationHint("zoomIn")}
+        decrease={() => stepPresentationZoom(editor, -1)} increase={() => stepPresentationZoom(editor, 1)} />
       <DropdownMenuItem className={state.fit ? "bg-accent text-accent-foreground" : undefined} onClick={() => editor.setZoom("fit")}><MenuIcon icon={Maximize} />Fit slide<ShortcutHint id="fit" /></DropdownMenuItem>
       <DropdownMenuItem className={!state.fit && state.zoom === 1 ? "bg-accent text-accent-foreground" : undefined} onClick={() => editor.setZoom(1)}><MenuIcon icon={Scan} />Actual size<ShortcutHint id="actualSize" /></DropdownMenuItem>
       <DropdownMenuSeparator />

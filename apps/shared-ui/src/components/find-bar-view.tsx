@@ -5,7 +5,19 @@ import type { KeyboardEvent, RefObject, ReactNode } from "react";
 import { CaseSensitive, ChevronDown, ChevronRight, ChevronUp, Regex, Replace, ReplaceAll, X, WholeWord } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconTooltip } from "@/components/icon-tooltip";
-const inputClassName = "h-7 flex-1 rounded-md bg-muted px-2 text-sm outline-none placeholder:text-muted-foreground dark:bg-muted";
+export const findInputClass = "h-7 flex-1 rounded-md bg-muted px-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:text-base";
+
+export function FindMatchButtons({ hasResults, goToPrevious, goToNext, pdf = false }: {
+  hasResults: boolean; goToPrevious: () => void; goToNext: () => void; pdf?: boolean;
+}) {
+  return <>
+    <ToolButton size="icon-xs" side="bottom" label={pdf ? "Previous PDF match" : "Previous match"}
+      hint={formatKeys(action("find.previous").keys)} disabled={!hasResults} onClick={goToPrevious}><ChevronUp /></ToolButton>
+    <ToolButton size="icon-xs" side="bottom" label={pdf ? "Next PDF match" : "Next match"}
+      hint={formatKeys(action("find.next").keys)} disabled={!hasResults} onClick={goToNext}><ChevronDown /></ToolButton>
+  </>;
+}
+
 export function FindBarView({ searchInput, replaceInput, searchTerm, setSearchTerm, replaceTerm, setReplaceTerm, showReplace, setShowReplace, caseSensitive, setCaseSensitive, option, search, hasResults, goToPrevious, goToNext, close, handleKeyDown, replace, replaceMatches, className = "absolute top-2 right-4 z-40", readOnly = false }: {
   searchInput: RefObject<HTMLInputElement | null>; replaceInput: RefObject<HTMLInputElement | null>;
   searchTerm: string; setSearchTerm: (value: string) => void;
@@ -25,9 +37,9 @@ export function FindBarView({ searchInput, replaceInput, searchTerm, setSearchTe
     handleKeyDown(event, onEnter);
   };
   return (
-    <div className={`${surfaceClass} ${className} flex w-80 max-w-[calc(100%-2rem)] flex-col gap-1 p-1`}>
+    <div role="search" className={`${surfaceClass} ${className} flex w-80 max-w-[calc(100%-2rem)] flex-col gap-1 p-1 pointer-coarse:w-[30rem] pointer-coarse:[&_button]:size-11`}>
       <div className="flex flex-wrap items-center gap-1">
-        <IconTooltip
+        {!readOnly && <IconTooltip
           label="Toggle replace"
           hint={formatKeys(action("find.replace").keys)}
           side="bottom"
@@ -41,11 +53,11 @@ export function FindBarView({ searchInput, replaceInput, searchTerm, setSearchTe
           >
             {showReplace ? <ChevronDown /> : <ChevronRight />}
           </Button>
-        </IconTooltip>
+        </IconTooltip>}
         <input
           ref={searchInput}
           aria-label="Find"
-          className={`${inputClassName} min-w-16`}
+          className={`${findInputClass} min-w-16`}
           placeholder="Find"
           value={searchTerm}
           spellCheck={false}
@@ -74,7 +86,7 @@ export function FindBarView({ searchInput, replaceInput, searchTerm, setSearchTe
               : "No matches"
             : ""}
         </span>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
           <ToggleButton
             label="Match case"
             pressed={caseSensitive}
@@ -89,32 +101,7 @@ export function FindBarView({ searchInput, replaceInput, searchTerm, setSearchTe
           >
             {option.kind === "wholeWords" ? <WholeWord /> : <Regex />}
           </ToggleButton>
-          <IconTooltip
-            label="Previous match"
-            hint={formatKeys(action("find.previous").keys)}
-            side="bottom"
-          >
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              aria-label="Previous match"
-              disabled={!hasResults}
-              onClick={goToPrevious}
-            >
-              <ChevronUp />
-            </Button>
-          </IconTooltip>
-          <IconTooltip label="Next match" hint={formatKeys(action("find.next").keys)} side="bottom">
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              aria-label="Next match"
-              disabled={!hasResults}
-              onClick={goToNext}
-            >
-              <ChevronDown />
-            </Button>
-          </IconTooltip>
+          <FindMatchButtons hasResults={hasResults} goToPrevious={goToPrevious} goToNext={goToNext} />
           <IconTooltip label="Close" hint="Esc" side="bottom">
             <Button size="icon-xs" variant="ghost" aria-label="Close" onClick={close}>
               <X />
@@ -122,12 +109,12 @@ export function FindBarView({ searchInput, replaceInput, searchTerm, setSearchTe
           </IconTooltip>
         </div>
       </div>
-      {showReplace && (
-        <div className="flex items-center gap-1 pl-7">
+      {!readOnly && showReplace && (
+        <div className="flex flex-wrap items-center justify-end gap-1 pl-7 pointer-coarse:pl-12">
           <input
             ref={replaceInput}
             aria-label="Replace with"
-            className={`${inputClassName} min-w-0`}
+            className={`${findInputClass} min-w-16`}
             placeholder="Replace"
             value={replaceTerm}
             spellCheck={false}
@@ -138,28 +125,30 @@ export function FindBarView({ searchInput, replaceInput, searchTerm, setSearchTe
               onInputKey(event, replace)
             }
           />
-          <IconTooltip label="Replace" hint="Enter" side="bottom">
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              aria-label="Replace"
-              disabled={!hasResults || readOnly}
-              onClick={replace}
-            >
-              <Replace />
-            </Button>
-          </IconTooltip>
-          <IconTooltip label="Replace all" side="bottom">
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              aria-label="Replace all"
-              disabled={!hasResults || readOnly}
-              onClick={() => replaceMatches(true)}
-            >
-              <ReplaceAll />
-            </Button>
-          </IconTooltip>
+          <div className="flex items-center gap-1">
+            <IconTooltip label="Replace" hint="Enter" side="bottom">
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label="Replace"
+                disabled={!hasResults}
+                onClick={replace}
+              >
+                <Replace />
+              </Button>
+            </IconTooltip>
+            <IconTooltip label="Replace all" side="bottom">
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label="Replace all"
+                disabled={!hasResults}
+                onClick={() => replaceMatches(true)}
+              >
+                <ReplaceAll />
+              </Button>
+            </IconTooltip>
+          </div>
         </div>
       )}
     </div>

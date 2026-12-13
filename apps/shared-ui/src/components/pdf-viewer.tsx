@@ -1,3 +1,4 @@
+import { DocumentZoom } from "./document-zoom";
 import { PdfPageFailure, usePdfPageRequests } from "./pdf-page-requests";
 import { PDF_CANVAS_MARGIN, PdfCanvasLayer, type PdfCanvasTool, type CanvasActions } from "./pdf-canvas-layer";
 import { pdfInkColor, INK_COLORS, type InkPoint, type PdfCanvasMark, type PdfCanvasMarkInput } from "@/lib/pdf-canvas-marks";
@@ -24,7 +25,7 @@ import { setModulePage } from "@/lib/store";
 import { TextLayer, type PDFDocumentProxy, type PDFPageProxy } from "pdfjs-dist";
 import { loadPdf } from "@/lib/pdf-loading";
 import "pdfjs-dist/web/pdf_viewer.css";
-import { Check, Pen, Eraser, Type, Hand, Undo2, Redo2, ZoomIn, ZoomOut, SquareDashedMousePointer, Highlighter, MessageSquare, Quote, ChevronDown, X } from "lucide-react";
+import { Check, Pen, Eraser, Type, Hand, Undo2, Redo2, SquareDashedMousePointer, Highlighter, MessageSquare, Quote, ChevronDown, X } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { setDocumentPageCount, type DocumentRecord } from "@/lib/documents";
@@ -1088,9 +1089,10 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
       </PdfToolGroup>
       <span aria-hidden="true" className="pdf-tool-divider hidden" />
       <PdfToolGroup divided>
-        <ToolButton label="Zoom out" hint={formatKeys(action("pdf.zoom-out").keys)} disabled={!pdf || zoom <= 0.25} onClick={() => changeZoom((finishPinch.current?.() ?? zoom) - 0.1)}><ZoomOut /></ToolButton>
-        <span className="min-w-8 text-center text-[11px] tabular-nums text-muted-foreground" aria-label="Zoom level">{Math.round(zoom * 100)}%</span>
-        <ToolButton label="Zoom in" hint={formatKeys(action("pdf.zoom-in").keys)} disabled={!pdf || zoom >= 3} onClick={() => changeZoom((finishPinch.current?.() ?? zoom) + 0.1)}><ZoomIn /></ToolButton>
+        <DocumentZoom percent={Math.round(zoom * 100)} canDecrease={!!pdf && zoom > 0.25} canIncrease={!!pdf && zoom < 3}
+          outHint={formatKeys(action("pdf.zoom-out").keys)} inHint={formatKeys(action("pdf.zoom-in").keys)}
+          decrease={() => changeZoom((finishPinch.current?.() ?? zoom) - 0.1)}
+          increase={() => changeZoom((finishPinch.current?.() ?? zoom) + 0.1)} />
       </PdfToolGroup>
       <span aria-hidden="true" className="pdf-tool-divider hidden" />
       <PdfToolGroup divided>

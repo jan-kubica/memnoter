@@ -12,6 +12,8 @@ import { ChevronDown, X } from "lucide-react";
 import { ToolButton } from "./ui/tool-button";
 import { IconTooltip } from "./ui/icon-tooltip";
 import { Button } from "./ui/button";
+import { menuRowClass } from "./ui/surface";
+import { HeadingTitle } from "./table-of-contents";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 
 export function PdfQuoteControls({ moduleId, onInserted, onOpenNote }: { moduleId: string; onInserted?: () => void; onOpenNote?: () => void }) {
@@ -40,9 +42,10 @@ export function PdfQuoteControls({ moduleId, onInserted, onOpenNote }: { moduleI
     selector: ({ editor }) => {
       if (!editor || !choosing) return [];
       const sections = outline(editor.state.doc);
-      if (!headingNumberingKey.getState(editor.state)) return sections;
-      const numbers = numberHeadings(sections);
-      return sections.map(section => ({ ...section, title: `${numbers.get(section.pos)} ${section.title}` }));
+      const numbers = headingNumberingKey.getState(editor.state) ? numberHeadings(sections) : null;
+      return sections.map(section => ({
+        ...section, number: numbers?.get(section.pos), node: editor.state.doc.nodeAt(section.pos),
+      }));
     },
   }) ?? [];
   useEffect(() => {
@@ -151,9 +154,18 @@ export function PdfQuoteControls({ moduleId, onInserted, onOpenNote }: { moduleI
       </div>}
       <Dialog open={choosing && pending.status === "draft"} onOpenChange={setChoosing}>
         <DialogContent finalFocus={pickerTrigger}><DialogTitle>Add quote to section</DialogTitle>
-          <div className="grid min-w-0 max-h-80 grid-cols-1 gap-1 overflow-auto">
-            {headings.map(heading => <Button key={heading.id ?? heading.pos} variant="ghost" className="h-auto min-w-0 justify-start whitespace-normal text-left [overflow-wrap:anywhere]" style={{ paddingLeft: `${12 + heading.ancestors.length * 12}px` }} disabled={!active || !heading.id} onClick={() => { if (heading.id) insert({ headingId: heading.id }); }}>{heading.title}</Button>)}
-            <Button variant="ghost" className="justify-start" disabled={!active} onClick={() => insert({ headingId: null })}>End of note</Button>
+          <div className="min-w-0 max-h-[min(20rem,50dvh)] overflow-y-auto">
+            {headings.map(heading => {
+              const prefix = heading.number ? `${heading.number}\u00a0` : "";
+              return <button key={heading.id ?? heading.pos} type="button" className={menuRowClass}
+                style={{ paddingLeft: `${6 + heading.ancestors.length * 12}px` }}
+                disabled={!active || !heading.id} onClick={() => { if (heading.id) insert({ headingId: heading.id }); }}>
+                <span className="min-w-0 truncate [&_.katex]:text-[1em]" title={prefix + heading.title}>
+                  {prefix}{heading.node?.textContent.trim() ? <HeadingTitle node={heading.node} /> : heading.title}
+                </span>
+              </button>;
+            })}
+            <button type="button" className={menuRowClass} disabled={!active} onClick={() => insert({ headingId: null })}>End of note</button>
           </div>
           <Button variant="outline" onClick={() => setChoosing(false)}>Cancel</Button>
         </DialogContent>

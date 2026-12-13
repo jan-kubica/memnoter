@@ -40,7 +40,9 @@ function ImageTile({ id, title, onClick }: { id: string; title: string; onClick:
   return <Button variant="ghost" className="h-auto min-h-16 min-w-0 flex-col gap-1 p-2" onClick={onClick}>
     {image.data && !failed
       ? <img src={image.data} alt="" className="h-16 w-full object-contain" onError={() => setFailed(true)} />
-      : <span className="grid h-16 place-items-center"><FileImage /></span>}
+      : <span className="grid h-16 place-items-center whitespace-normal text-xs text-muted-foreground">
+          {failed || image.isError ? "Unavailable" : "Loading…"}
+        </span>}
     <span className="max-w-full truncate">{title}</span>
   </Button>;
 }
@@ -75,7 +77,7 @@ function NativeBesidePicker({ onChoose, onClose }: { onChoose: (target: Target) 
 
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-2 overflow-y-auto overscroll-contain sm:max-w-md">
-      <DialogTitle className="line-clamp-2 pr-8 [overflow-wrap:anywhere]">{source ? `Images in ${documentName(source.name)}` : "Open beside"}</DialogTitle>
+      <DialogTitle className="line-clamp-2 pr-8 [overflow-wrap:anywhere]">{source ? `Images in ${source.name}` : "Open beside"}</DialogTitle>
       {source ? <>
         <Button variant="ghost" className="min-h-11 w-fit" onClick={() => setSource(null)}><ChevronLeft /> Back</Button>
         <div className="max-h-[50dvh] overflow-auto"><ReferenceImages source={source} onChoose={onChoose} /></div>
@@ -94,7 +96,7 @@ function NativeBesidePicker({ onChoose, onClose }: { onChoose: (target: Target) 
           {pdfs.map(doc => <Button key={doc.id} variant="ghost" className="min-h-11 w-full justify-start" onClick={() => onChoose({ kind: "pdf", doc })}>
             <FileText /><span className="truncate">{documentName(doc.name)}</span><span className="ml-auto truncate text-xs text-muted-foreground">{doc.moduleName}</span>
           </Button>)}
-          {!notes.length && !pdfs.length && !(loadingNotes || loadingFiles || notesError || filesError) && <p className="p-2 text-muted-foreground">No matching notes or files</p>}
+          {!notes.length && !pdfs.length && !(loadingNotes || loadingFiles || notesError || filesError) && <p className="p-2 text-sm text-muted-foreground">No matching notes or files</p>}
         </div>
       </>}
     </DialogContent>

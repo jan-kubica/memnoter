@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { CropDialog, type Crop as CropBox } from "./image-crop-dialog";
 import type { WorksheetCrop } from "@/lib/worksheets";
 import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 import { WorksheetAttempt } from "./worksheet-attempt";
 import { ownPartLabel as own, questionCropSeams, questionHeadingClass, questionPartCountClass, questionReadingLayout, questionReadingWidth } from "./question-reading-layout";
 import { useCreateWorksheet } from "@/lib/worksheet-session";
@@ -209,8 +210,9 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
       Object.keys(pendingBank.bank.questions).length === Object.keys(savedBank.questions).length &&
       Object.entries(pendingBank.bank.questions).every(([id, question]) => savedBank.questions[id]?.revisionId === question.revisionId && savedBank.questions[id]?.order === question.order && savedBank.questions[id]?.deleted === question.deleted)) setPendingBank(null);
   }, [moduleId, pendingBank, savedBank]);
-  const { data: allDocuments = [] } = useDocuments(moduleId);
-  const documents = allDocuments.filter(doc => doc.kind === "pdf");
+  const { data: allDocuments = [], isPending: loadingSources } = useDocuments(moduleId);
+  const sourceNames = new Map(allDocuments.filter(doc => doc.kind === "pdf").map(doc => [doc.id, documentName(doc.name)]));
+  const missingSource = loadingSources ? "Loading source…" : "Source unavailable";
   const edit = useBankEdit(moduleId);
   const createWorksheet = useCreateWorksheet(moduleId);
   const [picking, setPicking] = useState(false);
@@ -569,7 +571,7 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
             <DialogTitle>New worksheet</DialogTitle>
             <p className="text-sm text-muted-foreground">{(() => { const n = questions.filter(([id]) => selectedQuestions.has(id)).length; return `${n} ${n === 1 ? "question" : "questions"}`; })()}</p>
           </div>
-          <input autoFocus aria-label="Worksheet title" placeholder="Worksheet" maxLength={120} value={worksheetTitle} onChange={event => setWorksheetTitle(event.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:border-primary" /> {/* lint-allow: surface-outline, text input */}
+          <Input autoFocus aria-label="Worksheet title" placeholder="Worksheet" maxLength={120} value={worksheetTitle} onChange={event => setWorksheetTitle(event.target.value)} className="h-9" />
           {failure && namingWorksheet && <p role="alert" className="text-sm text-destructive">{failure}</p>}
           <div className="flex justify-end gap-2"><Button type="button" variant="ghost" disabled={busy} onClick={() => setNamingWorksheet(false)}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Starting…" : "Start"}</Button></div>
         </form>
@@ -577,7 +579,7 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
     </Dialog>
     {!picking && worksheets.length > 0 && <section aria-label="Worksheets" className="bank-worksheet-list mb-3">
       {(showAllWorksheets ? worksheets : worksheets.slice(0, 3)).map(([id, attempt]) => <div key={id} className="flex min-h-8 items-center gap-2 text-sm">
-        <p className="min-w-0 truncate font-medium" title={attempt.title}>{attempt.title || "Worksheet"}</p>
+        <p className="min-w-0 truncate font-medium" title={attempt.title || "Worksheet"}>{attempt.title || "Worksheet"}</p>
         <p className="shrink-0 text-xs tabular-nums text-muted-foreground">{attempt.questions.length} {attempt.questions.length === 1 ? "question" : "questions"}</p>
         <button type="button" className="ml-auto shrink-0 rounded-sm px-1 py-1 font-medium text-control-accent hover:underline" onClick={() => setActiveAttempt({ moduleId, id })}>{attempt.finished ? "Review" : "Resume"}<span className="sr-only"> {attempt.title || "worksheet"}</span></button>
       </div>)}
@@ -596,8 +598,9 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
       let header: React.ReactNode;
       if (group && group[0]?.[0] === qid) {
         const headingClass = "flex min-h-8 min-w-0 items-center gap-1 text-sm font-medium text-foreground";
-        if (foldKey) {
-          const name = documentName(documents.find(doc => doc.id === source)?.name ?? "Deleted file");
+        if (foldKey && source) {
+          const sourceName = sourceNames.get(source);
+          const name = sourceName ?? missingSource;
           header = <div className="bank-file-heading flex items-center justify-between gap-2">
             <h3 aria-label={name} className={headingClass}>
               <button type="button" aria-label={`${fileFolded ? "Expand" : "Fold"} ${name}`} aria-expanded={!fileFolded} className="flex min-h-8 min-w-0 items-center gap-1 hover:underline" onClick={() => toggle(foldKey)}>
@@ -607,7 +610,7 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
               </button>
             </h3>
             {!picking && <ToolButton label={`Create worksheet from ${name}`} disabled={worksheetDisabled} className="shrink-0" onClick={() => {
-              const title = Array.from(name.replace(/\.pdf$/i, "").trim()).slice(0, 120).join("");
+              const title = Array.from((sourceName ?? "").replace(/\.pdf$/i, "").trim()).slice(0, 120).join("");
               void startWorksheet(title, group.map(([id]) => id));
             }}><FilePlus2 /></ToolButton>}
           </div>;
@@ -666,6 +669,9 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
             <div className={layout.contentClass}>
               {!reordering && !folded && cropIds.map((cid, cropIndex) => {
                 const crop = revision.crops[cid];
+                if (!crop) return <p key={cid} role="alert" className="question-sheet-note">A question crop is unavailable.</p>;
+                const file = sourceNames.get(crop.sourcePdfFileId);
+                const sourceAction = file ? `Open ${file}` : missingSource;
                 const pin = { questionId: qid, partId: part.id, expectedRevisionId: question.revisionId, cropId: cid };
                 return <BankCrop key={`${cid}:${crop.assetId}`} moduleId={moduleId} crop={crop} alt={`Question ${part.label}, crop ${cropIndex + 1}`} seam={seams?.get(cid)} disabled={busy} onTrim={async replacement => {
                   setBusy(true);
@@ -673,7 +679,7 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
                   catch (error) { await refetch(); throw error; }
                   finally { setBusy(false); }
                 }}>
-                    <DropdownMenuItem aria-label={`Open ${documentName(documents.find(d => d.id === crop.sourcePdfFileId)?.name ?? "source PDF")}, page ${crop.pageIndex + 1}`} onClick={() => { requestPdfPage(crop.sourcePdfFileId, crop.pageIndex + 1); if (onOpenSource) onOpenSource(crop.sourcePdfFileId); else updatePdfPane(moduleId, { open: true, active: crop.sourcePdfFileId }); }}><FileText /><span className="min-w-0 truncate" title={documentName(documents.find(d => d.id === crop.sourcePdfFileId)?.name ?? "")}>Open {documentName(documents.find(d => d.id === crop.sourcePdfFileId)?.name ?? "source PDF")}</span><span className="ml-auto shrink-0">page {crop.pageIndex + 1}</span></DropdownMenuItem>
+                    <DropdownMenuItem disabled={!file} aria-label={`${sourceAction}, page ${crop.pageIndex + 1}`} onClick={() => { requestPdfPage(crop.sourcePdfFileId, crop.pageIndex + 1); if (onOpenSource) onOpenSource(crop.sourcePdfFileId); else updatePdfPane(moduleId, { open: true, active: crop.sourcePdfFileId }); }}><FileText /><span className="min-w-0 truncate" title={sourceAction}>{sourceAction}</span><span className="ml-auto shrink-0">page {crop.pageIndex + 1}</span></DropdownMenuItem>
                     {cropIds.length > 1 && <>
                       <DropdownMenuItem disabled={busy || cropIndex === 0} onClick={() => void run({ kind: "reorderCrop", ...pin, index: cropIndex - 1 })}><ArrowUp />Move up</DropdownMenuItem>
                       <DropdownMenuItem disabled={busy || cropIndex === cropIds.length - 1} onClick={() => void run({ kind: "reorderCrop", ...pin, index: cropIndex + 1 })}><ArrowDown />Move down</DropdownMenuItem>

@@ -56,12 +56,13 @@ const RestoreBackup = ({
             All notes and images will be replaced with the backup from{" "}
             {backup && formatTime(backup.created_at)}. The current state is
             backed up first, so you can restore it again from this list.
-            {pending > 0 &&
-              " Pending edits must be saved before restoring."}
           </DialogDescription>
         </DialogHeader>
+        {pending > 0 && (
+          <p role="status" className="text-sm font-medium">Pending edits must be saved before restoring.</p>
+        )}
         {mutation.isError && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="wrap-anywhere whitespace-pre-line text-sm text-destructive">
             {String(mutation.error)}
           </p>
         )}
@@ -101,14 +102,12 @@ const BackupsSection = () => {
       <div className="flex flex-col items-start justify-between gap-3 @min-[22rem]:flex-row @min-[22rem]:gap-4">
         <div className="flex flex-col gap-1">
           <h2 id={settingsCopy.backups.id} className="font-medium">{settingsCopy.backups.label}</h2>
-          {(!error || latest) && (
-            <p className="text-sm text-muted-foreground">
-              {latest
-                ? `Last backup: ${formatTime(latest.created_at)}.`
-                : isSuccess && "No backups yet."}{" "}
-              {settingsCopy.backups.description}
-            </p>
-          )}
+          <p className="text-sm text-muted-foreground">
+            {latest
+              ? `Last backup: ${formatTime(latest.created_at)}.`
+              : isSuccess && "No backups yet."}{" "}
+            {settingsCopy.backups.description}
+          </p>
         </div>
         <Button
           variant="outline"
@@ -123,12 +122,12 @@ const BackupsSection = () => {
       </div>
 
       {backupNow.isError && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="wrap-anywhere whitespace-pre-line text-sm text-destructive">
           {String(backupNow.error)}
         </p>
       )}
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="wrap-anywhere whitespace-pre-line text-sm text-destructive">
           {String(error)}
         </p>
       )}
@@ -144,6 +143,7 @@ const BackupsSection = () => {
               <Button
                 variant="ghost"
                 size="sm"
+                aria-label={`Restore backup from ${formatTime(backup.created_at)}`}
                 onClick={() => setRestoring(backup)}
               >
                 Restore…

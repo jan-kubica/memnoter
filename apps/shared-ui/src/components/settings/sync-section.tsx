@@ -221,7 +221,7 @@ const SignIn = () => {
       )}
 
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="wrap-anywhere whitespace-pre-line text-sm text-destructive">
           {error}
         </p>
       )}
@@ -313,7 +313,7 @@ const SyncSection = () => {
         )}
       </div>
       {!status.account && status.error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="wrap-anywhere whitespace-pre-line text-sm text-destructive">
           {status.error}
         </p>
       )}
@@ -327,13 +327,13 @@ const SyncSection = () => {
       )}
       {account && !status.signOutFailed && !status.ownershipQuarantined && (
         <div className="flex flex-wrap gap-1">
-          <Button variant="ghost" size="sm" className="text-destructive" disabled={signingOut}
+          <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={signingOut}
             onClick={() => setDeleting({
               kind: "cloud", email: account.email, remove: () => deleteCloudData(account, "cloud"),
             })}>
             Delete cloud data…
           </Button>
-          <Button variant="ghost" size="sm" className="text-destructive" disabled={signingOut}
+          <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={signingOut}
             onClick={() => setDeleting({
               kind: "account", email: account.email, remove: () => deleteCloudData(account, "account"),
             })}>
@@ -364,7 +364,7 @@ const EnablePdfMoves = ({ open, onOpenChange }: { open: boolean; onOpenChange: (
             Older apps will need an update to sync it.
           </DialogDescription>
         </DialogHeader>
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {error && <p role="alert" className="wrap-anywhere whitespace-pre-line text-sm text-destructive">{error}</p>}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" disabled={busy}>Cancel</Button>} />
           <Button disabled={busy} onClick={async () => {
@@ -420,12 +420,12 @@ const DeleteSyncDialog = ({ open, onOpenChange, action }: {
               ? `This permanently deletes all cloud notes, files and review history for ${action.email}. Your sync account is kept. Turning sync on again uploads your local copies.`
               : `This permanently deletes the sync account for ${action.email} and all its cloud notes, files and review history.`}{" "}
             Every device will be signed out. Local copies stay on your devices. Back them up first.
-            Anything stored only in the cloud will be lost.
-            {action.kind === "reset" && " Sign in again to create a new account and passphrase."}
+            <span className="mt-2 block font-medium text-foreground">Anything stored only in the cloud will be lost.</span>
+            {action.kind === "reset" && "Sign in again to create a new account and passphrase."}
           </DialogDescription>
         </DialogHeader>
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="wrap-anywhere whitespace-pre-line text-sm text-destructive">
             {error}
           </p>
         )}

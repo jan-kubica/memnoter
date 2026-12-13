@@ -166,7 +166,9 @@ export function TableOfContentsView<T extends TocHeading>({ items, selectionRoot
         style={{ paddingLeft: `${0.625 + Math.max(0, item.originalLevel - hovered!.originalLevel) * 0.625}rem` }}
         onMouseDown={event => event.preventDefault()}
         onClick={() => { onNavigate(item); closePopup(); }}>
-        <span className="toc-item-title">{title(item)}</span>
+        <span className="toc-item-title" onPointerEnter={({ currentTarget }) => {
+          currentTarget.title = currentTarget.scrollWidth > currentTarget.clientWidth ? label(item) : "";
+        }}>{title(item)}</span>
         {isFolded(item) && <ChevronRight aria-label="Folded" />}
       </button>
       {action && <div className="toc-row-actions">

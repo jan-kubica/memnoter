@@ -29,7 +29,7 @@ export function RenameDocumentDialog({ doc, onClose }: { doc: DocumentRecord; on
       onClose();
     },
   });
-  return <Dialog open onOpenChange={open => { if (!open && !mutation.isPending) onClose(); }}><DialogContent>
+  return <Dialog open onOpenChange={open => { if (!open && !mutation.isPending) onClose(); }}><DialogContent showCloseButton={!mutation.isPending}>
     <form onSubmit={event => {
       event.preventDefault();
       if (mutation.isPending || !name.trim()) return;
@@ -41,12 +41,12 @@ export function RenameDocumentDialog({ doc, onClose }: { doc: DocumentRecord; on
       <FieldGroup className="pb-2 pt-4">
         <Field data-invalid={!!mutation.error}>
           <Label htmlFor={id}>Name</Label>
-          <Input id={id} autoFocus value={name} onChange={event => setName(event.target.value)} disabled={mutation.isPending} required
+          <Input id={id} autoFocus value={name} onChange={event => { if (mutation.isError) mutation.reset(); setName(event.target.value); }} disabled={mutation.isPending} required
             aria-invalid={!!mutation.error} aria-describedby={mutation.error ? `${id}-error` : undefined} />
           <FieldError id={`${id}-error`}>{mutation.error?.message}</FieldError>
         </Field>
       </FieldGroup>
-      <DialogFooter><DialogClose render={<Button variant="outline" disabled={mutation.isPending}>Cancel</Button>} /><Button type="submit" disabled={mutation.isPending || !name.trim()}>Rename</Button></DialogFooter>
+      <DialogFooter><DialogClose render={<Button variant="outline" disabled={mutation.isPending}>Cancel</Button>} /><Button type="submit" disabled={mutation.isPending || !name.trim()}>{mutation.isPending ? "Renaming…" : "Rename"}</Button></DialogFooter>
     </form>
   </DialogContent></Dialog>;
 }
@@ -98,13 +98,13 @@ export function DocumentActions({ doc, children, disabled, highlight, onOpen, al
       <Item variant="destructive" onClick={() => { mutation.reset(); setAction("delete"); }}><Trash2 />Delete</Item>
     </>}>{children}</FileRowActions>
     {action === "rename" && <RenameDocumentDialog doc={doc} onClose={() => setAction(null)} />}
-    <Dialog open={action === "delete"} onOpenChange={open => { if (!open && !mutation.isPending) setAction(null); }}><DialogContent>
+    <Dialog open={action === "delete"} onOpenChange={open => { if (!open && !mutation.isPending) setAction(null); }}><DialogContent showCloseButton={!mutation.isPending}>
       <form onSubmit={event => { event.preventDefault(); if (!mutation.isPending) mutation.mutate(); }}>
         <DialogHeader><DialogTitle>Delete {documentKinds[doc.kind].editable ? "document" : "PDF"}?</DialogTitle>
           <DialogDescription>“{documentName(doc.name)}” will be removed from every device. This cannot be undone.</DialogDescription>
         </DialogHeader>
         {mutation.error && <p role="alert" className="py-2 text-sm text-destructive">{mutation.error.message}</p>}
-        <DialogFooter><DialogClose render={<Button variant="outline" disabled={mutation.isPending}>Cancel</Button>} /><Button type="submit" variant="destructive" disabled={mutation.isPending}>Delete {documentKinds[doc.kind].editable ? "document" : "PDF"}</Button></DialogFooter>
+        <DialogFooter><DialogClose render={<Button variant="outline" disabled={mutation.isPending}>Cancel</Button>} /><Button type="submit" variant="destructive" disabled={mutation.isPending}>{mutation.isPending ? "Deleting…" : documentKinds[doc.kind].editable ? "Delete document" : "Delete PDF"}</Button></DialogFooter>
       </form>
     </DialogContent></Dialog>
   </>;

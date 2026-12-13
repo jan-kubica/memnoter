@@ -17,7 +17,7 @@ export function FolderNameDialog({ open, renaming, name, onNameChange, onClose, 
   placeholder?: string;
 }) {
   const id = useId();
-  return <Dialog open={open} onOpenChange={next => { if (!next && !pending) onClose(); }}><DialogContent>
+  return <Dialog open={open} onOpenChange={next => { if (!next && !pending) onClose(); }}><DialogContent showCloseButton={!pending}>
     <form onSubmit={event => {
       event.preventDefault();
       if (name.trim() && !pending) onSave();
@@ -31,7 +31,9 @@ export function FolderNameDialog({ open, renaming, name, onNameChange, onClose, 
           <FieldError id={`${id}-error`}>{error}</FieldError>
         </Field>
       </FieldGroup>
-      <DialogFooter><DialogClose render={<Button variant="outline" disabled={pending}>Cancel</Button>} /><Button type="submit" disabled={!name.trim() || pending}>Save</Button></DialogFooter>
+      <DialogFooter><DialogClose render={<Button variant="outline" disabled={pending}>Cancel</Button>} /><Button type="submit" disabled={!name.trim() || pending}>
+        {renaming ? (pending ? "Renaming…" : "Rename") : (pending ? "Creating…" : "Create")}
+      </Button></DialogFooter>
     </form>
   </DialogContent></Dialog>;
 }

@@ -12,6 +12,7 @@ import { DocumentIcon, documentLabel } from "@/lib/document-kinds";
 import { writeOperation } from "@/lib/write-lifecycle";
 import { DocumentActions, FileRowActions } from "@/components/document-actions";
 import { FileCreateMenuItems } from "@/components/file-create-menu";
+import { MiddleTruncate } from "./middle-truncate";
 import { FolderNameDialog } from "@/components/folder-name-dialog";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -44,16 +45,16 @@ function FolderLabel({ folder, open }: { folder: FileFolder; open: boolean }) {
   return <>
     <ChevronRight className={`size-3 shrink-0 text-muted-foreground motion-safe:transition-transform ${open ? "rotate-90" : ""}`} />
     <Folder className="size-4 shrink-0 text-muted-foreground" />
-    <span className="min-w-0 flex-1 truncate" title={folder.name}>{folder.name}</span>
+    <span className="min-w-0 flex-1"><MiddleTruncate text={folder.name} /></span>
   </>;
 }
 
 function FileLabel({ doc }: { doc: DocumentRecord }) {
   return <>
     <DocumentIcon kind={doc.kind} className="size-4 shrink-0 text-muted-foreground" />
-    <span className="min-w-0 flex-1 truncate" title={doc.name}>{documentName(doc.name)}</span>
-    <span className="shrink-0 text-xs text-muted-foreground @max-[12rem]/file-row:sr-only">{documentLabel(doc)}</span>
-    {!doc.available && <span className="hidden shrink-0 text-muted-foreground @max-[12rem]/file-row:block" title={documentLabel(doc)}><CloudDownload aria-hidden className="size-4" /></span>}
+    <span className="min-w-0 flex-1"><MiddleTruncate text={documentName(doc.name)} title={doc.name} /></span>
+    <span className="shrink-0 text-xs text-muted-foreground @max-[18rem]/file-row:sr-only">{documentLabel(doc)}</span>
+    {!doc.available && <span className="hidden shrink-0 text-muted-foreground @max-[18rem]/file-row:block" title={documentLabel(doc)}><CloudDownload aria-hidden className="size-4" /></span>}
   </>;
 }
 
@@ -731,7 +732,7 @@ export function FileBrowser({
     return <div key={folder.id}>
       <Button variant="ghost" className="w-full justify-start" style={{ paddingInlineStart: 10 + Math.min(depth, 8) * 16 }}
         disabled={!moving || busy || !canMove(moving, folder.id)} onClick={() => { if (moving) move(moving, folder.id, true); }}>
-        <Folder className="text-muted-foreground" /><span className="truncate">{folder.name}</span>
+        <Folder className="text-muted-foreground" /><MiddleTruncate text={folder.name} />
       </Button>
       {destinations(folder.id, depth + 1)}
     </div>;
@@ -916,7 +917,7 @@ export function FileBrowser({
           }
         }
       }} />
-    <Dialog open={!!moving} onOpenChange={open => { if (!open && !busy) setDialog(null); }}><DialogContent>
+    <Dialog open={!!moving} onOpenChange={open => { if (!open && !busy) setDialog(null); }}><DialogContent showCloseButton={!busy}>
       <DialogHeader><DialogTitle>Move to…</DialogTitle></DialogHeader>
       {moving && <div className="max-h-[50dvh] overflow-y-auto overscroll-contain">
         <Button variant="ghost" className="w-full justify-start" disabled={busy || !canMove(moving, null)} onClick={() => move(moving, null, true)}>
@@ -925,7 +926,7 @@ export function FileBrowser({
         {destinations(null, 1)}
         {moduleDestinations.map(({ id, name }) => <Button key={id ?? "unassigned"} variant="ghost" disabled={busy} className="w-full justify-start"
           onClick={() => moveToScope(moving, id)}>
-          <FolderInput className="text-muted-foreground" /><span className="truncate">{name}</span>
+          <FolderInput className="text-muted-foreground" /><MiddleTruncate text={name} />
         </Button>)}
       </div>}
       {moving && (folderMutation.error || folderPlaceMutation.error || documentMove.error) && <p role="alert" className="text-sm text-destructive">{(folderMutation.error ?? folderPlaceMutation.error ?? documentMove.error)?.message}</p>}

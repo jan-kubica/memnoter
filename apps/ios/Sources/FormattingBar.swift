@@ -91,7 +91,7 @@ struct FormattingBar: View {
     private var cardGroup: some View {
         Menu {
             if session.state.inCloze {
-                Button("Remove cloze", systemImage: "curlybraces") { session.exec(.removeCard) }
+                Button("Remove cloze", systemImage: "minus.circle") { session.exec(.removeCard) }
             } else {
                 Button("Make cloze", systemImage: "curlybraces") { session.exec(.makeCard) }
                     .disabled(!session.state.canMakeCard)
@@ -103,21 +103,21 @@ struct FormattingBar: View {
                 Button("Make one note", systemImage: "square.dashed") { session.exec(.makeClozeNote) }
             }
             Divider()
-            Button("List card", systemImage: "list.bullet") { session.exec(.insertListCard, focusAfter: true) }
+            Button("Insert list card", systemImage: "list.bullet") { session.exec(.insertListCard, focusAfter: true) }
                 .disabled(!session.state.canInsertListCard)
-            Button("Block card", systemImage: "text.alignleft") { session.exec(.insertBlockCard, focusAfter: true) }
+            Button("Insert block card", systemImage: "text.alignleft") { session.exec(.insertBlockCard, focusAfter: true) }
                 .disabled(!session.state.canInsertBlockCard)
             if session.state.canMakeListCard {
-                Button("Make list card", systemImage: "list.bullet") { session.exec(.makeListCard, focusAfter: true) }
+                Button("Make list card", systemImage: "list.bullet.rectangle") { session.exec(.makeListCard, focusAfter: true) }
             }
             if session.state.canMakeBlockCard {
-                Button("Make block card", systemImage: "text.alignleft") { session.exec(.makeBlockCard, focusAfter: true) }
+                Button("Make block card", systemImage: "text.rectangle") { session.exec(.makeBlockCard, focusAfter: true) }
             }
             if session.state.inListCard {
-                Button("Remove list card", systemImage: "list.bullet") { session.exec(.removeListCard, focusAfter: true) }
+                Button("Remove list card", systemImage: "minus.circle") { session.exec(.removeListCard, focusAfter: true) }
             }
             if session.state.inBlockCard {
-                Button("Remove block card", systemImage: "text.alignleft") { session.exec(.removeBlockCard, focusAfter: true) }
+                Button("Remove block card", systemImage: "minus.circle") { session.exec(.removeBlockCard, focusAfter: true) }
             }
         } label: {
             HStack(spacing: 4) {

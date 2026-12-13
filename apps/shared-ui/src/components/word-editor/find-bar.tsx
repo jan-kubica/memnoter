@@ -26,7 +26,7 @@ export function useWordFind(editor: RefObject<DocxEditorRef | null>, readOnly: b
   const openReplace = useCallback(() => openBar(true), [openBar]);
   useLayoutEffect(() => {
     if (!open) return;
-    const input = showReplace ? replaceInput.current : searchInput.current;
+    const input = showReplace && replaceInput.current ? replaceInput.current : searchInput.current;
     input?.focus(); input?.select();
   }, [open, focusRequest]);
   useEffect(() => {
