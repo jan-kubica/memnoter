@@ -228,14 +228,14 @@ test("touch first tap opens, second tap navigates; native host still omits the T
 
 test("popup renders numbered titles", async () => {
   await load("?short&numbered");
-  const title = `1 ${root(1)}`;
-  const child = `1.1 ${topic(1, 1)}`;
+  const title = `1\u00a0${root(1)}`;
+  const child = `1.1\u00a0${topic(1, 1)}`;
   await dash(title).hover();
   await popup(title).waitFor();
-  assert.deepEqual(await names(popup(title).locator(".toc-item")), [title, child, `1.2 ${topic(1, 2)}`]);
+  assert.deepEqual(await names(popup(title).locator(".toc-item")), [title, child, `1.2\u00a0${topic(1, 2)}`]);
   await popup(title).getByRole("button", { name: child, exact: true }).hover();
   await popup(child).waitFor();
-  assert.deepEqual(await names(popup(child).locator(".toc-item")), [`1.1.1 ${detail(1, 1)}`, `1.1.1.1 ${example(1, 1)}`]);
+  assert.deepEqual(await names(popup(child).locator(".toc-item")), [`1.1.1\u00a0${detail(1, 1)}`, `1.1.1.1\u00a0${example(1, 1)}`]);
 });
 
 test("menu aim protects diagonal travel, releases outside the triangle, and expires when still", async () => {
@@ -303,7 +303,7 @@ test("descendants preserve relative indentation and render inline math", async (
   await load("?short&numbered");
   await page.evaluate(() => editor.commands.setContent('<h1>Root</h1><h3>Formula <span data-type="inline-math">x^2</span></h3><h4>Detail</h4><h1>Sibling</h1>'));
   await dash("1 Root").hover();
-  await waitNames(".toc-popup .toc-item", ["1 Root", "1.1 Formula x^2"]);
+  await waitNames(".toc-popup .toc-item", ["1\u00a0Root", "1.1\u00a0Formula x^2"]);
   const rootPanel = popup("1 Root");
   assert.equal(await rootPanel.locator(".katex").count(), 1);
   assert.equal(await rootPanel.locator(".katex annotation").textContent(), "x^2");

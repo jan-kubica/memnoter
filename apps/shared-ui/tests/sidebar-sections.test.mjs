@@ -122,7 +122,7 @@ test("the New section shortcut still focuses the new sibling with sidebar sectio
   try {
     const contents = page.getByRole("navigation", { name: "Table of contents" });
     await contents.getByRole("button", { name: "1 First", exact: true }).hover();
-    await contents.getByRole("button", { name: "Focus on First", exact: true }).press("Enter");
+    await contents.getByRole("button", { name: "Focus on 1 First", exact: true }).press("Enter");
     const headings = page.locator(".tiptap > h1");
     await headings.first().click();
     await page.keyboard.press("Meta+Alt+s");
@@ -399,7 +399,7 @@ test("a closed reordered note labels backlinks by the visible owning section", a
     await page.getByRole("button", { name: "1 incoming reference to Target", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
-    assert.equal(await dialog.getByText("› Alpha", { exact: true }).count(), 1, await dialog.innerText());
+    assert.equal(await dialog.getByRole("button", { name: /Backlink source.*Alpha/ }).count(), 1, await dialog.innerText());
   } finally {
     await page.close();
   }
@@ -515,7 +515,7 @@ test("expanding a newer-format note reports an error only in its sidebar row", a
 async function focusMiddleSection(page) {
   const contents = page.getByRole("navigation", { name: "Table of contents" });
   await contents.getByRole("button", { name: "2 Middle", exact: true }).hover();
-  await contents.getByRole("button", { name: "Focus on Middle", exact: true }).press("Enter");
+  await contents.getByRole("button", { name: "Focus on 2 Middle", exact: true }).press("Enter");
   await page.locator(".tiptap > p").filter({ hasText: "Notes for Middle." }).click();
 }
 
@@ -1264,9 +1264,9 @@ for (const moveFocus of [false, true]) {
       if (moveFocus) {
         const toc = page.getByRole("navigation", { name: "Table of contents" });
         await toc.getByRole("button", { name: "2 Middle", exact: true }).hover();
-        await toc.getByRole("button", { name: "Unfocus Middle", exact: true }).press("Enter");
+        await toc.getByRole("button", { name: "Unfocus 2 Middle", exact: true }).press("Enter");
         await toc.getByRole("button", { name: "1 Before", exact: true }).hover();
-        await toc.getByRole("button", { name: "Focus on Before", exact: true }).press("Enter");
+        await toc.getByRole("button", { name: "Focus on 1 Before", exact: true }).press("Enter");
         await page.locator(".section-focus-start").filter({ hasText: "Before" }).waitFor();
       } else {
         await syncPeerEdit(page, moduleId, fragment => fragment.get(1).get(0).insert(0, "Peer edit. "), { persist: true });
@@ -1319,7 +1319,7 @@ for (const sections of [true, false]) {
       } else {
         const contents = page.getByRole("navigation", { name: "Table of contents" });
         await contents.getByRole("button", { name: "2 Middle", exact: true }).hover();
-        await contents.getByRole("button", { name: "Focus on Middle", exact: true }).press("Enter");
+        await contents.getByRole("button", { name: "Focus on 2 Middle", exact: true }).press("Enter");
       }
       const focused = page.locator(".tiptap > h1.section-focus-start").filter({ hasText: "Middle" });
       await focused.click();
