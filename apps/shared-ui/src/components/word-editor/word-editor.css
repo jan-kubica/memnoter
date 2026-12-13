@@ -214,15 +214,6 @@
 
 .word-formatting-toolbar { --group-gap: 16px; gap: var(--group-gap); height: 36px; overflow: visible; }
 .word-tool-group { display: flex; flex: none; align-items: center; gap: 4px; }
-.word-formatting-toolbar > .word-tool-group + .word-tool-group { position: relative; }
-.word-formatting-toolbar > .word-tool-group + .word-tool-group::before {
-  content: "";
-  position: absolute;
-  left: calc(var(--group-gap) / -2);
-  width: 1px;
-  height: 16px;
-  background: var(--border);
-}
 @container (max-width: 900px) {
   .word-formatting-toolbar { --group-gap: 12px; }
 }

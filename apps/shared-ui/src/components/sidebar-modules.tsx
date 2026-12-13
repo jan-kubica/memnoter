@@ -118,7 +118,7 @@ export function SidebarModules({ modules, renderModule, onReorderSection }: {
     return <SortableRow key={item.id} item={item} disabled={mutation.isPending || query.isError}>
       {item.name === null ? <SidebarMenu>{renderModule(module!)}</SidebarMenu> : <>
         <DropZone id={`folder:${item.id}`}><SidebarMenu><SidebarMenuItem>
-          <SidebarMenuButton className="disabled:opacity-100" disabled={mutation.isPending} aria-expanded={!item.collapsed} onClick={() => save(items.map(entry => entry.id === item.id ? { ...entry, collapsed: !entry.collapsed } : entry))}>
+          <SidebarMenuButton className="pr-8 disabled:opacity-100" disabled={mutation.isPending} aria-expanded={!item.collapsed} onClick={() => save(items.map(entry => entry.id === item.id ? { ...entry, collapsed: !entry.collapsed } : entry))}>
             <ChevronRight className={`transition-transform ${item.collapsed ? '' : 'rotate-90'}`} /><Folder /><MiddleTruncate text={item.name} />
           </SidebarMenuButton>
           <DropdownMenu><DropdownMenuTrigger render={<SidebarMenuAction className="pointer-fine:opacity-0 group-hover/menu-item:opacity-100 group-has-[:focus-visible]/menu-item:opacity-100 aria-expanded:opacity-100 any-pointer-coarse:opacity-100" disabled={mutation.isPending} aria-label={`Actions for ${item.name}`} />}><Ellipsis /></DropdownMenuTrigger>

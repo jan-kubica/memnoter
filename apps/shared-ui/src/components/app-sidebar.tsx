@@ -150,7 +150,7 @@ function ModuleEntry({ module, isActive }: { module: Module; isActive: boolean }
       onClick={() => setExpanded(value => !value)}>
       <ChevronRight className={`size-3.5 ${expanded ? "rotate-90" : ""}`} />
     </button>
-    <SidebarMenuButton className="pl-7" isActive={isActive && (!expanded || !focusedKey)}
+    <SidebarMenuButton className="pl-7 pr-8" isActive={isActive && (!expanded || !focusedKey)}
       render={<Link to="/$moduleId" params={{ moduleId: module.id }} />}
       onClick={event => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

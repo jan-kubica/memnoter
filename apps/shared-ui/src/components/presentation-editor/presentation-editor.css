@@ -67,7 +67,7 @@
 .presentation-show { position:fixed; inset:0; z-index:1000; background:black; color:white; display:grid; place-items:center; outline:none; }
 .presentation-show-slide { position:absolute; }
 .presentation-show-slide svg { width:100%; height:100%; display:block; }
-.presentation-show-controls { position:absolute; bottom:16px; left:50%; transform:translateX(-50%); display:flex; gap:4px; background:#202020; padding:4px; border-radius:12px; }
+.presentation-show-controls { position:absolute; bottom:calc(16px + env(safe-area-inset-bottom, 0px)); left:50%; transform:translateX(-50%); display:flex; gap:4px; background:#202020; padding:4px; border-radius:12px; }
 @container (max-width: 650px) { .presentation-rail { display:none; } .presentation-toolbar { gap:8px; padding-inline:8px; } .presentation-editor { --doc-slide-padding:16px; } }
 .presentation-editor { --doc-slide-caret:var(--primary); --doc-selection:color-mix(in srgb,var(--primary) 24%,transparent); }
 .presentation-editor .pptx-surface__handle--rot, .presentation-editor .pptx-surface__handle--adjust { fill:var(--primary); stroke:var(--primary); }
@@ -113,7 +113,7 @@
 .presentation-editor .pptx-surface__table-insert, .presentation-editor .pptx-surface__table-handle { display:none; }
 
 .presentation-laser { position:fixed; left:-5px; top:-5px; width:10px; height:10px; border-radius:50%; background:#ef4444; box-shadow:0 0 6px #ef4444; pointer-events:none; }
-.presentation-show-list { position:absolute; bottom:64px; left:50%; max-height:min(60vh, calc(100dvh - 72px)); overflow:auto; min-width:min(180px, calc(100vw - 16px)); padding:4px; border-radius:8px; background:#202020; color:white; transform:translateX(-50%); }
+.presentation-show-list { position:absolute; bottom:calc(64px + env(safe-area-inset-bottom, 0px)); left:50%; max-height:min(60vh, calc(100dvh - 72px - env(safe-area-inset-bottom, 0px))); overflow:auto; min-width:min(180px, calc(100vw - 16px)); padding:4px; border-radius:8px; background:#202020; color:white; transform:translateX(-50%); }
 
 /* The presenter bar stays dark even when the app is in light mode. */
 .presentation-show-controls button,

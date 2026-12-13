@@ -1,7 +1,7 @@
 import { readPdfSearchText } from "@/lib/pdf-page-requests";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { FindMatchButtons, findInputClass } from "./find-bar-view";
+import { FindMatchButtons, FindMatchCount, findInputClass } from "./find-bar-view";
 import { Search } from "lucide-react";
 import { ToolButton } from "./ui/tool-button";
 import { FIND_EVENT } from "@/lib/app-events";
@@ -72,9 +72,7 @@ export function usePdfFind(pdf: PDFDocumentProxy | null, root: RefObject<HTMLDiv
       if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
       if (["Enter", "ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); step(event.key === "ArrowUp" || event.shiftKey ? -1 : 1); }
     }} />
-    <span role="status" className="min-w-12 shrink-0 whitespace-nowrap text-center text-xs text-muted-foreground tabular-nums">
-      {!query ? "" : !failed && cache.current?.pdf !== pdf ? "Searching…" : `${selected ? current + 1 : 0} / ${matches.length}`}
-    </span>
+    <FindMatchCount query={query} current={selected ? current + 1 : 0} total={matches.length} searching={!failed && cache.current?.pdf !== pdf} />
     <div className="ml-auto flex items-center gap-1 pointer-coarse:[&_button]:size-11">
       <FindMatchButtons pdf hasResults={!!matches.length} goToPrevious={() => step(-1)} goToNext={() => step(1)} />
     </div>

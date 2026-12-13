@@ -7,6 +7,18 @@ import { Button } from "@/components/ui/button";
 import { IconTooltip } from "@/components/icon-tooltip";
 export const findInputClass = "h-7 flex-1 rounded-md bg-muted px-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:text-base";
 
+export function FindMatchCount({ query, current, total, searching = false }: {
+  query: string; current: number; total: number; searching?: boolean;
+}) {
+  const pending = query && searching;
+  return (
+    <span role="status" aria-atomic="true" className="min-w-12 shrink-0 whitespace-nowrap text-center text-xs text-muted-foreground tabular-nums">
+      <span aria-hidden="true">{!query ? "" : pending ? "Searching…" : `${current}/${total}`}</span>
+      <span className="sr-only">{!query ? "" : pending ? "Searching…" : total ? `Match ${current} of ${total}` : "No matches"}</span>
+    </span>
+  );
+}
+
 export function FindMatchButtons({ hasResults, goToPrevious, goToNext, pdf = false }: {
   hasResults: boolean; goToPrevious: () => void; goToNext: () => void; pdf?: boolean;
 }) {
@@ -68,24 +80,7 @@ export function FindBarView({ searchInput, replaceInput, searchTerm, setSearchTe
             onInputKey(event, event.shiftKey ? goToPrevious : goToNext)
           }
         />
-        <span
-          aria-hidden="true"
-          className="min-w-12 shrink-0 whitespace-nowrap text-center text-xs text-muted-foreground tabular-nums"
-        >
-          {searchTerm
-            ? hasResults
-              ? `${(search?.current ?? 0) + 1}/${search?.count}`
-              : "0/0"
-            : ""}
-        </span>
-        {/* The count read out as it changes, in words rather than "3/10". */}
-        <span aria-live="polite" aria-atomic="true" className="sr-only">
-          {searchTerm
-            ? hasResults
-              ? `Match ${(search?.current ?? 0) + 1} of ${search?.count}`
-              : "No matches"
-            : ""}
-        </span>
+        <FindMatchCount query={searchTerm} current={hasResults ? (search?.current ?? 0) + 1 : 0} total={search?.count ?? 0} />
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
           <ToggleButton
             label="Match case"

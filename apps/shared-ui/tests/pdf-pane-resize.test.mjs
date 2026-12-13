@@ -259,13 +259,13 @@ for (const engine of [chromium, webkit]) test(`PDF navigation and find across pa
     const input = files.getByRole('textbox', { name: 'Find in PDF', exact: true });
     assert.equal(await page.getByRole('textbox', { name: 'Find', exact: true }).count(), 0, 'PDF shortcut must not open note find');
     await input.fill(' Second');
-    await files.getByRole('status').filter({ hasText: '1 / 12' }).waitFor();
+    await files.getByRole('status').filter({ hasText: 'Match 1 of 12' }).waitFor();
     await files.locator('[data-pdf-page="1"] [data-pdf-find-match="current"]').first().waitFor();
     await input.fill('first line ');
-    await files.getByRole('status').filter({ hasText: '1 / 12' }).waitFor();
+    await files.getByRole('status').filter({ hasText: 'Match 1 of 12' }).waitFor();
     await files.locator('[data-pdf-page="1"] [data-pdf-find-match="current"]').first().waitFor();
     await input.fill('first line');
-    await files.getByRole('status').filter({ hasText: '1 / 12' }).waitFor();
+    await files.getByRole('status').filter({ hasText: 'Match 1 of 12' }).waitFor();
     const at = async number => {
       const current = files.locator(`[data-pdf-page="${number}"] [data-pdf-find-match="current"]`);
       await current.waitFor();
@@ -274,7 +274,7 @@ for (const engine of [chromium, webkit]) test(`PDF navigation and find across pa
     assert.ok(await files.locator('canvas').count() < 12, 'search must keep page rendering virtualized');
     await at(1); await page.keyboard.press('Enter'); await at(2);
     await page.keyboard.press('ArrowDown'); await at(3);
-    await files.getByRole('status').filter({ hasText: '3 / 12' }).waitFor();
+    await files.getByRole('status').filter({ hasText: 'Match 3 of 12' }).waitFor();
     await page.keyboard.press('Shift+Enter'); await at(2);
     await page.keyboard.press('ArrowUp'); await at(1);
     await files.getByRole('button', { name: 'Previous PDF match', exact: true }).click(); await at(12);

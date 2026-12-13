@@ -22,7 +22,7 @@ export function sectionDropEdge(collisions: Collision[] | null, id: UniqueIdenti
 
 export function SidebarSectionLabel({ title, number }: { title: string; number?: string }) {
   return <>
-    {number && <span className="shrink-0 tabular-nums text-muted-foreground">{number}</span>}
+    {number && <span className="shrink-0 tabular-nums">{number}</span>}
     <MiddleTruncate text={title} />
   </>;
 }
