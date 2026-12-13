@@ -2375,7 +2375,7 @@ body:has(> [data-resizing-table]) [data-table-controls] .table-edge { visibility
     .pdf-viewer[data-pdf-ios]:not([data-pdf-ipad]) .pdf-reader-tools input[aria-label="Page number"], #pdf-toolbar[data-pdf-ios]:not([data-pdf-ipad]) input[aria-label="Page number"] {
         min-width: 44px;
         min-height: 44px;
-        padding: 0 4px 0 10px;
+        padding: 0 4px;
         border-radius: 999px;
         font-size: 16px;
         font-weight: 600;
@@ -2395,7 +2395,7 @@ body:has(> [data-resizing-table]) [data-table-controls] .table-edge { visibility
        round button, not a full-size target that dominates the menu. */
     .pdf-viewer .pdf-floating-menu {
         padding: 4px;
-        border-radius: 999px;
+        border-radius: 24px;
     }
     .pdf-viewer .pdf-floating-menu:has(> div + div) { border-radius: 22px; }
     .pdf-viewer .pdf-floating-menu > div:first-child button:not(.pdf-page button) {
@@ -2407,7 +2407,7 @@ body:has(> [data-resizing-table]) [data-table-controls] .table-edge { visibility
         gap: 6px;
     }
     .pdf-viewer .pdf-floating-menu > div:first-child button:not(.pdf-page button) svg { width: 17px; height: 17px; }
-    .pdf-viewer .pdf-floating-menu > div:first-child button[aria-label="Highlight colour"]:not(.pdf-page button) { padding-inline: 8px; min-width: 0; gap: 4px; }
+    .pdf-viewer .pdf-floating-menu > div:first-child button[aria-label="Highlight colour"]:not(.pdf-page button) { padding-inline: 8px; min-width: 45px; gap: 4px; }
     .pdf-viewer .pdf-floating-menu button[aria-label="Highlight colour"] > span { width: 12px; height: 12px; flex: none; box-shadow: 0 0 0 1.5px color-mix(in oklch, var(--foreground) 35%, transparent); }
     /* Colour swatches: 36px round targets around the drawn dot. */
     .pdf-viewer [aria-label="Highlight colours"] { gap: 2px; padding: 2px 0; }

@@ -68,7 +68,7 @@ export function PresentationControls({ editor, flushForDownload, present, find, 
   </div>;
 }
 export function Menu({ label, ariaLabel, icon, children, disabled, triggerClassName, hint }: { label: string; ariaLabel?: string; icon?: ReactNode; children: ReactNode; disabled?: boolean; triggerClassName?: string; hint?: string }) {
-  return <DropdownMenu><DropdownMenuTrigger disabled={disabled} render={icon ? <ToolButton label={ariaLabel ?? label} hint={hint} className={triggerClassName ?? "size-7"} /> : <Button variant="ghost" size="sm" className="h-7 max-w-36 gap-1 px-1.5" aria-label={ariaLabel ?? label} title={hint ? `${ariaLabel ?? label} (${hint})` : undefined} />}>{icon ?? <><span className="truncate">{label}</span><ChevronDown className="size-3" /></>}</DropdownMenuTrigger><DropdownMenuContent>{children}</DropdownMenuContent></DropdownMenu>;
+  return <DropdownMenu><DropdownMenuTrigger disabled={disabled} render={icon ? <ToolButton label={ariaLabel ?? label} hint={hint} className={triggerClassName ?? "size-7"} /> : <Button variant="ghost" size="sm" className="h-7 max-w-36 gap-1 px-1.5" aria-label={ariaLabel ?? label} title={hint ? `${ariaLabel ?? label} (${hint})` : undefined} />}>{icon ?? <><span className="truncate" title={label}>{label}</span><ChevronDown className="size-3" /></>}</DropdownMenuTrigger><DropdownMenuContent>{children}</DropdownMenuContent></DropdownMenu>;
 }
 function LayoutPreview({ editor, id }: { editor: PptxEditorInstance; id: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -83,7 +83,7 @@ const layoutValue = (s: EditorSnapshot) => ({ mode: s.mode, layouts: s.layouts, 
 export function LayoutMenu({ editor, insert = false, anchor }: { editor: PptxEditorInstance; insert?: boolean; anchor?: HTMLElement | null }) {
   const snapshot = usePresentationValue(editor, layoutValue);
   const activeLayout = insert ? undefined : snapshot.current;
-  return <Picker anchor={anchor} label={insert ? "New slide layouts" : "Layout"} disabled={snapshot.mode === "view"} icon={insert ? <ChevronDown /> : <LayoutTemplate className="size-4" />}>{close => <div className="grid max-h-[min(20rem,calc(var(--available-height,100dvh)-8px))] w-96 max-w-[80vw] grid-cols-2 gap-2 overflow-auto p-1">{snapshot.layouts?.map(layout => <button type="button" key={layout.id} aria-current={activeLayout === layout.id ? "true" : undefined} title={layout.name} className="presentation-layout" onClick={() => { editor.exec({ type: insert ? "addSlide" : "applyLayout", layoutId: layout.id }); close(); editor.focus(); }}><LayoutPreview editor={editor} id={layout.id} /><span>{layout.name}</span></button>)}</div>}</Picker>;
+  return <Picker anchor={anchor} label={insert ? "New slide layouts" : "Layout"} disabled={snapshot.mode === "view" || !snapshot.layouts?.length} icon={insert ? <ChevronDown /> : <LayoutTemplate className="size-4" />}>{close => <div className="grid max-h-[min(20rem,calc(var(--available-height,100dvh)-8px))] w-96 max-w-[min(80vw,calc(var(--available-width,100vw)-8px))] grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))] gap-2 overflow-auto p-1">{snapshot.layouts?.map(layout => <button type="button" key={layout.id} aria-current={activeLayout === layout.id ? "true" : undefined} title={layout.name} className="presentation-layout" onClick={() => { editor.exec({ type: insert ? "addSlide" : "applyLayout", layoutId: layout.id }); close(); editor.focus(); }}><LayoutPreview editor={editor} id={layout.id} /><span>{layout.name}</span></button>)}</div>}</Picker>;
 }
 function PresentationFontItems({ families, theme, current, source, choose }: {
   families: readonly string[];
@@ -107,11 +107,11 @@ function PresentationFontItems({ families, theme, current, source, choose }: {
         onChange={event => setQuery(event.target.value)} />
     </div>
     {themes.map(item => <DropdownMenuItem key={item.family} className={item.active ? "bg-accent text-accent-foreground" : undefined}
-      onClick={() => choose(item.family)}><MenuIcon icon={item.icon} /><span className="truncate" title={item.label}>{item.label}</span></DropdownMenuItem>)}
+      onClick={() => choose(item.family)}><MenuIcon icon={item.icon} /><span className="truncate" style={{ fontFamily: `${JSON.stringify(item.available)}, var(--font-sans)` }} title={item.label}>{item.label}</span></DropdownMenuItem>)}
     {themes.length > 0 && fonts.length > 0 && <DropdownMenuSeparator />}
     {themes.length === 0 && fonts.length === 0 && <p role="status" className="px-2 py-1 text-sm text-muted-foreground">No matching fonts</p>}
     {fonts.map(family => <DropdownMenuItem key={family} className={!source && current === family ? "bg-accent text-accent-foreground" : undefined}
-      onClick={() => choose(family)}><MenuIcon icon={Type} /><span className="truncate" title={family}>{family}</span></DropdownMenuItem>)}
+      onClick={() => choose(family)}><MenuIcon icon={Type} /><span className="truncate" style={{ fontFamily: `${JSON.stringify(family)}, var(--font-sans)` }} title={family}>{family}</span></DropdownMenuItem>)}
   </>;
 }
 

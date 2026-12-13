@@ -11,7 +11,7 @@ export function SettingSwitch({ setting, checked, disabled, onCheckedChange, mod
   onCheckedChange: (checked: boolean) => void;
 }) {
   if (moduleName !== undefined) {
-    const label = `${setting.label} for ${moduleName}`;
+    const label = `${setting.label} for ${moduleName || "Untitled module"}`;
     return (
       <Tooltip>
         <span className="relative inline-flex size-4">

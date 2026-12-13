@@ -70,7 +70,7 @@ function ImageAdaptationSettings({ enabled }: { enabled: boolean }) {
       </div>
       {enabled && (
         <div className="flex flex-col items-start gap-1">
-          <Button id={action.id} type="button" variant="outline" size="sm" disabled={pending}
+          <Button id={action.id} type="button" variant="outline" size="sm" className="h-auto min-h-7 max-w-full whitespace-normal" disabled={pending}
             aria-busy={pending} aria-describedby={`${action.id}-scope`} onClick={() => adapt.mutate()}>
             {pending ? "Adapting images…" : action.label}
           </Button>

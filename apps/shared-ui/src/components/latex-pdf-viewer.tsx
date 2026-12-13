@@ -17,7 +17,7 @@ import { parsePdfAnnotationColor, type PdfAnnotationColor, type PdfAnnotation, t
 import { watchWriteAdmission } from "@/lib/write-lifecycle";
 import { PdfAnnotationLayer } from "./pdf-annotation-layer";
 import { PdfHighlightColors, pdfHighlightColors } from "./pdf-highlight-colors";
-import { PdfAnnotationPopover } from "./pdf-annotation-popover";
+import { PdfAnnotationPopover, pdfAnnotationPosition } from "./pdf-annotation-popover";
 import { usePdfQuoteNavigation } from "@/lib/pdf-quote-navigation";
 import { usePdfQuoteRegions, type PdfQuoteRegion } from "@/lib/use-pdf-quote-regions";
 import { PdfQuoteRegions } from "./pdf-quote-regions";
@@ -251,12 +251,9 @@ export function PdfViewer({ doc, fullscreen = false, leading, trailing, initialP
     | { kind: "area"; anchors: readonly PdfAnnotationAnchor[] }
   );
   const [annotationEditor, setAnnotationEditor] = useState<AnnotationEditor | null>(null);
-  const areaMenu = useRef<HTMLDivElement>(null);
-  const annotationPosition = useCallback((bounds: DOMRect) => {
-    const host = root.current?.getBoundingClientRect();
-    return { left: Math.max(8, Math.min((host?.width ?? 280) - (areaMenu.current?.offsetWidth ?? 256) - 8, bounds.left - (host?.left ?? 0))),
-      top: Math.max(40, Math.min((host?.height ?? 400) - 240, bounds.bottom - (host?.top ?? 0) + 6)) };
-  }, []);
+  const annotationMenu = useRef<HTMLDivElement>(null);
+  const annotationPosition = useCallback((bounds: DOMRect) =>
+    pdfAnnotationPosition(root.current, container.current, annotationMenu.current, bounds), []);
   const openAnnotation = useCallback((id: string, bounds: DOMRect, page: number) => {
     setAnnotationEditor({ kind: "existing", id, anchorPage: page, ...annotationPosition(bounds) });
   }, [annotationPosition]);
@@ -827,11 +824,16 @@ export function PdfViewer({ doc, fullscreen = false, leading, trailing, initialP
     const viewport = container.current;
     const observer = new ResizeObserver(reposition);
     if (root.current) observer.observe(root.current);
-    if (areaMenu.current) observer.observe(areaMenu.current);
+    if (annotationMenu.current) {
+      observer.observe(annotationMenu.current);
+      const content = annotationMenu.current.querySelector("[data-pdf-comment-content]");
+      if (content) observer.observe(content);
+    }
+    if (viewport) observer.observe(viewport);
     viewport?.addEventListener("scroll", reposition);
     window.addEventListener("resize", reposition);
     return () => { observer.disconnect(); viewport?.removeEventListener("scroll", reposition); window.removeEventListener("resize", reposition); };
-  }, [annotationEditor, annotations.annotations, annotationPosition, zoom]);
+  }, [annotationEditor, annotations.annotations, annotationPosition, zoom, showHighlightColors]);
   const annotateText = (kind: "highlight" | "comment", color = highlightColor) => {
     if (preview || selecting || cropping || pinching || pending || writeBlocked || !annotations.ready || !content.current) return;
     const selected = readPdfTextSelection(content.current, doc) ?? (nativeSelectionMenu ? savedTextSelection.current : null);
@@ -1003,7 +1005,7 @@ export function PdfViewer({ doc, fullscreen = false, leading, trailing, initialP
     const page = shownPage.current + step;
     if (page >= 1 && page <= pages.length) jump(page);
   }} className="pdf-viewer @container/pdf relative flex h-full min-h-0 min-w-0 flex-col bg-background">
-    {annotationEditor?.kind === "area" && <div ref={areaMenu} role="group" aria-label="PDF area actions" className={`${surfaceClass} pdf-floating-menu absolute z-30 w-max max-w-[calc(100%-1rem)] p-1`} style={annotationEditor}>
+    {annotationEditor?.kind === "area" && <div ref={annotationMenu} role="group" aria-label="PDF area actions" className={`${surfaceClass} pdf-floating-menu absolute z-30 w-max max-w-[calc(100%-1rem)] overflow-y-auto p-1`} style={{ left: annotationEditor.left, top: annotationEditor.top, maxHeight: `calc(100% - ${annotationEditor.top + 8}px)` }}>
       <div className="flex flex-wrap items-center justify-center gap-0.5">
         <button type="button" className={cn(menuRowClass, "w-auto shrink-0")} aria-label="Highlight area" disabled={!annotations.ready || writeBlocked} onClick={() => highlightArea()}><Highlighter className="@max-[23rem]/pdf:hidden" aria-hidden="true" />Highlight</button>
         <ToolButton size="icon-xs" label="Highlight colour" pressed={showHighlightColors} aria-expanded={showHighlightColors} disabled={!annotations.ready || writeBlocked} onClick={() => setShowHighlightColors(value => !value)}>
@@ -1018,7 +1020,7 @@ export function PdfViewer({ doc, fullscreen = false, leading, trailing, initialP
     {annotationEditor && annotationEditor.kind !== "area" && (() => {
       const existing = annotationEditor.kind === "existing" ? annotations.annotations.find(annotation => annotation.id === annotationEditor.id) : undefined;
       if (annotationEditor.kind === "existing" && !existing) return null;
-      return <PdfAnnotationPopover key={annotationEditor.kind === "existing" ? annotationEditor.id : "new"} position={annotationEditor} color={existing?.color ?? highlightColor} onColorChange={existing ? color => { if (!annotations.updateColor({ id: existing.id, color })) throw new Error("This annotation has been deleted."); chooseHighlightColor(color); } : undefined} body={existing?.body ?? ""} required={existing ? existing.kind === "comment" : true} disabled={!annotations.ready || writeBlocked} saving={annotations.saving} persistenceError={annotations.error} onRetry={annotations.retry} onClose={() => setAnnotationEditor(null)} onSave={(body, base) => {
+      return <PdfAnnotationPopover menuRef={annotationMenu} key={annotationEditor.kind === "existing" ? annotationEditor.id : "new"} position={annotationEditor} color={existing?.color ?? highlightColor} onColorChange={existing ? color => { if (!annotations.updateColor({ id: existing.id, color })) throw new Error("This annotation has been deleted."); chooseHighlightColor(color); } : undefined} body={existing?.body ?? ""} required={existing ? existing.kind === "comment" : true} disabled={!annotations.ready || writeBlocked} saving={annotations.saving} persistenceError={annotations.error} onRetry={annotations.retry} onClose={() => setAnnotationEditor(null)} onSave={(body, base) => {
         if (writeBlocked || !annotations.ready) throw new Error("Annotation writes are suspended.");
         if (annotationEditor.kind === "existing") {
           if (!annotations.updateComment({ id: annotationEditor.id, body, base })) throw new Error("This annotation has been deleted.");
@@ -1034,7 +1036,7 @@ export function PdfViewer({ doc, fullscreen = false, leading, trailing, initialP
     </div>}
     {bankEnabled && doc.moduleId && questionDraft && <QuestionCropDialog moduleId={doc.moduleId} draft={questionDraft} onClose={() => setQuestionDraft(null)} onSaved={() => { setQuestionCropping(true); setAnnotationArea(false); setSelecting(true); }} />}
     {!nativeTools && <ReaderTools fullscreen={fullscreen} leading={leading} trailing={trailing}>
-      {(!IS_IPAD || pageCount > 1) && <div className="pdf-page-picker flex shrink-0 items-center gap-1 text-xs tabular-nums"><IconTooltip label="Go to page" hint={formatKeys(action("pdf.go-to-page").keys)}><input ref={pageInput} aria-label="Page number" inputMode={IS_IPAD ? "numeric" : undefined} disabled={!pages.length} className="rounded bg-transparent px-1 text-center focus:bg-accent focus:outline-none" style={{ width: `calc(${Math.max(2, String(pageCount).length)}ch + 0.5rem)` }} value={input} onInput={event => setInput(event.currentTarget.value)} onBlur={() => setInput(String(current))} onKeyDown={event => {
+      {(!IS_IPAD || pageCount > 1) && <div className="pdf-page-picker flex shrink-0 items-center gap-1 text-xs tabular-nums"><IconTooltip label="Go to page" hint={formatKeys(action("pdf.go-to-page").keys)}><input ref={pageInput} aria-label="Page number" inputMode={IS_IOS ? "numeric" : undefined} disabled={!pages.length} className="rounded bg-transparent px-1 text-center focus:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50" style={{ width: `calc(${Math.max(2, String(pageCount).length)}ch + 0.5rem)` }} value={input} onInput={event => setInput(event.currentTarget.value)} onBlur={() => setInput(String(current))} onKeyDown={event => {
         if (event.key !== "Enter") return;
         const page = parsePage(event.currentTarget.value, pages.length); if (page !== null) jump(page); else setInput(String(current));
       }} /></IconTooltip><span className="whitespace-nowrap text-muted-foreground">/ {pageCount || "?"}</span></div>}

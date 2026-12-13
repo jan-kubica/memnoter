@@ -2,7 +2,7 @@ import { DOUBLE_TAP_MS, DOUBLE_TAP_DISTANCE_PX } from "@/lib/pointer-gestures";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { clampZoom, FIT, zoomAround, type Point, type ImageBounds } from "@/lib/image-zoom";
 
-export function ImagePreview({ src, alt }: { src?: string; alt: string }) {
+export function ImagePreview({ src, alt, imageClassName = "" }: { src?: string; alt: string; imageClassName?: string }) {
   const frame = useRef<HTMLDivElement>(null);
   const image = useRef<HTMLImageElement>(null);
   const pointers = useRef(new Map<number, Point>());
@@ -70,6 +70,6 @@ export function ImagePreview({ src, alt }: { src?: string; alt: string }) {
     }}
     onPointerUp={event => end(event)} onPointerCancel={event => end(event, true)} onLostPointerCapture={event => end(event, true)}>
     <img ref={image} src={src} alt={alt} draggable={false} onLoad={() => update(clampZoom(transform.current, bounds()))}
-      className="h-full min-h-0 w-full object-contain" style={{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`, userSelect: "none", pointerEvents: "none" }} />
+      className={`h-full min-h-0 w-full object-contain ${imageClassName}`} style={{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`, userSelect: "none", pointerEvents: "none" }} />
   </div>;
 }

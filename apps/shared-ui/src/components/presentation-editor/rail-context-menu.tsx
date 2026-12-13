@@ -2,8 +2,8 @@ import { ArrowDown, ArrowUp, CopyPlus, Eye, EyeOff, SquarePlus, Trash2 } from "l
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { PptxEditorInstance } from "@pptx-editor.dev/core/editor";
-import { MenuIcon, ShortcutHint, presentationCommandRowClass, type PresentationAction } from "./command-menu";
-import { EditorContextSurface } from "../editor-context-surface";
+import { contextCommandKey, MenuIcon, ShortcutHint, presentationCommandRowClass, type PresentationAction } from "./command-menu";
+import { EditorContextSurface, editorContextListClass } from "../editor-context-surface";
 import { presentationClipboard } from "./clipboard";
 import { moveSlideCommand } from "./shortcuts";
 
@@ -30,6 +30,7 @@ export function PresentationRailMenu({ editor, children }: { editor: PptxEditorI
     ...(moveDown ? [["Move slide down", ArrowDown, moveDown] as const] : []),
     ["Delete", Trash2, { type: "deleteSlides", indices: snapshot.selectedSlides }],
   ] satisfies PresentationAction[];
+  const visible = actions.filter(([label]) => label.toLowerCase().includes(query.toLowerCase()));
   return <div className="contents" onContextMenuCapture={event => {
     if (!(event.target instanceof Element)) return;
     const list = event.target.closest<HTMLElement>(".presentation-slide-list"); if (!list) return;
@@ -37,5 +38,10 @@ export function PresentationRailMenu({ editor, children }: { editor: PptxEditorI
     const slide = event.target.closest(".presentation-slide");
     if (slide) { const index = [...list.querySelectorAll(".presentation-slide")].indexOf(slide); if (index >= 0 && !editor.snapshot().selectedSlides.includes(index)) editor.selectSlide(index); }
     setQuery(""); setPosition({ x: event.clientX, y: event.clientY });
-  }}>{children}{position && createPortal(<div onPointerDown={event => event.stopPropagation()}><EditorContextSurface {...position} query={query} setQuery={setQuery} input={input} hasSelection={snapshot.selectedSlides.length > 0} clipboard={command => { void presentationClipboard(editor, command, rail.current); setPosition(null); }} onKeyDown={event => { event.stopPropagation(); if (event.key === "Escape") { setPosition(null); rail.current?.focus(); } }}>{actions.filter(([label]) => label.toLowerCase().includes(query.toLowerCase())).map(([label, icon, command]) => <button key={label} type="button" className={presentationCommandRowClass(command)} disabled={!editor.can(command).ok} onClick={() => { editor.exec(command); setPosition(null); rail.current?.focus(); }}><MenuIcon icon={icon} />{label}{command.type === "moveSlides" ? <ShortcutHint id={command === moveUp ? "moveSlideUp" : "moveSlideDown"} /> : <ShortcutHint command={command} />}</button>)}</EditorContextSurface></div>, document.body)}</div>;
+  }}>{children}{position && createPortal(<div onPointerDown={event => event.stopPropagation()}><EditorContextSurface {...position} query={query} setQuery={setQuery} input={input} hasSelection={snapshot.selectedSlides.length > 0} clipboard={command => { void presentationClipboard(editor, command, rail.current); setPosition(null); }} onKeyDown={event => contextCommandKey(event, () => { setPosition(null); rail.current?.focus(); })}>
+    <div className={editorContextListClass}>
+      {!visible.length && <p className="px-3 py-2 text-sm text-muted-foreground">No matching commands</p>}
+      {visible.map(([label, icon, command]) => <button data-context-action key={label} type="button" className={presentationCommandRowClass(command)} disabled={!editor.can(command).ok} onClick={() => { editor.exec(command); setPosition(null); rail.current?.focus(); }}><MenuIcon icon={icon} /><span className="min-w-0 truncate" title={label}>{label}</span>{command.type === "moveSlides" ? <ShortcutHint id={command === moveUp ? "moveSlideUp" : "moveSlideDown"} /> : <ShortcutHint command={command} />}</button>)}
+    </div>
+  </EditorContextSurface></div>, document.body)}</div>;
 }

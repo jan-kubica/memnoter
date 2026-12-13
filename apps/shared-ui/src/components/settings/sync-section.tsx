@@ -203,7 +203,7 @@ const SignIn = () => {
           </p>
           {!step.isNew && (
             <>
-              <Button type="button" variant="ghost" size="sm" className="self-start" disabled={busy}
+              <Button type="button" variant="ghost" size="sm" className="h-auto min-h-7 max-w-full self-start whitespace-normal" disabled={busy}
                 onClick={() => setResetting(true)}>
                 Forgot your passphrase?
               </Button>

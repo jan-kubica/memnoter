@@ -51,7 +51,7 @@ export default function LocalBackupSection() {
       </label>
       {error && <p role="alert" className="wrap-anywhere whitespace-pre-line text-sm text-destructive">{error instanceof Error ? error.message : String(error)}</p>}
       <div>
-        <Button id={settingsCopy.checkBackup.id} variant="outline" size="sm" disabled={!data?.folder || check.isPending || save.isPending}
+        <Button id={settingsCopy.checkBackup.id} variant="outline" size="sm" className="h-auto min-h-7 max-w-full whitespace-normal" disabled={!data?.folder || check.isPending || save.isPending}
           onClick={() => { if (data?.folder) check.mutate(data.folder); }}>
           {check.isPending ? "Checking backup…" : settingsCopy.checkBackup.label}
         </Button>

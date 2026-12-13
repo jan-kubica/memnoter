@@ -16,7 +16,7 @@ import "./word-editor.css";
 import "./header-footer.css";
 import { trackHeaderFooterCaret } from "./header-footer-caret";
 import { createPortal, flushSync } from "react-dom";
-import { useNavigate } from "@tanstack/react-router";
+import { DocumentOpenState } from "./document-open-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { wordCaptionFields } from "@/lib/word-caption-fields";
@@ -72,7 +72,6 @@ function Chrome({ store, controls, header, tools, beside, fullscreen, title }: {
 type WordEditorProps = { doc: DocumentRecord; fullscreen?: boolean; leading?: ReactNode; trailing?: ReactNode };
 export function WordEditor(props: WordEditorProps) { return <WordEditorSession key={props.doc.id} {...props} />; }
 function WordEditorSession({ doc, fullscreen, leading, trailing }: WordEditorProps) {
-  const navigate = useNavigate();
   const [header, setHeader] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => { setHeader(fullscreen ? document.getElementById("pdf-toolbar") : null); }, [fullscreen]);
   const session = useMemo(() => openWordDocument(doc), [doc.id]);
@@ -297,12 +296,27 @@ function WordEditorSession({ doc, fullscreen, leading, trailing }: WordEditorPro
     onDownload: async () => { await downloadDocument({ id: await session.flushForDownload() }); },
     onPrint: () => { void printPages(editor.current); },
   };
-  const placeholder = <div className="word-loading" aria-label="Opening document"><div className="word-loading-page" /></div>;
+  const needsPassword = !!loadError && /password|encrypt/i.test(loadError);
+  const readError = !state.bytes && !state.downloading ? state.error : null;
+  const waiting = !state.bytes && !doc.available && !readError;
+  const placeholder = <div className="word-loading" role="status" aria-label="Opening document"><div className="word-loading-page" /></div>;
   return <IntlProvider locale="en" messages={messages}><div className="word-editor flex h-full min-h-0 min-w-0 flex-1 flex-col">
     <Chrome store={store} controls={controls} tools={leading} beside={trailing} header={header} fullscreen={fullscreen} title={leading ? "" : doc.name} />
-    {!owned && <p className="px-3 py-1 text-xs text-muted-foreground">Open for editing in another pane</p>}
-    {state.error && !state.bytes && <div className="word-load-error"><p>{state.error}</p><Button variant="ghost" onClick={() => { void session.refresh(doc); }}>Try again</Button></div>}
-    <div ref={viewport} onBeforeInputCapture={event => {
+    {ready && !owned && <p className="px-3 py-1 text-xs text-muted-foreground">Open for editing in another pane</p>}
+    <div className="relative flex min-h-0 min-w-0 flex-1">
+      {(readError || loadError || waiting) && <DocumentOpenState moduleId={doc.moduleId} showBack={!leading}
+        waiting={waiting} retry={readError ? () => { void session.refresh(doc); } : undefined}
+        message={readError || (waiting ? "Waiting for this document to download…" : needsPassword ? (password ? "That password did not open the document. Try again." : "This document needs a password.") : "This document could not be opened. It may be damaged or unsupported.")}>
+        {needsPassword && <form className="flex w-full max-w-xs flex-wrap items-center justify-center gap-2" onSubmit={event => {
+          event.preventDefault();
+          if (passwordInput && passwordInput !== password) { setLoadError(null); setPassword(passwordInput); setPasswordInput(""); }
+        }}>
+          <Input className="min-w-24 flex-1 text-foreground" type="password" autoFocus required aria-label="Document password"
+            value={passwordInput} onChange={event => setPasswordInput(event.target.value)} />
+          <Button type="submit" disabled={!passwordInput || passwordInput === password}>Open</Button>
+        </form>}
+      </DocumentOpenState>}
+    <div ref={viewport} inert={!!(readError || loadError || waiting)} onBeforeInputCapture={event => {
       if (!isFindInput(event.target) && (!isWriteAdmitted() || session.getSnapshot().downloading || !owned)) { event.preventDefault(); event.stopPropagation(); }
     }} onKeyDownCapture={event => {
       if (!isFindInput(event.target) && (!isWriteAdmitted() || session.getSnapshot().downloading || !owned)) { event.preventDefault(); event.stopPropagation(); }
@@ -316,10 +330,10 @@ function WordEditorSession({ doc, fullscreen, leading, trailing }: WordEditorPro
       requestAnimationFrame(() => { if (editor.current) setZoom(Math.round(editor.current.getZoom() * 100)); });
     }} className="word-viewport relative flex min-h-0 min-w-0 flex-1">
       {ready && comments && <ReviewTools editor={editor} source={session} author={wordAuthor} onChange={changed} disabled={blocked || !owned || state.downloading || mode === "viewing"} />}
-      {!ready && !firstPage && !loadError && placeholder}
-      {loadError && <div className="word-load-error" role="alert"><p>{/password|encrypt/i.test(loadError) ? "This document needs a password." : "This document could not be opened. It may be damaged or unsupported."}</p>{/password|encrypt/i.test(loadError) && <form onSubmit={event => { event.preventDefault(); setLoadError(null); setPassword(passwordInput); }}><Input className="text-foreground" type="password" autoFocus aria-label="Document password" value={passwordInput} onChange={event => setPasswordInput(event.target.value)} /><Button type="submit">Open</Button></form>}<Button variant="ghost" onClick={() => { void navigate({ to: "/$moduleId", params: { moduleId: doc.moduleId! } }); }}>Back to notes</Button></div>}
+      {!ready && !firstPage && !loadError && !readError && !waiting && placeholder}
       {findBar}
       {state.bytes && <div className="word-engine" inert={!ready} style={{ visibility: loadError || !ready && !firstPage ? "hidden" : undefined, pointerEvents: !ready ? "none" : undefined }}><DocxEditor key={`${doc.id}-${state.revision}-${password ?? ""}`} ref={attach} derivedFields={wordCaptionFields} author={wordAuthor} password={password} loadingIndicator={placeholder} onError={error => { if (!ready) setLoadError(error.message); }} onFontsLoaded={fontsLoaded} components={folioComponents} accessibleName={doc.name} documentBuffer={buffer} initialScrollTop={scroll.current} onScrollTopChange={value => { if (readyRef.current) { scroll.current = value; scrollPositions.set(doc.id, value); } }} onPrint={() => { void printPages(editor.current); }} mode={mode} onModeChange={setMode} showOutline={outline} outlineDepth="all" showRuler={ruler} onFindResultChange={onFindResultChange} onSelectionChange={store.update} showToolbar={false} showZoomControl={false} showPrintButton={false} autoOpenReviewSidebar={false} showReviewControls={false} initialZoom={fullscreen && fitWidth ? "fit-width" : zoom / 100} keyboardShortcuts="editor" readOnly={blocked || !owned || state.downloading} customContextMenuItems={[{ id: "update-toc", label: "Update table of contents" }]} onCustomContextAction={(id, range) => { if (id === "update-toc") updateTableOfContents(editor.current, range.from); }} onEditorViewReady={viewReady} onCanonicalHistory={changed} onCommentsChange={commentsChanged} /></div>}
+    </div>
     </div>
   </div></IntlProvider>;
 }

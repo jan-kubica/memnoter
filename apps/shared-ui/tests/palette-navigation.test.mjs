@@ -32,7 +32,7 @@ test("palette drills into a closed module and opens a heading with its caret", a
       const { paletteContent } = await import("/tests/browser/palette-content.js");
       window.saved = await paletteContent();
     });
-    const input = page.getByRole("combobox", { name: "Search modules and commands" });
+    const input = page.getByRole("combobox", { name: /^(Search modules and commands|Find a section)$/ });
     const options = page.getByRole("option");
     await page.keyboard.press("Meta+k");
     await options.filter({ hasText: "Algebra" }).hover();

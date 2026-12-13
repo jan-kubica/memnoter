@@ -22,18 +22,19 @@ export function ImageActionsMenu({ label, finalFocus, className, sideOffset, chi
 }
 
 /** Full-screen image viewer opened from "Open image full screen". */
-export function ImagePreviewDialog({ open, onOpenChange, src, alt, finalFocus, contentRef }: {
+export function ImagePreviewDialog({ open, onOpenChange, src, alt, imageClassName, finalFocus, contentRef }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   src: string | undefined;
   alt: string;
+  imageClassName?: string;
   finalFocus?: ComponentProps<typeof DialogContent>["finalFocus"];
   contentRef?: ComponentProps<typeof DialogContent>["ref"];
 }) {
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent ref={contentRef} className="image-preview-dialog h-dvh max-w-none overflow-hidden rounded-none p-4 pt-12 sm:max-w-none" finalFocus={finalFocus}>
       <DialogTitle className="sr-only">Image preview</DialogTitle>
-      <ImagePreview src={src} alt={alt} />
+      <ImagePreview imageClassName={imageClassName} src={src} alt={alt} />
     </DialogContent>
   </Dialog>;
 }

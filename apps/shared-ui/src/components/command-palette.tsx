@@ -6,6 +6,7 @@ import {
   Fragment,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,6 +20,7 @@ import { openDesktopWindow } from "@/lib/desktop-windows";
 import { IS_WINDOWS } from "@/lib/platform";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AppWindow, ArrowLeft, ArrowUpRight, FileText, Maximize, PanelLeft, Search, SquareChevronRight } from "lucide-react";
+import { MiddleTruncate } from "./middle-truncate";
 import { repeatsNoteLabel } from "./file-breadcrumb-parts";
 import { ToolButton } from "./ui/tool-button";
 import { useOpenModuleId } from "@/lib/open-module";
@@ -89,12 +91,31 @@ function useDebounced<T>(value: T, delay: number) {
   return debounced;
 }
 
+const matchClass = "rounded-sm bg-primary/20 text-inherit dark:bg-primary/30";
+
+// Commands match word prefixes, including keywords that may not be in the title.
+function CommandTitle({ title, query }: { title: string; query: string }) {
+  if (!query) return title;
+  const words = query.toLowerCase().split(/\s+/).sort((a, b) => b.length - a.length);
+  return title.split(/([\p{L}\p{N}]+)/u).map((part, i) => {
+    const prefix = i % 2 ? words.find(word => part.toLowerCase().startsWith(word)) : undefined;
+    return prefix ? <Fragment key={i}><mark className={matchClass}>{part.slice(0, prefix.length)}</mark>{part.slice(prefix.length)}</Fragment> : part;
+  });
+}
+
+function SectionTitle({ title, query }: { title: string; query: string }) {
+  if (!query) return title;
+  const start = title.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
+  if (start < 0) return title;
+  return <>{title.slice(0, start)}<mark className={matchClass}>{title.slice(start, start + query.length)}</mark>{title.slice(start + query.length)}</>;
+}
+
 function Marked({ text }: { text: string }) {
   return splitMarked(text).map((segment, index) =>
     segment.marked ? (
       <mark
         key={index}
-        className="rounded-sm bg-primary/20 text-inherit dark:bg-primary/30"
+        className={matchClass}
       >
         {segment.text}
       </mark>
@@ -423,12 +444,23 @@ export function CommandPalette() {
 
   useEffect(() => setActiveIndex(0), [itemsKey]);
 
-  useEffect(() => {
-    if (!active) return;
-    document
-      .getElementById(`${listId}-${active.key}`)
-      ?.scrollIntoView({ block: "nearest" });
-  }, [active, listId]);
+  useLayoutEffect(() => {
+    if (!open || !active) return;
+    const option = document.getElementById(`${listId}-${active.key}`);
+    option?.scrollIntoView({ block: "nearest" });
+    // A match at the end of a long name can otherwise sit behind the ellipsis.
+    const title = option?.querySelector<HTMLElement>("[data-result-title]");
+    if (!title) return;
+    const match = title.querySelector("mark");
+    if (match && title.scrollWidth > title.clientWidth) {
+      const bounds = title.getBoundingClientRect();
+      const hit = match.getBoundingClientRect();
+      if (hit.right > bounds.right || hit.left < bounds.left) {
+        title.scrollLeft += hit.left - bounds.left - Math.max(0, (bounds.width - hit.width) / 2);
+      }
+    }
+    return () => { title.scrollLeft = 0; };
+  }, [active, listId, open, trimmed]);
 
   const handleOpenChange = (next: boolean) => {
     if (next) restoreFocus.current = true;
@@ -555,7 +587,7 @@ export function CommandPalette() {
             aria-controls={listId}
             aria-autocomplete="list"
             aria-activedescendant={active && !actionsOpen ? optionId(active) : undefined}
-            aria-label="Search modules and commands"
+            aria-label={scope ? "Find a section" : "Search modules and commands"}
             className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             placeholder={scope ? "Find a section" : "Search modules and commands"}
             value={query}
@@ -575,6 +607,7 @@ export function CommandPalette() {
           id={listId}
           role="listbox"
           aria-label="Results"
+          aria-busy={isSearching}
           className="min-h-0 max-h-[min(24rem,60dvh)] overflow-y-auto p-1"
         >
           {groups.map((group) => (
@@ -597,9 +630,10 @@ export function CommandPalette() {
                   id={optionId(item)}
                   role="option"
                   aria-selected={item === active}
+                  aria-disabled={item.kind === "note" && staleNote ? true : undefined}
                   className={cn(
                     menuItemClass, item.kind !== "command" && "items-start",
-                    "cursor-default aria-selected:bg-accent aria-selected:text-accent-foreground",
+                    "cursor-default aria-disabled:opacity-50 aria-selected:bg-accent aria-selected:text-accent-foreground",
                   )}
                   // Keep focus, and so typing, in the input.
                   onMouseDown={(event) => event.preventDefault()}
@@ -612,11 +646,11 @@ export function CommandPalette() {
                     <>
                       <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                       <div className="min-w-0 flex-1">
-                        <div className="truncate" title={item.name}>
+                        <div data-result-title className="truncate" title={item.name}>
                           <Marked text={item.nameMarked ?? item.name} />
                         </div>
                         {item.snippet && (
-                          <div className="line-clamp-2 text-xs whitespace-normal text-muted-foreground">
+                          <div className="line-clamp-2 text-xs whitespace-normal wrap-anywhere text-muted-foreground">
                             <Marked text={item.snippet} />
                           </div>
                         )}
@@ -626,19 +660,22 @@ export function CommandPalette() {
                   ) : item.kind === "heading" ? (
                     <>
                       {headingNumberMap?.get(item.heading.pos) && <span className="shrink-0 tabular-nums text-muted-foreground">{headingNumberMap.get(item.heading.pos)}</span>}
-                      <span className="min-w-0 flex-1 truncate" title={item.heading.title}>{titleHtml?.has(item.heading.pos) ? <span dangerouslySetInnerHTML={{ __html: titleHtml.get(item.heading.pos)! }} /> : item.heading.title}
-                        {trimmed && item.heading.ancestors.length > 0 && <span className="block truncate text-xs text-muted-foreground">{item.heading.ancestors.map(heading => {
+                      <span className="min-w-0 flex-1">
+                        <span data-result-title className="block truncate [&_.katex]:text-[1em]" title={item.heading.title}>
+                          {titleHtml?.has(item.heading.pos) ? <span dangerouslySetInnerHTML={{ __html: titleHtml.get(item.heading.pos)! }} /> : <SectionTitle title={item.heading.title} query={trimmed} />}
+                        </span>
+                        {trimmed && item.heading.ancestors.length > 0 && <span className="block text-xs text-muted-foreground"><MiddleTruncate text={item.heading.ancestors.map(heading => {
                           const number = headingNumberMap?.get(heading.pos);
                           return number ? `${number} ${heading.title}` : heading.title;
-                        }).join(" / ")}</span>}
+                        }).join(" / ")} /></span>}
                       </span>
                       {item.hasChildren && <Kbd className={item === active ? undefined : "invisible"}>{formatKeys("Mod-Enter")}</Kbd>}
                     </>
                   ) : (
                     <>
                       {item.command.icon ? <item.command.icon /> : <SquareChevronRight />}
-                      <span className="min-w-0 flex-1 truncate" title={item.command.title}>
-                        {item.command.title}
+                      <span data-result-title className="min-w-0 flex-1 truncate" title={item.command.title}>
+                        <CommandTitle title={item.command.title} query={trimmed} />
                       </span>
                       {item.command.shortcut && (
                         <Kbd>
@@ -663,12 +700,12 @@ export function CommandPalette() {
             onHeading={pos => { setScope({ ...scope, parent: pos }); setQuery(""); setActiveIndex(0); }} />
             : null}
           {actions[0] && <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => runAction(0)}
-            className="flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1 whitespace-nowrap text-foreground hover:bg-accent">
+            className="flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1 whitespace-nowrap text-foreground hover:bg-accent focus-visible:outline-hidden focus-visible:inset-ring-2 focus-visible:inset-ring-ring">
             {actions[0].label.split(" ")[0]} <Kbd>{formatKeys(actions[0].keys)}</Kbd>
           </button>}
           <DropdownMenu open={actionsOpen && actions.length > 0} onOpenChange={setActionsOpen}>
             <DropdownMenuTrigger ref={actionsTrigger} disabled={!actions.length}
-              className="flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1 whitespace-nowrap hover:bg-accent aria-expanded:bg-accent disabled:opacity-50">
+              className="flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1 whitespace-nowrap hover:bg-accent aria-expanded:bg-accent focus-visible:outline-hidden focus-visible:inset-ring-2 focus-visible:inset-ring-ring disabled:opacity-50">
               Actions <Kbd>{formatKeys(action("palette.open").keys)}</Kbd>
             </DropdownMenuTrigger>
             <DropdownMenuContent side="top" align="end" aria-label="Actions" finalFocus={inputRef}>

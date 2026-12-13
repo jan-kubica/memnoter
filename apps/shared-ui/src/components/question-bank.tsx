@@ -77,8 +77,8 @@ function BankCrop({ moduleId, crop, alt, seam, disabled, onTrim, children }: { m
         {children}
       </ImageActionsMenu>
     </div>
-    <ImagePreviewDialog open={previewOpen} onOpenChange={setPreviewOpen} src={image?.src} alt={alt} />
-    {trimming && image && <CropDialog image={image} onCancel={() => setTrimming(false)} onSave={save} />}
+    <ImagePreviewDialog imageClassName="question-sheet-image" open={previewOpen} onOpenChange={setPreviewOpen} src={image?.src} alt={alt} />
+    {trimming && image && <CropDialog imageClassName="question-sheet-image" image={image} onCancel={() => setTrimming(false)} onSave={save} />}
   </figure>;
 }
 

@@ -1,3 +1,4 @@
+import { DocumentOpenState } from "../word-editor/document-open-state";
 import { toast } from "sonner";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPptxEditor, textClipboardParagraphs } from "@pptx-editor.dev/core/editor";
@@ -95,6 +96,7 @@ function PresentationSession({ doc, fullscreen, leading, trailing }: Props) {
     let cancelled = false;
     if (!state.bytes) return;
     if (session.serializer === serializer && loadedRevision.current === state.revision) { loadedBytes.current = state.bytes; return; }
+    setError(null);
     editor.commitComposition();
     editor.setMode("view"); setOwned(false); loadedBytes.current = null;
     const source = state.bytes;
@@ -176,6 +178,9 @@ function PresentationSession({ doc, fullscreen, leading, trailing }: Props) {
     presentStart: () => setPresenting("start"),
   };
   usePresentationCommands(editor, root, shortcutControls, presenting !== null);
+  const readError = !state.bytes && !state.downloading ? state.error : null;
+  const loadError = error || readError;
+  const opening = !opened && !loadError;
   const controls = <PresentationControls editor={editor} flushForDownload={() => session.flushForDownload()} present={from => setPresenting(from)} find={replace => shortcutControls.current[replace ? "replace" : "find"]()} beside={trailing} />;
   return <div ref={root} className="pptx-editor presentation-editor flex h-full min-h-0 min-w-0 flex-1 flex-col" data-document-id={doc.id} data-rail-open={railOpen} onCompositionStartCapture={() => { if (session.serializer === serializer) session.change(serializer); }} onPointerDownCapture={() => { interacting.current = true; activity.current = performance.now(); }} onKeyDownCapture={event => {
       activity.current = performance.now();
@@ -203,9 +208,13 @@ function PresentationSession({ doc, fullscreen, leading, trailing }: Props) {
     {history && createPortal(<PresentationHistory editor={editor} />, history)}
     {header ? createPortal(<>{leading}{controls}</>, header) : <div className="presentation-header">{!fullscreen && <PresentationHistory editor={editor} />}{leading}{!leading && <span className="min-w-0 flex-1 truncate text-sm">{doc.name}</span>}{controls}</div>}
     <PresentationToolbar editor={editor} />
-    {(error || state.error) && <p role="alert" className="px-3 py-1 text-sm text-destructive">{error ?? state.error}</p>}
-    {opened && !owned && state.bytes && session.serializer && session.serializer !== serializer && <p className="px-3 text-xs text-muted-foreground">Open for editing in another pane</p>}
-    <div className="presentation-body"><div className="pptx-rail presentation-rail-marker"><PresentationRailMenu editor={editor}><SlideRail editor={editor} close={() => setRailOpen(false)} /></PresentationRailMenu></div><div className="presentation-main">
+    {opened && !loadError && state.error && state.bytes && <p role="alert" className="max-h-24 overflow-auto px-3 py-1 text-sm text-destructive [overflow-wrap:anywhere]">{state.error}</p>}
+    {opened && !owned && state.bytes && session.serializer && session.serializer !== serializer && <p className="px-3 py-1 text-xs text-muted-foreground">Open for editing in another pane</p>}
+    <div className="relative flex min-h-0 min-w-0 flex-1">
+      {(loadError || opening) && <DocumentOpenState moduleId={doc.moduleId} showBack={!leading && (!!loadError || !doc.available)}
+        waiting={opening} retry={readError ? () => { void session.refresh(doc); } : undefined}
+        message={loadError || (!doc.available ? "Waiting for this presentation to download…" : "Opening presentation…")} />}
+    <div className="presentation-body" inert={!!loadError || opening}><div className="pptx-rail presentation-rail-marker"><PresentationRailMenu editor={editor}><SlideRail editor={editor} close={() => setRailOpen(false)} /></PresentationRailMenu></div><div className="presentation-main">
       <PresentationContextMenu editor={editor}><div ref={host} className="pptx-canvas presentation-canvas" onDragOver={event => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = "copy"; } }} onDrop={async event => {
         const image = [...event.dataTransfer.files].find(file => file.type.startsWith("image/"));
         if (!image || editor.snapshot().mode === "view") return;
@@ -220,6 +229,7 @@ function PresentationSession({ doc, fullscreen, leading, trailing }: Props) {
       <PresentationFind editor={editor} /><PresentationLinkEditor editor={editor} /><PresentationTableControls editor={editor} />
       <SpeakerNotes editor={editor} documentId={doc.id} navigation={<SlideNavigation editor={editor} railOpen={railOpen} toggleRail={() => setRailOpen(value => !value)} />} />
     </div></div>
+    </div>
     {presenting && <PresentationShow editor={editor} from={presenting} close={() => setPresenting(null)} />}
   </div>;
 }
