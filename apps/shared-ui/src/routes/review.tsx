@@ -1,3 +1,4 @@
+import { MiddleTruncate } from "@/components/middle-truncate";
 import { Kbd } from "@/components/ui/kbd";
 import { useEffect, useRef } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
@@ -101,12 +102,12 @@ function Review() {
         )}
         {error && (
           <div className="grid justify-items-center gap-2 text-center">
-            <p role="alert" className="text-sm text-destructive">{error}</p>
+            <p role="alert" className="min-w-0 text-sm text-destructive [overflow-wrap:anywhere]">{error}</p>
             {queue === null && <Button variant="secondary" onClick={session.refresh}>Retry</Button>}
           </div>
         )}
         {queue === null && !error && (
-          <p className="text-center text-muted-foreground">Loading cards…</p>
+          <p role="status" className="text-center text-muted-foreground">Loading cards…</p>
         )}
         {queue !== null && !card && (nextDueAt !== null || skipped === 0) && (
           <ReviewStatus nextDueAt={nextDueAt} now={now} reviewed={reviewed} incomplete={unindexed.length > 0}>
@@ -123,7 +124,7 @@ function Review() {
           <section className="min-w-0 py-7 sm:py-8" aria-label="Review card">
             {/* Where the card is written. */}
             {source.length > 0 && (
-              <p className="mb-8 truncate text-xs text-muted-foreground">{source.join(" / ")}</p>
+              <p className="mb-8 text-xs text-muted-foreground"><MiddleTruncate text={source.join(" / ")} /></p>
             )}
             <CardFace
               // A card graded and shown again starts with its clozes hidden.

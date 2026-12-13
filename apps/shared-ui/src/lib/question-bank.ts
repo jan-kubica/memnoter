@@ -17,14 +17,14 @@ export type Bank = {
 export type Target = { moduleId: string; questionId: string; partId: string };
 export const bankTarget = createStore<Target | null>(null);
 // A remembered destination outlives the PDF pane that was cropping into it.
-const activeCrops = createStore<{ moduleId: string }[]>([]);
-export function registerQuestionCrop(moduleId: string) {
-  const session = { moduleId };
+const activeCrops = createStore<{ moduleId: string; documentId: string }[]>([]);
+export function registerQuestionCrop(moduleId: string, documentId: string) {
+  const session = { moduleId, documentId };
   activeCrops.setState(active => [...active, session]);
   return () => { activeCrops.setState(active => active.filter(item => item !== session)); };
 }
-export function useQuestionCropping(moduleId: string) {
-  return useSelector(activeCrops, active => active.some(item => item.moduleId === moduleId));
+export function useQuestionCropping(moduleId: string, sourceId: string | undefined) {
+  return useSelector(activeCrops, active => active.some(item => item.moduleId === moduleId && item.documentId === sourceId));
 }
 
 const targetKey = (moduleId: string) => `bank-target:${moduleId}`;

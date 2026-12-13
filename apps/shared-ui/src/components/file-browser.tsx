@@ -23,7 +23,8 @@ import { addFilesLabel, receiveDocumentDrop, pickPdfs } from "@/components/add-p
 import { call, isNativeHost, isTauri } from "@/lib/backend";
 
 const rowClass = "@container/file-row flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm";
-const rowInteraction = "hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none";
+const rowFocus = "focus-visible:outline-hidden focus-visible:inset-ring-2 focus-visible:inset-ring-ring";
+const rowInteraction = `hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground ${rowFocus}`;
 const fileFoldersKey = [...documentsKey, "folders"];
 const folderFoldPrefix = "file-folders-collapsed:";
 const folderDropHighlight = "bg-primary/15";
@@ -129,7 +130,7 @@ const FileRowView = memo(function FileRowView({
         alternateOpen={alternateOpen && { label: alternateOpen.label, run: () => alternateOpen.run(doc) }}
         onMove={onMove} onNewFolder={onNewFolder}>
         <button ref={setNodeRef} type="button" draggable={false} aria-current={active || undefined} data-file-selected={selected || undefined}
-          className={`${rowClass} flex-1 select-none text-left focus-visible:outline-primary`}
+          className={`${rowClass} flex-1 select-none text-left ${rowFocus}`}
           onPointerDown={event => listeners?.onPointerDown?.(event)} onClick={event => {
             onSelect(event);
             if (!event.defaultPrevented) onOpen(doc);
@@ -186,7 +187,7 @@ const FolderRowView = memo(function FolderRowView({
       <FileRowActions name={folder.name} disabled={disabled} items={menuItems} folderDrop={isOver} highlight={isOver ? folderDropHighlight : undefined}>
         <button ref={setNodeRef} type="button" aria-expanded={open} onClick={() => onOpen(folder.id, !open)}
           onPointerDown={event => listeners?.onPointerDown?.(event)}
-          className={`${rowClass} flex-1 select-none text-left focus-visible:outline-primary ${isDragging ? "opacity-40" : ""}`}>
+          className={`${rowClass} flex-1 select-none text-left ${rowFocus} ${isDragging ? "opacity-40" : ""}`}>
           <FolderLabel folder={folder} open={open} />
         </button>
       </FileRowActions>
@@ -331,12 +332,18 @@ export function FileBrowser({
       next?.setAttribute("data-file-hovered", "");
       hoveredRow.current = next;
     };
+    // Tabbing away should not leave a second row and its actions highlighted.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Tab") clearRowHover();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("pointermove", updateHover, true);
     window.addEventListener("scroll", clearRowHover, true);
     window.addEventListener("pointercancel", clearRowHover, true);
     window.addEventListener("blur", clearRowHover);
     return () => {
       clearRowHover();
+      window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("pointermove", updateHover, true);
       window.removeEventListener("scroll", clearRowHover, true);
       window.removeEventListener("pointercancel", clearRowHover, true);

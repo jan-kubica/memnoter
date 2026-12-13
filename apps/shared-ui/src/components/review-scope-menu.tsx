@@ -18,13 +18,14 @@ export function ReviewScopeMenu({ page = "review", current }: { page?: ModuleSec
   const search = useSearch({ strict: false });
   const navigateSection = useModuleSectionNavigation();
   const selected = current ?? search.module;
+  const selectedModule = modules.find(module => module.id === selected);
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
           <Button variant="ghost" size="xs" className="-mr-[7px] -ml-1.5 inline-flex! min-w-0 max-w-[calc(100%+13px)]! gap-2.5 px-1.5 text-sm font-bold text-foreground" aria-label={`Select ${page} module`}>
-            <MiddleTruncate text={selected ? (modules.find((module) => module.id === selected)?.name || "Module") : "All modules"} />
+            <MiddleTruncate text={selectedModule ? selectedModule.name || "Untitled module" : selected ? "Module" : "All modules"} />
             <ChevronDown className="size-3 shrink-0" />
           </Button>
         }

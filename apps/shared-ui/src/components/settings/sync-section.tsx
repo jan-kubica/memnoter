@@ -149,7 +149,7 @@ const SignIn = () => {
 
       {step.kind === "code" && (
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="sync-code" className="block leading-snug">Code sent to {step.email}</Label>
+          <Label htmlFor="sync-code" className="block wrap-anywhere leading-snug">Code sent to {step.email}</Label>
           <Input
             id="sync-code"
             inputMode="numeric"
@@ -275,14 +275,14 @@ const SyncSection = () => {
   return (
     <section className="flex flex-col gap-3">
       <div className="flex flex-col items-start justify-between gap-3 @min-[24rem]:flex-row @min-[24rem]:gap-4">
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1">
           <h2 id={settingsCopy.sync.id} className="font-medium">{settingsCopy.sync.label}</h2>
-          <p className="text-sm text-muted-foreground">
+          <p className="wrap-anywhere text-sm text-muted-foreground">
             {status.account ? `Signed in as ${status.account.email}.` : settingsCopy.sync.description}
           </p>
           {status.account && (
             <p role={status.state === "error" ? "alert" : "status"}
-              className={status.state === "error" ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
+              className={status.state === "error" ? "wrap-anywhere whitespace-pre-line text-sm text-destructive" : "wrap-anywhere text-sm text-muted-foreground"}>
               {describe(status)}
             </p>
           )}
@@ -290,7 +290,7 @@ const SyncSection = () => {
         {status.account && (
           <div className="flex shrink-0 gap-2">
             {status.state === "error" && !status.signOutFailed && (
-              <Button variant="outline" size="sm" onClick={() => void retrySync()}>
+              <Button variant="outline" size="sm" disabled={signingOut} onClick={() => void retrySync()}>
                 Retry
               </Button>
             )}
@@ -320,7 +320,7 @@ const SyncSection = () => {
       {status.loaded && !status.account && <SignIn />}
       {status.account && !status.signOutFailed && status.ownershipUpgrade && (
         <div>
-          <Button variant="outline" size="sm" className="h-auto min-h-7 max-w-full whitespace-normal" onClick={() => setUpgrading(true)}>
+          <Button variant="outline" size="sm" className="h-auto min-h-7 max-w-full whitespace-normal" disabled={signingOut} onClick={() => setUpgrading(true)}>
             {status.ownershipUpgrade === "pending" ? "Resume PDF move upgrade…" : "Enable PDF moves between modules…"}
           </Button>
         </div>

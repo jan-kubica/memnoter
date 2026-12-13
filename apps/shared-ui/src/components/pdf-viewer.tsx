@@ -239,8 +239,8 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
   const [cropping, setCropping] = useState(false);
   const choosingQuestionCrop = bankEnabled && questionCropping && (selecting || cropping);
   useEffect(() => {
-    if (moduleId && choosingQuestionCrop) return registerQuestionCrop(moduleId);
-  }, [moduleId, choosingQuestionCrop]);
+    if (moduleId && choosingQuestionCrop) return registerQuestionCrop(moduleId, doc.id);
+  }, [moduleId, doc.id, choosingQuestionCrop]);
   const [quoteError, setQuoteError] = useState("");
   const pendingPdfQuote = pdfQuoteStore(quoteModuleId);
   const pending = useSelector(pendingPdfQuote, state => state);

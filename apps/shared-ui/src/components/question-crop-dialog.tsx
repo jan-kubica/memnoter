@@ -66,7 +66,7 @@ export function QuestionCropDialog({ moduleId, draft, onClose, onSaved }: { modu
   // A question from another PDF is only a target when picked here; otherwise the picker just offers one.
   const targetName = selected && (picked || selected.source === draft.sourcePdfFileId) ? selected.label : undefined;
   const save = async (choice: Choice) => {
-    if (busy) return;
+    if (busy || query.isLoading || query.error) return;
     setBusy(true); setError("");
     try {
       const bytes = [...new Uint8Array(await draft.blob.arrayBuffer())];
@@ -78,24 +78,24 @@ export function QuestionCropDialog({ moduleId, draft, onClose, onSaved }: { modu
   useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || (event.target as HTMLElement | null)?.closest("input, textarea, [contenteditable=true]")) return;
-      if (event.key === "Escape") { event.preventDefault(); if (picking) setPicking(false); else onClose(); return; }
+      if (event.key === "Escape") { event.preventDefault(); if (busy) return; if (picking) setPicking(false); else onClose(); return; }
       if (picking) return;
       const choice = options.find(o => o.key === event.key.toLowerCase());
-      if (choice && !query.isLoading) { event.preventDefault(); void save(choice); }
+      if (choice) { event.preventDefault(); void save(choice); }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   });
   return <section ref={bar} role="dialog" aria-label="Add crop to question bank" className="question-crop-bar absolute inset-x-3 bottom-3 z-40 mx-auto @container/crop flex max-h-[calc(100%-1.5rem)] max-w-3xl flex-wrap items-center gap-3 overflow-y-auto overscroll-contain rounded-xl floating-surface bg-popover p-2 text-popover-foreground shadow-lg">
-    <img src={draft.url} alt="Selected crop" className="h-12 w-16 shrink-0 rounded bg-white object-contain" />
+    <img src={draft.url} alt="Selected crop" className="question-sheet-image h-12 w-16 shrink-0 rounded bg-white object-contain" />
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 @max-[22rem]/crop:order-last @max-[22rem]/crop:basis-full">
       {list.length > 0 && <DropdownMenu open={picking} onOpenChange={setPicking} modal={false}>
-        <DropdownMenuTrigger render={<Button size="xs" variant="outline" className="max-w-full" />} aria-label={targetName ? `Target ${targetName}, change` : "Choose a question to add to"}>
+        <DropdownMenuTrigger disabled={busy} render={<Button size="xs" variant="outline" className="max-w-full" />} aria-label={targetName ? `Target ${targetName}, change` : "Choose a question to add to"}>
           {targetName ? <MiddleTruncate text={targetName} /> : <span className="truncate text-muted-foreground">Add to…</span>}
           <ChevronsUpDown className="size-3 opacity-60" />
         </DropdownMenuTrigger>
         <DropdownMenuContent anchor={bar} side="top" align="center" aria-labelledby={undefined} aria-label="Choose where crops go" className="question-crop-target-menu max-h-[min(14rem,var(--available-height))] data-open:animate-none data-closed:animate-none">
-          {list.map(item => <DropdownMenuItem key={`${item.questionId}:${item.partId}`} style={{ paddingInlineStart: item.depth ? Math.min(6 + item.depth * 12, 72) : undefined }} aria-current={item === selected} className="justify-between aria-[current=true]:bg-accent aria-[current=true]:text-accent-foreground" onClick={() => { setBankTarget({ moduleId, questionId: item.questionId, partId: item.partId }); setPicked(true); }}>
+          {list.map(item => <DropdownMenuItem key={`${item.questionId}:${item.partId}`} style={{ paddingInlineStart: item.depth ? Math.min(6 + item.depth * 12, 72) : undefined }} aria-current={!!targetName && item === selected} className="justify-between aria-[current=true]:bg-accent aria-[current=true]:text-accent-foreground" onClick={() => { setBankTarget({ moduleId, questionId: item.questionId, partId: item.partId }); setPicked(true); }}>
             <span className="min-w-0 truncate">{item.label}</span>
             {item.depth === 0 && <span className="min-w-0 truncate text-xs font-normal text-muted-foreground">{sourceName(item.source)}</span>}
           </DropdownMenuItem>)}
@@ -110,6 +110,8 @@ export function QuestionCropDialog({ moduleId, draft, onClose, onSaved }: { modu
       ))}
       {(error || query.error) && <p role="alert" className="w-full px-2 text-xs text-destructive [overflow-wrap:anywhere]">{error || query.error?.message}</p>}
     </div>
-    <Button size="xs" variant="ghost" className="text-muted-foreground @max-[22rem]/crop:ml-auto" disabled={busy} onClick={onClose}>Discard{!isNativeHost() && <Kbd>Esc</Kbd>}</Button>
+    <Button size="xs" variant="ghost" className="text-muted-foreground @max-[22rem]/crop:ml-auto" disabled={busy} onClick={onClose}>
+      {busy ? <span role="status">Saving…</span> : <>Discard{!isNativeHost() && <Kbd>Esc</Kbd>}</>}
+    </Button>
   </section>;
 }

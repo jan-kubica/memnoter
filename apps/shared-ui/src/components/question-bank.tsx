@@ -238,7 +238,8 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
     return () => setWorksheetOpen(moduleId, null);
   }, [moduleId, worksheetOpen, closeWorksheet]);
   const target = useBankTarget(moduleId, bank);
-  const choosingCrop = useQuestionCropping(moduleId);
+  const targetRevision = target && bank?.questions[target.questionId]?.revisionId;
+  const choosingCrop = useQuestionCropping(moduleId, targetRevision ? questionSource(bank?.revisions[targetRevision]) : undefined);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [reordering, setReordering] = useState(false);
   const [reorderFolds, setReorderFolds] = useState<Record<string, boolean>>({});

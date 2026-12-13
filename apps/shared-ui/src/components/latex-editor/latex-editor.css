@@ -1,7 +1,20 @@
 .latex-editor { container-type: inline-size; }
-.latex-toolbar > div { display: flex; align-items: center; }
+.latex-toolbar > div { display: flex; align-items: center; gap: 4px; }
+@container (max-width: 900px) {
+  .latex-editor .latex-toolbar { column-gap: .75rem; }
+}
+@container (max-width: 680px) {
+  .latex-editor .latex-toolbar { column-gap: .5rem; }
+}
 .latex-preview .pdf-reader-tools { display: none; }
-.latex-splitter { background: color-mix(in srgb, var(--muted) 65%, var(--background)); }
+/* The draggable area stays wider than the visible rail, like Slides. */
+.latex-splitter::before { content: ""; position: absolute; inset: 0 -2px; }
+.latex-splitter:is(:hover, :focus-visible, :active)::after {
+  content: "";
+  position: absolute;
+  inset: 0 1px;
+  background: var(--primary);
+}
 .latex-source .cm-tooltip-autocomplete { padding: 4px; border-radius: 12px; }
 .latex-source .cm-tooltip-autocomplete > ul { max-height: 256px; font: 13px/24px var(--font-sans); }
 .latex-source .cm-tooltip-autocomplete > ul > li { height: 28px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; }
@@ -29,7 +42,8 @@
 }
 
 @container (max-width: 420px) {
-  .latex-editor .latex-toolbar { column-gap: .5rem; padding-inline: .375rem; }
+  .latex-editor .latex-toolbar { padding-inline: .375rem; }
+  .latex-editor .latex-reader-header { gap: .25rem; padding-inline: .375rem; }
   .latex-editor .latex-toolbar > div { gap: .125rem; }
   .latex-source { padding-right: 2.5rem; }
   .latex-editor .toc-popup { --toc-panel-width: calc(100cqw - 3rem); }
@@ -79,3 +93,11 @@
   background: var(--destructive);
 }
 .latex-source .cm-diagnostic-warning::before { background: #b88922; }
+
+.latex-editor .latex-source .cm-tooltip-autocomplete ul li:is(:hover, [aria-selected="true"]) {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.latex-editor .latex-source .cm-tooltip-autocomplete ul li:is(:hover, [aria-selected="true"]) .cm-completionDetail {
+  color: inherit;
+}

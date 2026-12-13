@@ -117,11 +117,11 @@ export function CardFace({
 }) {
   if (kind === "occlusion") {
     const pair = validatedOcclusionPair(front, back);
-    if (!pair) return <p role="alert">This image card has invalid masks. Open its note to repair it.</p>;
+    if (!pair) return <p role="alert" className="text-sm text-destructive">This image card has invalid masks. Open its note to repair it.</p>;
     const face = pair[revealed ? 1 : 0];
     return imageSrc ? <OcclusionImage face={face} src={imageSrc} /> : <OcclusionReview key={face.fileId} face={face} onReady={onImageReady} />;
   }
-  if (!Array.isArray(front) || !Array.isArray(back)) return <p role="alert">This card has an unsupported payload. Open its note to repair it.</p>;
+  if (!Array.isArray(front) || !Array.isArray(back)) return <p role="alert" className="text-sm text-destructive">This card has an unsupported payload. Open its note to repair it.</p>;
   const text = "card-face min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-xl leading-relaxed sm:text-2xl";
   switch (kind) {
     case "list":
@@ -177,8 +177,8 @@ function OcclusionReview({ face, onReady }: { face: OcclusionFace; onReady?: (re
     });
     return () => { active = false; };
   }, [face.fileId, syncedFiles, loaded]);
-  if (asset?.fileId !== face.fileId) return <p role="status">Loading image…</p>;
-  if (asset.failed || face.version !== 1) return <p role="alert">Image unavailable. Open the source note to check or remove the image.</p>;
+  if (asset?.fileId !== face.fileId) return <p role="status" className="text-sm text-muted-foreground">Loading image…</p>;
+  if (asset.failed || face.version !== 1) return <p role="alert" className="text-sm text-destructive">Image unavailable. Open the source note to check or remove the image.</p>;
   return <OcclusionImage face={face} src={asset.src!} onLoad={() => setLoaded(true)} onError={() => {
     setLoaded(false);
     setAsset({ fileId: face.fileId, failed: true });

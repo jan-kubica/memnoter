@@ -132,6 +132,8 @@ test('PDF crops create nested revisioned questions through the gated real core a
     await dialog.getByRole('button', { name: /^Question 1\b/ }).waitFor();
     assert.equal(await dialog.getByRole('button', { name: /^(Add to |Part |Sub-part )/ }).count(), 0);
     await chooseTarget.click();
+    await destinations.waitFor();
+    assert.equal(await destinations.locator('[aria-current="true"]').count(), 0, "another PDF has no suggested destination");
     await destinations.getByRole('menuitem', { name: 'Quantum mechanics Motion', exact: true }).click();
     await dialog.getByRole('button', { name: /^Add to Quantum mechanics\b/ }).waitFor();
     await dialog.getByRole('button', { name: /^Discard/ }).click();

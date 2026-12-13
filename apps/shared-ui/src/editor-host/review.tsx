@@ -66,23 +66,25 @@ function ReviewHost() {
     });
   }, [state, card, counts, now, preview, revealed]);
   const source = card ? [...(scope ? [] : [card.moduleName || "Untitled module"]), ...card.section] : [];
-  return <main key={card ? `${card.id}:${card.reps}` : 'waiting'} className="review-scroll-container p-8 [overflow-wrap:anywhere]">
-    {state.error && <p role="alert" className="mb-2 text-center text-sm text-destructive">{state.error}</p>}
-    {state.error && state.queue === null && <Button variant="secondary" onClick={session.refresh}>Retry</Button>}
+  return <main key={card ? `${card.id}:${card.reps}` : 'waiting'} className="review-scroll-container p-4 sm:p-8 [overflow-wrap:anywhere]">
+    {state.error && <div className="mb-5 grid justify-items-center gap-2 text-center">
+      <p role="alert" className="text-sm text-destructive">{state.error}</p>
+      {state.queue === null && <Button variant="secondary" className="min-h-11" onClick={session.refresh}>Retry</Button>}
+    </div>}
     {state.unindexed.length > 0 && (
       <div className="mb-5">
         <UnindexedNotes notes={state.unindexed} onOpen={moduleId => postNativeEvent("openModule", { moduleId })} />
       </div>
     )}
-    {!card && state.skipped > 0 && <Button variant="secondary" onClick={session.retrySkipped}>Retry skipped cards ({state.skipped})</Button>}
     {card ? <>
       {source.length > 0 && <p className="mb-8 text-xs text-muted-foreground">{source.join(" / ")}</p>}
       <CardFace kind={card.kind} front={card.front} back={card.back} revealed={revealed} revealedSteps={state.revealedSteps} onImageReady={ready => session.setImageReady(card, ready)} />
-      {!state.cardReady && <Button variant="secondary" onClick={session.skipImage}>Skip this card</Button>}
+      {!state.cardReady && <Button variant="secondary" className="mt-5 min-h-11 w-full" onClick={session.skipImage}>Skip this card</Button>}
     </>
       : (state.loading || state.queue === null) && !state.error ? <p role="status" className="text-center text-muted-foreground">Loading cards…</p>
       : state.queue === null || (state.nextDueAt === null && state.skipped > 0) ? null
       : <ReviewStatus nextDueAt={state.nextDueAt} now={now} reviewed={state.reviewed} incomplete={state.unindexed.length > 0} />}
+    {!card && state.skipped > 0 && <Button className="mt-5 min-h-11 w-full" variant="secondary" onClick={session.retrySkipped}>Retry skipped cards ({state.skipped})</Button>}
   </main>;
 }
 createRoot(document.getElementById("root")!).render(<ReviewHost />);

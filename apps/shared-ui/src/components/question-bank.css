@@ -39,7 +39,7 @@
   --question-paper-brightness: 1;
   --question-paper-seam: rgb(0 0 0 / 9%);
 }
-.dark .question-bank-page {
+.dark .question-bank-page, .dark .question-crop-bar {
   --question-paper: #e8e8e8;
   --question-paper-brightness: 0.91;
 }
@@ -102,7 +102,7 @@
   display: flow-root;
   overflow: clip;
 }
-.question-sheet-image { filter: brightness(var(--question-paper-brightness)); }
+.question-sheet-image { filter: brightness(var(--question-paper-brightness, 1)); }
 .question-sheet-note {
   padding-block: 5px;
   color: #555;

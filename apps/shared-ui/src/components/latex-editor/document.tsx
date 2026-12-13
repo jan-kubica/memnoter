@@ -97,8 +97,8 @@ export function LatexDocument({ doc, leading, trailing, fullscreen }: ComponentP
   }, [session, model]);
   if (error || !model) {
     const problem = error ?? snapshot.error;
-    return <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 px-3">
+    return <div className="latex-editor flex h-full min-h-0 flex-col">
+      <header className="latex-reader-header flex min-h-10 shrink-0 items-center gap-2 px-3">
         {leading ?? <ToolButton label="Back to files" onClick={() => { void navigate({ to: "/files" }); }}><ArrowLeft /></ToolButton>}
         <span className="flex-1" />
         {trailing}

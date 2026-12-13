@@ -102,7 +102,8 @@ const ModuleMenu = ({ name, moduleId, children }: { name: string; moduleId: stri
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger
             render={
-              <SidebarMenuAction ref={trigger} showOnHover aria-label={`Actions for ${name}`} />
+              <SidebarMenuAction ref={trigger} aria-label={`Actions for ${name}`}
+                className="pointer-fine:opacity-0 peer-hover/module-row:opacity-100 peer-focus-visible/module-row:opacity-100 peer-has-[:focus-visible]/module-row:opacity-100 hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 any-pointer-coarse:opacity-100" />
             }
           >
             <Ellipsis />
@@ -141,7 +142,7 @@ function ModuleEntry({ module, isActive }: { module: Module; isActive: boolean }
   useEffect(() => { if (isActive) setExpanded(true); }, [isActive]);
 
   return <ModuleMenu moduleId={module.id} name={module.name}>
-    <div className="relative">
+    <div className="peer/module-row relative">
     <button type="button" aria-label={`${expanded ? "Collapse" : "Expand"} sections of ${module.name}`}
       aria-expanded={expanded} aria-controls={expanded ? sectionsId : undefined}
       className="absolute top-1 left-0 z-10 flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-ring"
@@ -248,7 +249,7 @@ const AppSidebar = () => {
                   return showSections && !preview
                     ? <ModuleEntry key={module.id} module={module} isActive={isActive} />
                     : <ModuleMenu key={module.id} moduleId={module.id} name={module.name}>
-                      <SidebarMenuButton isActive={isActive} render={<Link to="/$moduleId" params={{ moduleId: module.id }} />}>
+                      <SidebarMenuButton className="peer/module-row" isActive={isActive} render={<Link to="/$moduleId" params={{ moduleId: module.id }} />}>
                         <MiddleTruncate text={module.name} />
                       </SidebarMenuButton>
                     </ModuleMenu>;
