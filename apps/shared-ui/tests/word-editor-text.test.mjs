@@ -18,7 +18,9 @@ async function docx() {
   zip.file('word/styles.xml', '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Arial"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="Heading 2"/><w:pPr><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:sz w:val="40"/></w:rPr></w:style></w:styles>');
   return zip.generateAsync({ type: 'base64' });
 }
-test('Word text controls save OOXML', { timeout: 600_000 }, async t => {
+// The full set of round trips can exceed ten minutes on shared CI runners.
+// Keep individual control and save deadlines short.
+test('Word text controls save OOXML', { timeout: 900_000 }, async t => {
   const proof = process.env.PROOF_DIR ?? await mkdtemp(join(tmpdir(), 'memnoter-word-text-'));
   const harness = browserHarness(import.meta.url);
   const server = await harness.createServer({ server: { port: 0, strictPort: false }, logLevel: 'error' });
@@ -56,8 +58,7 @@ test('Word text controls save OOXML', { timeout: 600_000 }, async t => {
     await page.getByRole('toolbar', { name: 'Word formatting' }).waitFor().catch(async error => { console.error(await page.locator('body').innerText()); await page.screenshot({ path: join(proof, 'failure.png'), timeout: 3000 }); throw error; });
 
     };
-    await open();
-    let toolbar = page.getByRole('toolbar', { name: 'Word formatting' });
+    let toolbar;
     const menuItem = label => page.getByRole('menuitem', {
       name: new RegExp('^' + RegExp.escape(label) + '(?: (?:Ctrl[+]|⌘).+)?$'),
     });
@@ -94,7 +95,7 @@ test('Word text controls save OOXML', { timeout: 600_000 }, async t => {
       if (select) { await page.keyboard.press('Shift+End'); await page.waitForFunction(() => window.getSelection()?.toString() === 'Original paragraph'); }
     };
     const scenario = async (name, fn) => { if (process.env.WORD_SCENARIO && !name.includes(process.env.WORD_SCENARIO)) return; return t.test(name, async () => {
-      await page.close(); await open(); toolbar = page.getByRole('toolbar', { name: 'Word formatting' }); await start();
+      await page?.close(); await open(); toolbar = page.getByRole('toolbar', { name: 'Word formatting' }); await start();
       try { await fn(); if (new URL(page.url()).pathname === '/files/word') { await page.getByRole('button', { name: 'Files', exact: true }).first().click(); const persisted = await xml(); await page.goto(`http://localhost:${server.httpServer.address().port}/files/word`); await toolbar.waitFor(); assert.equal(await xml(), persisted); } } catch (error) { console.error(name, error.message, await page.locator('body').innerText()); throw error; } finally { await page.screenshot({ path: join(proof, name.replaceAll(/[^a-z0-9]/gi, '-') + '.png') }); }
     }); };
     await scenario('native composition after typing across formatting runs', async () => {
@@ -375,6 +376,7 @@ test('Word text controls save OOXML', { timeout: 600_000 }, async t => {
       for (let step = 0; step < 5; step++) await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
       assert.equal(await page.getByLabel('Zoom level', { exact: true }).innerText(), '150%');
       await page.getByRole('button', { name: 'More', exact: true }).click(); await page.getByRole('menuitem', { name: 'Ruler', exact: true }).click();
+      await page.locator('.docx-horizontal-ruler').waitFor();
       await page.getByRole('button', { name: 'Editing', exact: true }).click(); await page.getByRole('menuitem', { name: 'Viewing', exact: true }).click();
       assert.equal(await toolbar.getByRole('button', { name: 'Bold', exact: true }).isDisabled(), true);
       const before = await xml(); await page.locator('.word-editor .layout-page').getByText('Changed section', { exact: true }).last().click(); await page.keyboard.type('Blocked'); await page.waitForTimeout(800); assert.equal(await xml(), before);

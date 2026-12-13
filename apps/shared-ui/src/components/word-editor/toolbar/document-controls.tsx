@@ -63,7 +63,11 @@ export function WordDocumentControls(props: WordControlsProps & { beside?: React
     <MenuItem key={label} label={label} icon={icon} action={action} checked={checked} hint={hint} />
   );
   return (
-    <WordFocus value={() => editor.current?.getEditorRef()?.getActiveView()?.dom ?? false}>
+    <WordFocus value={() => {
+      // An exiting menu must not move focus out of the next menu or dialog.
+      if (document.querySelector('[data-slot="dropdown-menu-content"][data-open], [role="dialog"][data-open]')) return false;
+      return editor.current?.getEditorRef()?.getActiveView()?.dom ?? false;
+    }}>
       <div className="flex shrink-0 items-center gap-1" aria-label="Document controls">
         {props.paneHistory && <WordHistory {...props} />}
         <Menu
@@ -87,7 +91,7 @@ export function WordDocumentControls(props: WordControlsProps & { beside?: React
           {item("Find", Search, () => editor.current?.openFind(), undefined, wordKeys.find)}
           <MenuItem label="Find and replace" icon={Replace} action={() => editor.current?.openReplace()} disabled={disabled || mode === "viewing"} hint={wordKeys.replace} />
           {item("Outline", ListTree, () => setOutline(!outline), outline)}
-          {item("Ruler", Ruler, () => setRuler(!ruler), ruler)}
+          {mode !== "viewing" && item("Ruler", Ruler, () => setRuler(!ruler), ruler)}
           <DropdownMenuSeparator />
           {props.zoomInMenu && <div className="flex items-center gap-1 px-1.5 py-1">
             <Search aria-hidden="true" className="size-3.5 shrink-0" />
