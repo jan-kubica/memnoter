@@ -45,8 +45,9 @@
   visibility: hidden;
 }
 
-/* Worksheet previews can be unresolved when their answer editor first mounts. */
-[data-worksheet-answer] .note-image-block[data-drawing][data-loading] {
+/* An unresolved preview has no intrinsic width. Reserve its saved bounds so
+   the absolutely positioned progress indicator stays visible. */
+.note-image-block[data-drawing][data-loading] {
     width: var(--drawing-width, 16rem);
     aspect-ratio: var(--drawing-ratio, 8 / 3);
     min-height: 0;

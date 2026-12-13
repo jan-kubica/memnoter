@@ -168,6 +168,9 @@ test("Files keeps empty module headings hidden and moves a selected PDF batch vi
     await page.goto(url);
     const section = name => page.getByRole("region", { name, exact: true });
     const row = (name, title) => section(name).getByRole("button").filter({ has: page.getByText(title, { exact: true }) });
+    // The database can report the new order while the optimistic rows are
+    // still refreshing and the drag sensor is releasing its click capture.
+    const waitForMove = () => page.locator('button[aria-label="New folder"]:enabled').first().waitFor();
     const selectBatch = async name => {
       await row(name, "Introduction").click({ modifiers: ["Shift"] });
       await row(name, "Review").click({ modifiers: ["Shift"] });
@@ -200,7 +203,9 @@ test("Files keeps empty module headings hidden and moves a selected PDF batch vi
     await selectBatch("Geometry");
     await drag(row("Geometry", "Review"), row("Statistics", "Practice"), .25);
     await expectOrder(target, [first, second, anchor]);
+    await waitForMove();
     await row("Statistics", "Introduction").waitFor();
+    await row("Statistics", "Introduction").hover();
     await row("Statistics", "Introduction").click();
     await page.getByRole("button", { name: "Close preview" }).waitFor();
     await row("Statistics", "Introduction").click({ button: "right" });
@@ -247,6 +252,7 @@ test("Files keeps empty module headings hidden and moves a selected PDF batch vi
     await page.locator("[data-file-drop-indicator]").waitFor();
     await page.mouse.up();
     await expectOrder(null, [last, first]);
+    await waitForMove();
     await page.reload();
     await row("Unassigned", "Extra 17").waitFor();
   } finally {
