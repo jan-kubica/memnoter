@@ -78,6 +78,11 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState("");
   const finished = attempt?.finished === true;
+  const requestFinish = () => {
+    if (finished || finishing) return;
+    setFinishError("");
+    setConfirmFinish(true);
+  };
   const finish = async () => {
     if (finishing) return;
     setFinishing(true); setFinishError("");
@@ -89,7 +94,7 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
       }
       await answers.finish();
       onBack();
-    } catch (cause) { setFinishError(String(cause)); }
+    } catch (cause) { setFinishError(cause instanceof Error ? cause.message : String(cause)); }
     finally { setFinishing(false); }
   };
   const close = () => { void answers.flush(); onBack(); };
@@ -160,8 +165,8 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
     if (scroller) questionScroll.current.set(currentIndex, pendingScroll.current ?? scroller.scrollTop);
   };
   useLayoutEffect(() => () => lastScroll.current(), []);
-  const actions = useRef({ close, goToQuestion, finish: () => setConfirmFinish(true), retry: () => { void answers.flush(); } });
-  actions.current = { close, goToQuestion, finish: () => { if (!finished) setConfirmFinish(true); }, retry: () => { void answers.flush(); } };
+  const actions = useRef({ close, goToQuestion, finish: requestFinish, retry: () => { void answers.flush(); } });
+  actions.current = { close, goToQuestion, finish: requestFinish, retry: () => { void answers.flush(); } };
   useEffect(() => {
     if (!isNativeHost() || !nativeToolbar) return;
     const back = () => actions.current.close();
@@ -243,7 +248,7 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
           </DropdownMenu>}
         <IconTooltip label="Next question"><Button size="icon-xs" variant="ghost" aria-label="Next question" disabled={currentIndex + 1 >= questionCount} onClick={() => goToQuestion(currentIndex + 1)}><ChevronRight /></Button></IconTooltip>
       </nav>}
-      {!finished && <Button size="xs" className="ml-1 rounded-full px-3" disabled={finishing} onClick={() => setConfirmFinish(true)}>Finish</Button>}
+      {!finished && <Button size="xs" className="ml-1 rounded-full px-3" disabled={finishing} onClick={requestFinish}>Finish</Button>}
     </div>, slots.actions)}
     <header className="space-y-2 empty:hidden">
       {answers.error && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{answers.error} Your draft is retained.</p>}

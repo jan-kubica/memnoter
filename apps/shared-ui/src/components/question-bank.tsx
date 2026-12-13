@@ -9,7 +9,7 @@ import { ChevronRight, ArrowDown, ArrowUp, ArrowUpDown, Crop, FilePlus2, Maximiz
 import { DndContext, DragOverlay, MeasuringStrategy, PointerSensor, useDndContext, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import { call, isNativeHost, postNativeEvent } from "@/lib/backend";
 import { QuestionCropImage } from "./question-crop-image";
-import { nextPartLabel, partStyleLabel, partStyleOf, PART_STYLES, type PartStyle, questionLabel, questionSource, setBankTarget, useBankTarget, partOutline, useBank, useBankEdit, type BankEdit, type Bank } from "@/lib/question-bank";
+import { nextPartLabel, partStyleLabel, partStyleOf, PART_STYLES, type PartStyle, questionLabel, questionSource, setBankTarget, useBankTarget, useQuestionCropping, partOutline, useBank, useBankEdit, type BankEdit, type Bank } from "@/lib/question-bank";
 import { cn } from "@/lib/utils";
 import { CropDialog, type Crop as CropBox } from "./image-crop-dialog";
 import type { WorksheetCrop } from "@/lib/worksheets";
@@ -238,6 +238,7 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
     return () => setWorksheetOpen(moduleId, null);
   }, [moduleId, worksheetOpen, closeWorksheet]);
   const target = useBankTarget(moduleId, bank);
+  const choosingCrop = useQuestionCropping(moduleId);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [reordering, setReordering] = useState(false);
   const [reorderFolds, setReorderFolds] = useState<Record<string, boolean>>({});
@@ -663,7 +664,7 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
                 onSave={text => { setRenaming(null); const trimmed = text.trim(); const pin = { questionId: qid, expectedRevisionId: question.revisionId };
                   if (root) { if (trimmed && trimmed !== label) void run({ kind: "renameQuestion", ...pin, title: trimmed }); }
                   else if (trimmed && trimmed !== own(revision.parts[part.id].label)) void run({ kind: "renamePart", ...pin, partId: part.id, label: trimmed }); }}
-                aria-label={`Add next crops to ${part.label}`} aria-pressed={current} className={cn(layout.labelClass, "-mx-1 rounded-sm px-1", current && (root || reordering ? "bg-primary/20 text-foreground" : "underline underline-offset-4"))} onClick={() => setBankTarget({ moduleId, questionId: qid, partId: part.id })}>{root ? label : own(revision.parts[part.id].label)}</EditableLabel>
+                aria-label={`Add next crops to ${part.label}`} aria-pressed={current} className={cn(layout.labelClass, "-mx-1 rounded-sm px-1", choosingCrop && current && "bg-primary/20 text-foreground")} onClick={() => setBankTarget({ moduleId, questionId: qid, partId: part.id })}>{root ? label : own(revision.parts[part.id].label)}</EditableLabel>
               {parts > 0 && (reordering || folded) && <button type="button" disabled={!!dragging} aria-label={`${folded ? "Show" : "Hide"} parts of ${part.label}`} aria-expanded={!folded} className={questionPartCountClass} onClick={() => toggle(key)}>{parts} {parts === 1 ? "part" : "parts"}</button>}
             </BankRow>
             <div className={layout.contentClass}>

@@ -27,12 +27,12 @@ import { SidebarGroupAction } from "./ui/sidebar";
 import { useCommand, registerCommand } from "@/lib/commands";
 import { IconTooltip } from "./icon-tooltip";
 
-export function CreateModuleButton({ onNewFolder }: { onNewFolder?: () => void }) {
+export function CreateModuleButton({ onNewFolder, folderPending }: { onNewFolder?: () => void; folderPending?: boolean }) {
   return <DropdownMenu>
     <IconTooltip label="New module" hint={formatKeys(action("module.new").keys)} side="right"><DropdownMenuTrigger render={<SidebarGroupAction aria-label="Add module" className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100" />}><Plus className="size-3" /></DropdownMenuTrigger></IconTooltip>
     <DropdownMenuContent side="right">
       <DropdownMenuItem onClick={() => window.dispatchEvent(new Event(NEW_MODULE_EVENT))}><Plus />New module</DropdownMenuItem>
-      {onNewFolder && <DropdownMenuItem onClick={onNewFolder}><FolderPlus />New folder</DropdownMenuItem>}
+      {onNewFolder && <DropdownMenuItem disabled={folderPending} onClick={onNewFolder}><FolderPlus />New folder</DropdownMenuItem>}
       {capabilities.folderImport && <DropdownMenuItem onClick={() => window.dispatchEvent(new Event(IMPORT_ANKI_EVENT))}><Layers />Import Anki deck…</DropdownMenuItem>}
       {capabilities.folderImport && <DropdownMenuItem onClick={() => window.dispatchEvent(new Event(IMPORT_FOLDER_EVENT))}><FolderUp />Import folder…</DropdownMenuItem>}
     </DropdownMenuContent>

@@ -30,7 +30,7 @@
 .word-editor .folio-root { min-width: 0; --doc-primary: var(--primary); --doc-primary-foreground: var(--primary-foreground); --doc-text-subtle: var(--muted-foreground); --doc-comment-bg: #fff2b3; --doc-comment-active-bg: #ffe38a; }
 .word-editor .layout-page { background: #fff !important; color: #000; box-shadow: 0 2px 12px #00000024, 0 1px 3px #00000014; color-scheme: light; }
 .word-editor .layout-page [contenteditable=true], .word-editor .layout-page .ProseMirror { caret-color: #111 !important; }
-.word-editor .layout-page ::selection { background: #b4d5ff !important; }
+.word-editor .layout-page ::selection { background: var(--doc-selection) !important; }
 /* Folio paints both the hover band and its ::after hint on the empty slot. */
 .word-editor .paged-editor__pages:not(.paged-editor--hf-editing) :is(.layout-page-header, .layout-page-footer):empty {
   opacity: 0;
@@ -172,8 +172,8 @@
 .word-editor .folio-outline-item[data-depth="0"] { padding-inline-start: 8px; }
 .word-editor .folio-outline-item:is(:hover, :focus-visible) { background: color-mix(in oklch, var(--foreground) 10%, transparent); }
 .word-editor .folio-outline-item--active::before { display: none; }
-.word-editor .folio-outline-item--active { background: color-mix(in oklch, var(--word-primary) 22%, transparent); font-weight: 500; }
-.word-editor .folio-outline-item--active:is(:hover, :focus-visible) { background: color-mix(in oklch, var(--word-primary) 30%, transparent); }
+.word-editor .folio-outline-item--active { background: color-mix(in oklch, var(--control-accent) 22%, transparent); font-weight: 500; }
+.word-editor .folio-outline-item--active:is(:hover, :focus-visible) { background: color-mix(in oklch, var(--control-accent) 30%, transparent); }
 .word-review-tools {
   position: absolute;
   inset: 8px 0 auto;
@@ -276,6 +276,10 @@
 }
 .word-editor .layout-table[data-word-resize-edge="left"]::after {
   box-shadow: inset 2px 0 var(--word-primary);
+}
+/* The active drag already has a fixed guide. Suppress any other edge under it. */
+body:has(> [data-resizing-table]) .word-editor .layout-table > :is(.layout-table-resize-handle, .layout-table-edge-handle-right, .layout-table-row-resize-handle, .layout-table-edge-handle-bottom):hover::after {
+  content: none;
 }
 .word-editor .paged-editor--readonly .layout-table::before,
 .word-editor .paged-editor--readonly .layout-table::after { content: none; }

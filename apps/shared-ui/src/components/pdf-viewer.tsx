@@ -3,7 +3,7 @@ import { PdfPageFailure, usePdfPageRequests } from "./pdf-page-requests";
 import { PDF_CANVAS_MARGIN, PdfCanvasLayer, type PdfCanvasTool, type CanvasActions } from "./pdf-canvas-layer";
 import { pdfInkColor, INK_COLORS, type InkPoint, type PdfCanvasMark, type PdfCanvasMarkInput } from "@/lib/pdf-canvas-marks";
 import { toast } from "sonner";
-import { useBankGate, type CropDraft } from "@/lib/question-bank";
+import { registerQuestionCrop, useBankGate, type CropDraft } from "@/lib/question-bank";
 import { QuestionCropDialog } from "./question-crop-dialog";
 import { IconTooltip } from "@/components/ui/icon-tooltip";
 import { usePdfFind, PdfFindHighlights } from "./pdf-find";
@@ -237,6 +237,10 @@ export function PdfViewer({ doc, fullscreen = false, filesPreview = false, noteP
   }, [annotationPosition]);
   useEffect(() => { setAnnotationEditor(null); setAnnotationArea(false); }, [doc.id]);
   const [cropping, setCropping] = useState(false);
+  const choosingQuestionCrop = bankEnabled && questionCropping && (selecting || cropping);
+  useEffect(() => {
+    if (moduleId && choosingQuestionCrop) return registerQuestionCrop(moduleId);
+  }, [moduleId, choosingQuestionCrop]);
   const [quoteError, setQuoteError] = useState("");
   const pendingPdfQuote = pdfQuoteStore(quoteModuleId);
   const pending = useSelector(pendingPdfQuote, state => state);

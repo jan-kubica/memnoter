@@ -14,7 +14,7 @@ function Preview({ id }: { id: string }) {
   const [failed, setFailed] = useState(false);
   const image = useSyncedImageUrl("worksheet-drawing", id);
   return failed || image.isError ? <div role="alert" className="text-sm text-destructive">Drawing preview unavailable. <Button size="sm" variant="ghost" onClick={() => { setFailed(false); void image.refetch(); }}>Retry preview</Button></div>
-    : image.data ? <img className="max-h-96 max-w-full rounded-sm bg-white object-contain" src={image.data} alt="Answer drawing" onError={() => setFailed(true)} /> : <p className="text-sm text-muted-foreground">Loading drawing…</p>;
+    : image.data ? <img className="question-sheet-image max-h-96 max-w-full rounded-sm bg-white object-contain" src={image.data} alt="Answer drawing" onError={() => setFailed(true)} /> : <p role="status" className="text-sm text-muted-foreground">Loading drawing…</p>;
 }
 export function WorksheetDrawings({ moduleId, attemptId, revisionId, leafPartId, answer, inlineSources = [], readOnly = false }: { moduleId: string; attemptId: string; revisionId: string; leafPartId: string; answer?: Bank["answers"][string]; inlineSources?: string[]; readOnly?: boolean }) {
   const key = answerKey(attemptId, revisionId, leafPartId);
@@ -124,6 +124,6 @@ export function WorksheetDrawings({ moduleId, attemptId, revisionId, leafPartId,
       </> : null}
       {busy && <span role="status" className="text-sm text-muted-foreground">Saving drawing…</span>}
     </div> : null}
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    {error && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{error}</p>}
   </div>;
 }

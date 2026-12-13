@@ -64,6 +64,8 @@ export function SidebarModules({ modules, renderModule, onReorderSection }: {
   const query = useQuery({ queryKey: sidebarKey, queryFn: () => call<SidebarItem[]>('sidebar_items') });
   const [editing, setEditing] = useState<SidebarItem | 'new' | null>(null);
   const [name, setName] = useState('');
+  // Keep the title and action stable through the dialog's exit animation.
+  const [renaming, setRenaming] = useState(false);
   // The row being dragged, so a copy of it can follow the pointer.
   const [dragging, setDragging] = useState<{ width: number } & (
     { kind: 'section'; title: string; number?: string } | { kind: 'item'; id: string }
@@ -101,13 +103,22 @@ export function SidebarModules({ modules, renderModule, onReorderSection }: {
     });
     mutation.mutate(changed, { onSuccess, onError: () => queryClient.setQueryData(sidebarKey, previous) });
   };
-  const edit = (item: SidebarItem | 'new') => { setEditing(item); setName(item === 'new' ? '' : item.name ?? ''); };
+  const edit = (item: SidebarItem | 'new') => {
+    if (mutation.isError) mutation.reset();
+    setRenaming(item !== 'new');
+    setEditing(item);
+    setName(item === 'new' ? '' : item.name ?? '');
+  };
+  const layoutError = query.error ?? (!editing ? mutation.error : null);
+  // Until the saved layout arrives, an empty layout would briefly show every
+  // module at the root, including children of collapsed folders.
+  if (query.isPending) return <p role="status" className="px-2 py-1 text-sm text-muted-foreground">Loading modules…</p>;
   const row = (item: SidebarItem): ReactNode => {
     const module = modules.find(module => module.id === item.id);
-    return <SortableRow key={item.id} item={item} disabled={mutation.isPending || query.isPending || query.isError}>
+    return <SortableRow key={item.id} item={item} disabled={mutation.isPending || query.isError}>
       {item.name === null ? <SidebarMenu>{renderModule(module!)}</SidebarMenu> : <>
         <DropZone id={`folder:${item.id}`}><SidebarMenu><SidebarMenuItem>
-          <SidebarMenuButton disabled={mutation.isPending} aria-expanded={!item.collapsed} onClick={() => save(items.map(entry => entry.id === item.id ? { ...entry, collapsed: !entry.collapsed } : entry))}>
+          <SidebarMenuButton className="disabled:opacity-100" disabled={mutation.isPending} aria-expanded={!item.collapsed} onClick={() => save(items.map(entry => entry.id === item.id ? { ...entry, collapsed: !entry.collapsed } : entry))}>
             <ChevronRight className={`transition-transform ${item.collapsed ? '' : 'rotate-90'}`} /><Folder /><MiddleTruncate text={item.name} />
           </SidebarMenuButton>
           <DropdownMenu><DropdownMenuTrigger render={<SidebarMenuAction showOnHover disabled={mutation.isPending} aria-label={`Actions for ${item.name}`} />}><Ellipsis /></DropdownMenuTrigger>
@@ -123,9 +134,9 @@ export function SidebarModules({ modules, renderModule, onReorderSection }: {
     </SortableRow>;
   };
   return <>
-    <CreateModuleButton onNewFolder={() => edit('new')} />
-    {(query.error || mutation.error) && <p role="alert">{(query.error ?? mutation.error)?.message}</p>}
-    {reorder.error && <p role="alert" className="px-2 py-1 text-sm text-destructive">{reorder.error.message}</p>}
+    <CreateModuleButton onNewFolder={() => edit('new')} folderPending={mutation.isPending} />
+    {layoutError && <p role="alert" className="wrap-anywhere px-2 py-1 text-sm text-destructive">{layoutError.message}</p>}
+    {reorder.error && <p role="alert" className="wrap-anywhere px-2 py-1 text-sm text-destructive">{reorder.error.message}</p>}
     <DndContext sensors={sensors} collisionDetection={args => {
       const source = args.active.data.current;
       if (isSectionDrag(source)) {
@@ -219,7 +230,13 @@ export function SidebarModules({ modules, renderModule, onReorderSection }: {
           </div>}
       </DragOverlay>, document.body)}
     </DndContext>
-    <FolderNameDialog open={editing !== null} renaming={editing !== 'new'} name={name} onNameChange={setName} onClose={() => setEditing(null)}
+    <FolderNameDialog open={editing !== null} renaming={renaming} name={name} onNameChange={value => {
+      if (mutation.isError) mutation.reset();
+      setName(value);
+    }} onClose={() => {
+      if (mutation.isError) mutation.reset();
+      setEditing(null);
+    }}
       pending={mutation.isPending} error={mutation.error?.message} placeholder="Year 1" onSave={() => {
         if (!editing) return;
         const item: SidebarItem = editing === 'new' ? { id: `folder-${crypto.randomUUID()}`, name: name.trim(), folder_id: null, sort_order: Math.max(-1, ...items.map(item => item.sort_order)) + 1, collapsed: false, deleted: false } : { ...editing, name: name.trim() };

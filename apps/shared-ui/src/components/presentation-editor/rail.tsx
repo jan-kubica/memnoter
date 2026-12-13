@@ -87,6 +87,20 @@ export function SlideRail({ editor, close }: { editor: PptxEditorInstance; close
   const [queue] = useState(thumbnailQueue);
   useEffect(() => { queue.activate(); return () => queue.dispose(); }, [queue]);
   const rail = useRef<HTMLElement>(null);
+  const currentId = state.slides[state.current]?.id;
+  useLayoutEffect(() => {
+    const list = rail.current?.querySelector<HTMLElement>(".presentation-slide-list");
+    const current = list?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!list || !current) return;
+    // Keep keyboard focus on the slide that Enter or Space would activate.
+    if (list.contains(document.activeElement) && document.activeElement?.matches(":focus-visible")) {
+      current.focus({ preventScroll: true });
+    }
+    const viewport = list.getBoundingClientRect();
+    const bounds = current.getBoundingClientRect();
+    if (bounds.top < viewport.top) list.scrollTop += bounds.top - viewport.top - 4;
+    else if (bounds.bottom > viewport.bottom) list.scrollTop += bounds.bottom - viewport.bottom + 4;
+  }, [state.current, currentId]);
   const [width, setWidth] = useState(() => railWidth(parseFloat(localStorage.getItem("presentation-rail-width") ?? "") || 166));
   const resize = useRef<{ pointer: number; x: number; width: number } | null>(null);
   const commitWidth = (next: number) => {
@@ -105,7 +119,7 @@ export function SlideRail({ editor, close }: { editor: PptxEditorInstance; close
     }}>{state.slides.map((slide, index) => <button type="button" key={slide.id} draggable={state.mode !== "view"} className="presentation-slide" data-selected={state.selected.includes(index)} data-hidden={slide.hidden} data-drop={drop === index} aria-label={`Slide ${index + 1}`} aria-description={slide.hidden ? "Hidden from presentation" : undefined} aria-current={state.current === index ? "true" : undefined}
       onClick={e => { editor.selectSlide(index, e.shiftKey ? "range" : e.metaKey || e.ctrlKey ? "toggle" : "replace"); close(); }}
       onDragStart={e => { if (!state.selected.includes(index)) editor.selectSlide(index); drag.current = editor.snapshot().selectedSlides; e.dataTransfer.setData("application/x-memnoter-slides", JSON.stringify(drag.current)); e.dataTransfer.effectAllowed = "move"; }}
-      onDragOver={e => { if (!e.dataTransfer.types.includes("application/x-memnoter-slides")) return; e.preventDefault(); setDrop(index); }} onDragLeave={() => setDrop(null)} onDragEnd={() => setDrop(null)}
+      onDragOver={e => { if (!e.dataTransfer.types.includes("application/x-memnoter-slides")) return; e.preventDefault(); setDrop(index); }} onDragLeave={e => { if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setDrop(null); }} onDragEnd={() => setDrop(null)}
       onDrop={e => { e.preventDefault(); const indices = drag.current; const to = index - indices.filter(value => value < index).length; editor.exec({ type: "moveSlides", indices, to }); setDrop(null); }}><span className="presentation-slide-number">{index + 1}</span><Thumbnail editor={editor} index={index} queue={queue} /></button>)}</div>
     <div role="separator" aria-label="Resize slide rail" aria-orientation="vertical" tabIndex={0}
       aria-valuenow={width} aria-valuemin={120} aria-valuemax={280} className="presentation-rail-resize"

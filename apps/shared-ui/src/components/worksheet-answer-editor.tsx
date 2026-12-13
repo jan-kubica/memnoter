@@ -184,7 +184,9 @@ function AnswerEditor({ doc, label, save, flush, owner, autoFocus, placeholder }
       class: "tiptap worksheet-answer-input",
       "aria-label": `Your answer for question ${label}`,
       "data-answer-empty": String(state.doc.childCount === 1 && state.doc.firstChild?.type.name === "paragraph" && state.doc.firstChild.content.size === 0),
-      "data-placeholder": placeholder ?? "Type your answer here, or type /drawing to insert a drawing.",
+      "data-placeholder": owner.readOnly ? "No written answer" : placeholder ?? (capabilities.worksheetDrawing
+        ? "Type your answer here, or type /drawing to insert a drawing."
+        : "Type your answer here."),
       autocapitalize: "off", autocorrect: "off",
     }) },
     onFocus: ({ editor }) => { lastFocusedEditor.current = editor; },
@@ -251,7 +253,7 @@ function AnswerEditor({ doc, label, save, flush, owner, autoFocus, placeholder }
     return () => { cancelled = true; };
   }, [pending, drawingBusy, editor]);
   return <div data-worksheet-answer={JSON.stringify([owner.moduleId, owner.attemptId, owner.revisionId, owner.leafPartId])}>
-    {blocked && <p role="alert">This answer contains content from a newer app version. Update the app to edit it; the original is retained.</p>}
+    {blocked && <p role="alert" className="text-sm text-destructive">This answer contains content from a newer app version. Update the app to edit it. The original is retained.</p>}
     <div hidden={blocked}>
       <FilesContext.Provider value={{ moduleId: owner.moduleId, files, flashcards: false, worksheet: true, saveImage,
         readImage: async fileId => { const read = await call<{ bytes: number[]; file_type: string }>("read_file", { moduleId: owner.moduleId, fileId }); return new Blob([new Uint8Array(read.bytes)], { type: read.file_type }); },
@@ -286,7 +288,7 @@ function AnswerEditor({ doc, label, save, flush, owner, autoFocus, placeholder }
       {/* Open the drawing itself to resume. A failed publication keeps its retry action. */}
       {!owner.readOnly && pending?.result && (!isNativeHost() || recoverable) && !drawingBusy && capabilities.worksheetDrawing &&
         <Button size="sm" variant="ghost" onClick={() => { if (editor) void runDrawing(editor, pending, true); }}>Retry drawing save</Button>}
-      {drawingError && <p role="alert" className="text-sm text-destructive">{drawingError}</p>}
+      {drawingError && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{drawingError}</p>}
       <WorksheetDrawings {...owner} inlineSources={inlineSources} />
     </div>
   </div>;
@@ -376,7 +378,7 @@ export function WorksheetAnswerEditor({ label, load, refresh, save, flush, autoF
   useEffect(() => {
     if (!hasDraft) resumeRefresh.current?.();
   }, [hasDraft]);
-  if (error) return <div role="alert" className="text-sm text-destructive">{error} <Button size="sm" variant="ghost" onClick={() => setRetry(value => value + 1)}>Retry opening answer</Button></div>;
+  if (error) return <div role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{error} <Button size="sm" variant="ghost" onClick={() => setRetry(value => value + 1)}>Retry opening answer</Button></div>;
   return answer ? <AnswerEditor doc={answer.doc} label={label} owner={owner} autoFocus={autoFocus} placeholder={placeholder}
-    save={doc => { if (doc === answer.doc) saveAnswer(doc, answer.expected); }} flush={() => callbacks.current.flush()} /> : <p role="status">Loading answer…</p>;
+    save={doc => { if (doc === answer.doc) saveAnswer(doc, answer.expected); }} flush={() => callbacks.current.flush()} /> : <p role="status" className="text-sm text-muted-foreground">Loading answer…</p>;
 }

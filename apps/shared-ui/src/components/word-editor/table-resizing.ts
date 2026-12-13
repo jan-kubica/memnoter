@@ -282,11 +282,13 @@ export function connectTableResizing(host: Element, view: EditorView, schedulePl
   host.addEventListener("mousedown", start, true);
   host.addEventListener("mousemove", hover, true);
   host.addEventListener("mouseleave", clearHover);
+  host.addEventListener("scroll", clearHover, true);
   return () => {
     clearHover();
     cancelDrag?.();
     host.removeEventListener("mousedown", start, true);
     host.removeEventListener("mousemove", hover, true);
     host.removeEventListener("mouseleave", clearHover);
+    host.removeEventListener("scroll", clearHover, true);
   };
 }

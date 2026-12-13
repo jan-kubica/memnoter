@@ -35,11 +35,12 @@
    when the live SVG is replaced by its 2x raster in a fractional-height rail. */
 .presentation-thumbnail > img, .presentation-thumbnail > svg { height:round(nearest, 100%, 1px); }
 .presentation-thumbnail > img { object-fit:contain; }
-.presentation-slide[data-selected=true] .presentation-thumbnail { outline:2px solid var(--primary); outline-offset:2px; }
-.presentation-slide[data-hidden=true] .presentation-thumbnail { opacity:.45; }
+.presentation-slide[aria-current=true] .presentation-slide-number { color:var(--control-accent); font-weight:600; }
+.presentation-slide[data-selected=true] .presentation-thumbnail { outline:2px solid var(--control-accent); outline-offset:2px; }
+.presentation-slide[data-hidden=true] .presentation-thumbnail > :is(img,svg) { opacity:.45; }
 .presentation-slide[data-hidden=true] .presentation-slide-number { text-decoration:line-through; }
 .presentation-slide:focus-visible { outline:2px solid var(--ring); outline-offset:1px; }
-.presentation-slide[data-drop=true]::before { position:absolute; content:""; height:2px; background:var(--primary); top:-6px; left:28px; right:0; }
+.presentation-slide[data-drop=true]::before { position:absolute; content:""; height:2px; background:var(--control-accent); top:-6px; left:28px; right:0; }
 .presentation-rail-resize { position:absolute; top:0; right:-3px; bottom:0; width:6px; touch-action:none; cursor:col-resize; z-index:2; }
 .presentation-rail-resize:is(:hover, :focus-visible, :active)::after { content:""; position:absolute; inset:0 2px; background:var(--primary); }
 .presentation-rail-resize:focus-visible { outline:none; }
@@ -61,6 +62,7 @@
 .presentation-notes textarea:focus-visible { box-shadow:inset 0 0 0 2px var(--ring); border-radius:var(--radius); }
 .presentation-layout { min-width:0; padding:6px; border-radius:6px; font-size:11px; text-align:left; }
 .presentation-layout:is(:hover, :focus-visible, [aria-current=true]) { background:var(--accent); color:var(--accent-foreground); }
+.presentation-layout[aria-current=true] .presentation-layout-preview { outline:2px solid var(--control-accent); outline-offset:1px; }
 .presentation-layout-preview { aspect-ratio:16/9; background:white; margin-bottom:6px; box-shadow:0 1px 4px #00000020; overflow:hidden; }
 .presentation-show { position:fixed; inset:0; z-index:1000; background:black; color:white; display:grid; place-items:center; outline:none; }
 .presentation-show-slide { position:absolute; }

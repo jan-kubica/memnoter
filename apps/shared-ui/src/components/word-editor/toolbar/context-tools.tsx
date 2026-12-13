@@ -63,6 +63,7 @@ export function ContextTools({ editor, selection, disabled, run, onCaption, onIm
     const scroll = editor.current?.getScrollRoot();
     if (!host || !view || !scroll || disabled) { setPlacement(null); return; }
     let hovered: HTMLElement | null = null;
+    let pointer: { x: number; y: number } | null = null;
     let frame = 0;
     const update = () => {
       frame = 0;
@@ -70,7 +71,9 @@ export function ContextTools({ editor, selection, disabled, run, onCaption, onIm
       if (!current) return;
       const context = commands.getTableContext(current.state);
       const selectedImage = selectedWordImage(current.state.selection)?.from ?? null;
-      const focused = current.hasFocus() || !!overlay.current?.contains(document.activeElement) || !!document.activeElement?.closest('[data-slot="dropdown-menu-content"]');
+      // A menu in another pane must not revive this pane's selection controls.
+      const focused = current.hasFocus() || !!overlay.current?.contains(document.activeElement)
+        || !!overlay.current?.querySelector('[aria-haspopup="menu"][aria-expanded="true"]');
       if (!hovered?.isConnected && (!focused || !context.isInTable && selectedImage === null)) { setPlacement(null); return; }
       const clip = scroll.getBoundingClientRect();
       const clipLeft = Math.max(8, clip.left), clipRight = Math.min(innerWidth - 24, clip.right - 24);
@@ -131,26 +134,35 @@ export function ContextTools({ editor, selection, disabled, run, onCaption, onIm
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
     const disconnectResize = connectTableResizing(host, view, schedule);
-    const over = (event: PointerEvent) => {
-      if (!(event.target instanceof Element) || overlay.current?.contains(event.target) || event.target.closest('[data-slot="dropdown-menu-content"]')) return;
-      const table = host.contains(event.target) ? event.target.closest<HTMLElement>('.layout-table') : null;
+    const track = (target: Element | null, x: number, y: number) => {
+      if (overlay.current?.contains(target) || target?.closest('[data-slot="dropdown-menu-content"]')) return;
+      const table = target && host.contains(target) ? target.closest<HTMLElement>(".layout-table") : null;
       // Keep the append buttons reachable across the resize gutter.
       if (!table && hovered?.isConnected) {
         const rect = hovered.getBoundingClientRect();
-        if (event.clientY >= rect.bottom && event.clientY <= rect.bottom + 24 && event.clientX >= rect.left && event.clientX <= rect.right) return;
-        if (event.clientX >= rect.right && event.clientX <= rect.right + 24 && event.clientY >= rect.top && event.clientY <= rect.bottom) return;
+        if (y >= rect.bottom && y <= rect.bottom + 24 && x >= rect.left && x <= rect.right) return;
+        if (x >= rect.right && x <= rect.right + 24 && y >= rect.top && y <= rect.bottom) return;
       }
       if (hovered === table) return;
       hovered = table;
       schedule();
     };
-    const leave = () => { hovered = null; schedule(); };
+    const over = (event: PointerEvent) => {
+      if (!(event.target instanceof Element)) return;
+      pointer = { x: event.clientX, y: event.clientY };
+      track(event.target, pointer.x, pointer.y);
+    };
+    const scrolled = () => {
+      if (pointer && hovered) track(document.elementFromPoint(pointer.x, pointer.y), pointer.x, pointer.y);
+      schedule();
+    };
+    const leave = () => { pointer = null; hovered = null; schedule(); };
     schedulePlacement.current = schedule;
     schedule();
     document.addEventListener("pointermove", over);
     document.addEventListener("pointerleave", leave);
     document.addEventListener("focusin", schedule);
-    document.addEventListener("scroll", schedule, true);
+    document.addEventListener("scroll", scrolled, true);
     window.addEventListener("resize", schedule);
     const observer = new ResizeObserver(schedule); observer.observe(scroll);
     const stop = editor.current?.onLayoutChange(schedule);
@@ -159,7 +171,7 @@ export function ContextTools({ editor, selection, disabled, run, onCaption, onIm
       schedulePlacement.current = () => {};
       cancelAnimationFrame(frame); observer.disconnect(); stop?.();
       document.removeEventListener("pointermove", over); document.removeEventListener("pointerleave", leave);
-      document.removeEventListener("focusin", schedule); document.removeEventListener("scroll", schedule, true); window.removeEventListener("resize", schedule);
+      document.removeEventListener("focusin", schedule); document.removeEventListener("scroll", scrolled, true); window.removeEventListener("resize", schedule);
     };
   }, [editor, disabled, activeView, scrollRoot]);
 
