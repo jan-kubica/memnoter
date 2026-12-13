@@ -1029,3 +1029,28 @@ fn file_folder_entries_seed_and_converge_through_the_vault_outbox() {
         .is_err());
     }
 }
+
+#[test]
+fn home_counts_reviews_by_local_day() {
+    let f = Fixture::new();
+    let id = f.call("create_module", json!({"name":"Logic"}));
+    f.call(
+        "sync_cards",
+        json!({"moduleId":id,"cards":[{"id":"c","kind":"basic","front":[],"back":[]}]}),
+    );
+    f.core.db.lock().unwrap().execute_batch(
+        "insert into review_log(card_id, rating, review_time, duration_ms, fsrs_model, state,
+            schedule_status, due_at, stability, stability_fast, difficulty, scheduled_days, learning_step)
+         values ('c', 3, 100000000, 1500, 'fsrs', 0, 'new', 0, 0, 0, 0, 0, 0),
+                ('c', 1, 300000000, 90000, 'fsrs', 2, 'review', 0, 0, 0, 0, 35, 0);"
+    ).unwrap();
+    let rows = f.call("home_activity", json!({}));
+    let rows = rows.as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_ne!(rows[0]["day"], rows[1]["day"]);
+    assert!(rows.iter().all(|row| row["moduleId"] == id && row["reviews"] == 1));
+    f.call("sync_cards", json!({"moduleId":id,"cards":[]}));
+    assert_eq!(f.call("home_activity", json!({})), json!(rows));
+    f.call("delete_module", json!({"moduleId":id}));
+    assert_eq!(f.call("home_activity", json!({})), json!([]));
+}

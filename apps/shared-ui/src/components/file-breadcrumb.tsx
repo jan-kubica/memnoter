@@ -14,12 +14,12 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { cn } from "@/lib/utils";
-import { useMatchRoute, useSearch } from "@tanstack/react-router";
+import { useMatchRoute, useNavigate, useSearch } from "@tanstack/react-router";
 import { isTauri } from "@/lib/backend";
 import { useActiveEditor } from "@/lib/active-editor-context";
 import { useState } from "react";
 import type { DocumentRecord } from "@/lib/documents";
-import { ReviewScopeMenu } from "./review-scope-menu";
+import { ModuleScopeMenu, ReviewScopeMenu } from "./review-scope-menu";
 import { ModuleSectionMenu, useModuleSectionNavigation, type ModuleSection } from "./module-section-menu";
 
 function DocumentTitle({ doc }: { doc: DocumentRecord }) {
@@ -32,6 +32,7 @@ function DocumentTitle({ doc }: { doc: DocumentRecord }) {
 
 export function FileBreadcrumb() {
   const matchRoute = useMatchRoute();
+  const navigate = useNavigate();
   const search = useSearch({ strict: false });
   // These pages also match the module id pattern.
   const isSettings = !!matchRoute({ to: "/settings" });
@@ -108,9 +109,18 @@ export function FileBreadcrumb() {
                 </>}
               </>
             ) : (
-              <BreadcrumbItem className="shrink-0">
-                <BreadcrumbPage data-tauri-drag-region="deep">{isSettings ? "Settings" : "Home"}</BreadcrumbPage>
-              </BreadcrumbItem>
+              <>
+                {!isSettings && <>
+                  <BreadcrumbItem className="min-w-0 overflow-visible!">
+                    <ModuleScopeMenu page="home" selected={search.module}
+                      onSelect={module => void navigate({ to: "/", search: { module }, replace: true, resetScroll: false })} />
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator>/</BreadcrumbSeparator>
+                </>}
+                <BreadcrumbItem className="shrink-0">
+                  <BreadcrumbPage data-tauri-drag-region="deep">{isSettings ? "Settings" : "Home"}</BreadcrumbPage>
+                </BreadcrumbItem>
+              </>
             )}
             <NoteSectionBreadcrumbs editor={editor} sectionPath={sectionPath} moduleName={modules?.find(item => item.id === moduleId)?.name} windowDragRegion />
             {desktop && <>
