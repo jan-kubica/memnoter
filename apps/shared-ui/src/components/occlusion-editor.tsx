@@ -222,7 +222,7 @@ export function OcclusionEditor({ src, masks: initial, onCancel, onSave }: { src
     </div>
     <div
       ref={frame}
-      className={cn("occlusion-frame", tool !== "select" && "cursor-crosshair")}
+      className={cn("occlusion-frame touch-none", tool !== "select" && "cursor-crosshair")}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

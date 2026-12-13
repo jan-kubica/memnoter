@@ -63,9 +63,11 @@ export const SourceEditor = memo(function SourceEditor({ project, path, onChange
     });
     const extensions: Extension[] = [EditorState.lineSeparator.of(content.includes("\r\n") ? "\r\n" : "\n"), admission.of(permission(!isWriteAdmitted())), input, lineNumbers(), highlightActiveLine(), drawSelection(), history(), indentOnInput(), bracketMatching(), closeBrackets(), foldGutter(), lintGutter(), EditorView.lineWrapping, latexLanguage, environmentMatching, wrappedIndent,
       autocompletion({ override: [latexCompletions(project)], icons: false, maxRenderedOptions: 100, compareCompletions: (a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }) }), search({ top: true }), findHighlights,
-      EditorView.theme({ "&": { height: "100%", fontSize: "13px", backgroundColor: "var(--background)", color: "var(--foreground)" }, ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "20px", overflow: "auto" }, ".cm-content": { padding: "18px 0 100px" }, ".cm-line": { padding: "0 20px 0 8px" }, ".cm-gutters": { backgroundColor: "var(--background)", color: "var(--muted-foreground)", border: "none" }, ".cm-gutterElement": { opacity: "0.65" }, ".cm-activeLineGutter": { backgroundColor: "transparent" }, ".cm-cursor": { borderLeftColor: "var(--foreground)" }, "&.cm-focused": { outline: "none" }, ".cm-tooltip": { backgroundColor: "var(--popover)", color: "var(--popover-foreground)", border: "none", borderRadius: "8px", boxShadow: "0 4px 20px #0002" }, ".cm-tooltip-autocomplete ul li[aria-selected]": { backgroundColor: "var(--accent)", color: "var(--accent-foreground)" }, ".cm-matchingBracket": { backgroundColor: "color-mix(in srgb, var(--primary) 18%, transparent)", color: "inherit" }, ".cm-searchMatch": { backgroundColor: "color-mix(in srgb, var(--primary) 18%, transparent)" }, ".cm-searchMatch-selected": { backgroundColor: "color-mix(in srgb, var(--primary) 30%, transparent)" } }),
+      EditorView.theme({ "&": { height: "100%", fontSize: "13px", backgroundColor: "var(--background)", color: "var(--foreground)" }, ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "20px", overflow: "auto" }, ".cm-content": { padding: "18px 0 100px" }, ".cm-line": { padding: "0 20px 0 8px" }, ".cm-gutters": { backgroundColor: "var(--background)", color: "var(--muted-foreground)", border: "none" }, ".cm-activeLineGutter": { backgroundColor: "transparent" }, ".cm-cursor": { borderLeftColor: "var(--foreground)" }, "&.cm-focused": { outline: "none" }, ".cm-tooltip": { backgroundColor: "var(--popover)", color: "var(--popover-foreground)", border: "none", borderRadius: "8px", boxShadow: "0 4px 20px #0002" }, ".cm-tooltip-autocomplete ul li[aria-selected]": { backgroundColor: "var(--accent)", color: "var(--accent-foreground)" }, ".cm-matchingBracket": { backgroundColor: "color-mix(in srgb, var(--primary) 18%, transparent)", color: "inherit" }, ".cm-searchMatch": { backgroundColor: "color-mix(in srgb, var(--primary) 18%, transparent)" }, ".cm-searchMatch-selected": { backgroundColor: "color-mix(in srgb, var(--primary) 30%, transparent)" } }),
       // Match CodeMirror's focused selector so its light default cannot override the app theme.
       EditorView.theme({
+        ".cm-foldPlaceholder": { backgroundColor: "var(--muted)", color: "var(--foreground)", border: "none", padding: "0 4px", borderRadius: "4px" },
+        ".cm-foldPlaceholder:hover": { backgroundColor: "var(--accent)", color: "var(--accent-foreground)" },
         ".cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": { backgroundColor: "var(--selection)" },
         ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--selection) 30%, transparent)" },
         ".cm-scroller:has(.cm-selectionBackground) .cm-activeLine": { backgroundColor: "transparent" },
@@ -96,5 +98,11 @@ export const SourceEditor = memo(function SourceEditor({ project, path, onChange
     onView(view); onSelection(view.state.doc.lineAt(view.state.selection.main.head).number); view.focus();
     return () => { unwatch(); releaseSource(); states.set(path, view.state.update({ effects: setSearchQuery.of(new SearchQuery({ search: "" })) }).state); onView(null); view.destroy(); };
   }, [project, path, onChange, onView, states, onSelection, readOnly]);
-  return <div ref={host} className="latex-source h-full min-h-0 min-w-0" />;
+  // WebKit can replace the fold widget on caret movement before its click.
+  return <div ref={host} className="latex-source h-full min-h-0 min-w-0" onMouseDownCapture={event => {
+    if (event.button === 0 && event.target instanceof Element && event.target.classList.contains("cm-foldPlaceholder")) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }} />;
 });

@@ -74,14 +74,36 @@
     aspect-ratio: var(--drawing-ratio, 8 / 3);
     min-height: 0;
 }
-[data-worksheet-answer] .note-image-block[data-drawing][data-loading] .note-image-loading > span {
+.note-image-loading {
     position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    inset: 0;
+    container-type: inline-size;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    color: var(--foreground);
+}
+.note-image-loading > span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--background);
+    font-size: 14px;
+    line-height: 20px;
+}
+@container (width < 12rem) {
+    .note-image-loading > span { padding: 4px; }
+    .note-image-loading .drawing-loading-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
 }
 .note-image-caption {
   display: block;

@@ -551,7 +551,14 @@ export function SavedImageView(props: NodeViewProps) {
         ? <span ref={host as RefObject<HTMLSpanElement>} className="note-image-host" onPointerDown={pressImage} onPointerMove={event => { const down = imagePress.current; if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > TAP_MOVEMENT_PX) { imagePress.current = null; lastTap.current = null; } }} onPointerUp={event => endImageTap(event)} onPointerCancel={event => endImageTap(event, true)} onClick={selectImage} onDoubleClick={() => { if (!environment.isNative && !canEditDrawing && src && !failed) { setPreviewOpen(true); } }} />
         : <div ref={host as RefObject<HTMLDivElement>} className="note-image-host" onPointerDown={pressImage} onPointerMove={event => { const down = imagePress.current; if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > TAP_MOVEMENT_PX) { imagePress.current = null; lastTap.current = null; } }} onPointerUp={event => endImageTap(event)} onPointerCancel={event => endImageTap(event, true)} onClick={selectImage} onDoubleClick={() => { if (!environment.isNative && !canEditDrawing && src && !failed) { setPreviewOpen(true); } }} />}
       {drawing && unsavedDrawingId && unsavedDrawingId === node.attrs.imageId && !loading && <span className="note-image-unsaved" title="Open the drawing to continue; its newest strokes are not saved yet.">Unsaved changes</span>}
-      {loading && <span className="note-image-loading" role="status"><LoaderCircle className="animate-spin motion-reduce:animate-none" size={20} /><span>{drawing ? "Updating drawing…" : "Loading image…"}</span></span>}
+      {loading && (
+        <span className="note-image-loading" role="status">
+          <span>
+            <LoaderCircle className="animate-spin motion-reduce:animate-none" size={20} />
+            <span className={worksheet ? "sr-only" : "drawing-loading-label"}>{drawing ? "Updating drawing…" : "Loading image…"}</span>
+          </span>
+        </span>
+      )}
       {(!src || failed) && !loading && (drawing
         ? <Button variant="outline" className="h-auto min-h-8 max-w-full whitespace-normal wrap-anywhere" onClick={openDrawing}>{canEditDrawing ? "Open drawing" : "Drawing (edit on iPad)"}</Button>
         : <span className="text-sm text-muted-foreground">Image unavailable</span>)}

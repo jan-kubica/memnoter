@@ -1934,7 +1934,7 @@ body {
     max-height: calc(100dvh - 2rem);
 }
 .occlusion-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.75rem; }
-.occlusion-frame { position: relative; width: fit-content; max-width: 100%; margin: auto; line-height: 0; touch-action: none; user-select: none; }
+.occlusion-frame { position: relative; width: fit-content; max-width: 100%; margin: auto; line-height: 0; user-select: none; }
 .occlusion-frame img { display: block; max-width: 100%; max-height: 60dvh; pointer-events: none; }
 .occlusion-frame svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .occlusion-mask { fill: var(--color-sky-500); fill-opacity: 0.6; stroke: white; stroke-width: 1.5px; cursor: move; }
@@ -1944,6 +1944,7 @@ body {
 .occlusion-target { fill: var(--color-amber-500); stroke: white; stroke-width: 1.5px; }
 .occlusion-answer { fill: none; stroke: var(--color-amber-500); stroke-width: 3px; }
 .occlusion-other { fill: var(--muted); stroke: var(--muted-foreground); stroke-width: 1px; cursor: pointer; }
+.occlusion-other:focus-visible { outline: none; stroke: var(--ring); stroke-width: 3px; }
 .occlusion-other:hover { fill: color-mix(in oklch, var(--muted) 85%, var(--foreground)); }
 .occlusion-other.is-peeked { fill: transparent; stroke-dasharray: 4 3; }
 /* The card a mask belongs to, as a tab in its top-left corner in the mask's
@@ -2268,11 +2269,7 @@ body:has(> [data-resizing-table]) [data-table-controls] .table-edge { visibility
   stroke: var(--control-accent);
 }
 
-/* Keep the previous revision visible while its replacement downloads. */
 .note-image-block[data-loading] { position: relative; min-height: 96px; }
-.note-image-block[data-loading] .note-image-host { opacity: 0.45; }
-.note-image-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; pointer-events: none; font-size: 14px; color: var(--foreground); }
-.note-image-loading > span { padding: 4px 8px; border-radius: 6px; background: var(--background); }
 /* Overlaid, so marking a drawing unsaved never shifts the text around it. */
 .note-image-unsaved { position: absolute; top: 8px; left: 8px; z-index: 1; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; pointer-events: none; color: var(--primary-foreground); background: var(--primary); box-shadow: var(--floating-shadow); }
 /* Pages have explicit dimensions; isolate their text layers during sidebar

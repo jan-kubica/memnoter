@@ -524,6 +524,8 @@ test("a missing image can be skipped, retried after sync and inspected by keyboa
     });
     await page.getByRole("button", { name: /Show answer/ }).waitFor();
     const mask = page.getByRole("button", { name: "Show this area" });
+    // Only the mask editor captures drags. Swiping a review image should scroll the card.
+    assert.equal(await mask.evaluate(el => getComputedStyle(el.closest(".occlusion-frame")).touchAction), "auto");
     await mask.focus();
     await page.keyboard.press("Space");
     await page.getByRole("button", { name: "Cover this area" }).waitFor();

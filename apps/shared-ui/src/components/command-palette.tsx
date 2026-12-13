@@ -539,7 +539,14 @@ export function CommandPalette() {
       event.preventDefault();
       if (!count) return;
       const step = event.key === "ArrowDown" ? 1 : -1;
-      setActiveIndex((index) => (Math.min(index, count - 1) + step + count) % count);
+      setActiveIndex((index) => {
+        let next = Math.min(index, count - 1);
+        for (let i = 0; i < count; i++) {
+          next = (next + step + count) % count;
+          if (!staleNote || items[next].kind !== "note") return next;
+        }
+        return index;
+      });
     } else if ((atEnd && matchesShortcut(event.nativeEvent, "ArrowRight")) || matchesShortcut(event.nativeEvent, "Mod-Enter")) {
       event.preventDefault();
       if (active) drill(active);
@@ -556,6 +563,7 @@ export function CommandPalette() {
   const isSearching = !scope && trimmed !== "" && (trimmed !== debouncedQuery || search.isFetching);
 
   const searchFailed = !scope && !!trimmed && !isSearching && search.isError;
+  const outlineFailed = scope && !live && storedOutline.isError && !storedOutline.isFetching;
 
   return (
     <Dialog
@@ -586,7 +594,7 @@ export function CommandPalette() {
             aria-expanded={items.length > 0}
             aria-controls={listId}
             aria-autocomplete="list"
-            aria-activedescendant={active && !actionsOpen ? optionId(active) : undefined}
+            aria-activedescendant={active && !actionsOpen && actions.length > 0 ? optionId(active) : undefined}
             aria-label={scope ? "Find a section" : "Search modules and commands"}
             className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             placeholder={scope ? "Find a section" : "Search modules and commands"}
@@ -599,15 +607,15 @@ export function CommandPalette() {
             onKeyDown={handleKeyDown}
           />
         </div>
-        {searchFailed && <div className="flex items-center gap-2 px-3 py-1 text-sm">
-          <span role="alert">Could not search notes.</span>
-          <Button variant="ghost" size="sm" onClick={() => { inputRef.current?.focus(); void search.refetch(); }}>Retry</Button>
+        {(searchFailed || outlineFailed) && <div className="flex items-center gap-2 px-3 py-1 text-sm">
+          <span role="alert">{outlineFailed ? "Could not load headings." : "Could not search notes."}</span>
+          <Button variant="ghost" size="sm" onClick={() => { inputRef.current?.focus(); void (outlineFailed ? storedOutline : search).refetch(); }}>Retry</Button>
         </div>}
         <div
           id={listId}
           role="listbox"
           aria-label="Results"
-          aria-busy={isSearching}
+          aria-busy={isSearching || (!!scope && !live && storedOutline.isFetching)}
           className="min-h-0 max-h-[min(24rem,60dvh)] overflow-y-auto p-1"
         >
           {groups.map((group) => (
@@ -622,22 +630,23 @@ export function CommandPalette() {
                 role="presentation"
                 className={group.id === "headings" ? "sr-only" : "px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground"}
               >
-                {group.label}
+                {group.id === "notes" && staleNote ? "Searching…" : group.label}
               </div>
               {group.items.map((item) => (
                 <div
                   key={item.key}
                   id={optionId(item)}
                   role="option"
-                  aria-selected={item === active}
+                  aria-selected={item === active && !(item.kind === "note" && staleNote)}
                   aria-disabled={item.kind === "note" && staleNote ? true : undefined}
                   className={cn(
                     menuItemClass, item.kind !== "command" && "items-start",
-                    "cursor-default aria-disabled:opacity-50 aria-selected:bg-accent aria-selected:text-accent-foreground",
+                    "cursor-default aria-disabled:cursor-progress aria-selected:bg-accent aria-selected:text-accent-foreground",
                   )}
                   // Keep focus, and so typing, in the input.
                   onMouseDown={(event) => event.preventDefault()}
                   onMouseMove={() => {
+                    if (item.kind === "note" && staleNote) return;
                     if (item !== active) setActiveIndex(items.indexOf(item));
                   }}
                   onClick={() => activate(item)}
@@ -655,7 +664,7 @@ export function CommandPalette() {
                           </div>
                         )}
                       </div>
-                      <Kbd className={item === active ? undefined : "invisible"}>{formatKeys("Mod-Enter")}</Kbd>
+                      <Kbd className={item === active && !staleNote ? undefined : "invisible"}>{formatKeys("Mod-Enter")}</Kbd>
                     </>
                   ) : item.kind === "heading" ? (
                     <>
@@ -688,9 +697,9 @@ export function CommandPalette() {
               ))}
             </div>
           ))}
-          {items.length === 0 && !searchFailed && (
+          {items.length === 0 && !searchFailed && !outlineFailed && (
             <div className="px-2 py-6 text-center text-sm text-muted-foreground">
-              {scope && storedOutline.isError ? "Could not load headings" : scope && storedOutline.isFetching ? "Loading headings…" : isSearching ? "Searching…" : trimmed ? "No matches" : scope ? "No headings" : "No modules yet"}
+              {scope && !live && storedOutline.isFetching ? "Loading headings…" : isSearching ? "Searching…" : trimmed ? "No matches" : scope ? "No headings" : "No modules yet"}
             </div>
           )}
         </div>
@@ -716,7 +725,7 @@ export function CommandPalette() {
           </DropdownMenu>
         </div>
         <div aria-live="polite" className="sr-only">
-          {open && !isSearching && !searchFailed && trimmed
+          {open && !isSearching && !searchFailed && !outlineFailed && trimmed
             ? `${items.length} ${items.length === 1 ? "result" : "results"}`
             : ""}
         </div>
