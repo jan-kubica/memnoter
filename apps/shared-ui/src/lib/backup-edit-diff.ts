@@ -3,7 +3,7 @@ import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { EditorState } from "@tiptap/pm/state";
 import { diffArrays, diffLines } from "diff";
 import { cardGroupsOf, parseBlock } from "./cards";
-import { jsonToMarkdown } from "./markdown-export";
+import { documentBoundary, jsonToMarkdown } from "./markdown-export";
 import { markdownToJSON, type ImageResolver } from "./markdown-paste";
 
 type Block = { markdown: string; content: JSONContent };
@@ -59,23 +59,30 @@ export function diffBackupNote({
   const normalized = edited.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
   // Keep generated links separate from editable prose, including older PDF-only backups.
   // A user's own "Documents" heading alone does not identify an appendix.
-  const pdfSuffix = "\n\n" + pdfAppendix;
-  const samePdfs = !pdfAppendix || normalized === pdfAppendix || normalized.endsWith(pdfSuffix);
-  // The exporter appends one extra heading after the note's own headings.
-  // A link's destination and blank lines can change independently of the note.
-  const headings = (source: string) => [...source.matchAll(/^## (?:Documents|PDFs)[ \t]*$/gm)];
+  // A literal marker in an exported code sample must not truncate the note.
+  const exportedNote = jsonToMarkdown(current, imagePath);
   const findAppendix = () => {
-    const candidates = headings(normalized);
-    if (candidates.length <= headings(jsonToMarkdown(current, imagePath)).length) return null;
-    const index = candidates[candidates.length - 1].index!;
+    // Current exports have a boundary independent of heading or link edits.
+    const marker = normalized.lastIndexOf(documentBoundary);
+    if (marker >= 0 && normalized.split(documentBoundary).length > exportedNote.split(documentBoundary).length
+      && (marker === 0 || normalized[marker - 1] === "\n")
+      && normalized[marker + documentBoundary.length] === "\n") {
+      return { index: marker, text: normalized.slice(marker) };
+    }
+    // Older exports have no marker. Only treat the final link list as
+    // generated. A note's own headings may have been renamed or removed.
+    if (!pdfAppendix) return null;
+    const headings = [...normalized.matchAll(/^## (?:Documents|PDFs)[ \t]*$/gm)];
+    const index = headings[headings.length - 1]?.index;
+    if (index === undefined) return null;
     const text = normalized.slice(index);
-    return /^## (?:Documents|PDFs)[ \t]*\n(?:[ \t]*\n)*- \[/.test(text) ? { index, text } : null;
+    const links = text.split("\n").slice(1).filter(line => line.trim());
+    return links.length && links.every(line => /^- \[.*\]\(.*\)\s*$/.test(line))
+      ? { index, text } : null;
   };
-  const appendix = pdfAppendix && !samePdfs ? findAppendix() : null;
-  const note = !pdfAppendix ? normalized
-    : normalized === pdfAppendix ? ""
-    : samePdfs ? normalized.slice(0, -pdfSuffix.length)
-    : appendix ? normalized.slice(0, appendix.index) : normalized;
+  const appendix = findAppendix();
+  const samePdfs = (appendix?.text ?? "") === pdfAppendix;
+  const note = appendix ? normalized.slice(0, appendix.index) : normalized;
   const after = parse(note);
   const changes = diffArrays<Block>(before, after, {
     comparator: (a, b) => a.markdown === b.markdown,
@@ -146,7 +153,7 @@ export function diffBackupNote({
       blocks: [], reason: "Document links are managed in Memnoter." });
   }
   if (!hunks.length) {
-    const exported = [jsonToMarkdown(current, imagePath), pdfAppendix].filter(Boolean).join("\n\n");
+    const exported = [exportedNote, pdfAppendix].filter(Boolean).join("\n\n");
     if (exported !== normalized) {
       // Import can normalize markup even when the original Markdown changed.
       const lines = diffLines(exported, normalized, { timeout: 500, ignoreNewlineAtEof: true }) ?? [];

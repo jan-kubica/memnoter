@@ -7,7 +7,7 @@ import { call, capabilities } from "./backend";
 import { applySavedContent, type GetContentResponse } from "./content";
 import { listDocuments } from "./documents";
 import { isNoteFromNewerVersion } from "./editor-schema";
-import { backupDocument, jsonToMarkdown, markdownLabel } from "./markdown-export";
+import { backupDocument, documentBoundary, jsonToMarkdown, markdownLabel } from "./markdown-export";
 import { TOC_ID_ATTRIBUTE } from "./outline";
 import { queryClient } from "./query-client";
 import { flushSaves } from "./saves";
@@ -43,7 +43,7 @@ export function backupImageExtension(mime: string) {
 export function backupPdfAppendix(pdfs: Awaited<ReturnType<typeof listDocuments>>, moduleId: string, prefix = "") {
   const links = pdfs.filter(pdf => pdf.moduleId === moduleId)
     .map(pdf => `- [${markdownLabel(pdf.name)}](${prefix}attachments/${backupDocument(pdf).filename})`);
-  return links.length ? ["## Documents", ...links].join("\n") : "";
+  return links.length ? [documentBoundary, "## Documents", ...links].join("\n") : "";
 }
 
 export type BackupSectionLayout = "h1" | "all-headings";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { backupDocument, jsonToMarkdown } from "../src/lib/markdown-export.ts";
+import { backupDocument, documentBoundary, jsonToMarkdown } from "../src/lib/markdown-export.ts";
 import { markdownToJSON } from "../src/lib/markdown-paste.ts";
 
 const text = value => ({ type: "text", text: value });
@@ -123,5 +123,23 @@ test("document backup filenames stay stable and point at the latest revision", (
   for (const [kind, extension] of [["pdf", "pdf"], ["pptx", "pptx"], ["latex", "zip"], ["docx", "docx"]]) {
     assert.deepEqual(backupDocument({ id: "document", name: "Lecture", contentId: "latest", kind }),
       { name: "Lecture", filename: "document." + extension, asset_id: "latest" });
+  }
+});
+
+test("renaming a Documents heading cannot pull the generated links into a paragraph", async () => {
+  const { diffBackupNote } = await import("../src/lib/backup-edit-diff.ts");
+  const pdfAppendix = documentBoundary + "\n## Documents\n- [Slides](attachments/slides.pptx)";
+  const current = { type: "doc", content: [
+    { type: "heading", attrs: { level: 2 }, content: [text("Documents")] },
+    paragraph(text("Original")),
+  ] };
+  for (const appendix of [
+    "## Documents\n- [Revised](changed.pptx)",
+    documentBoundary + "\n## Course files\n- [Revised](changed.pptx)",
+  ]) {
+    const hunks = diffBackupNote({ current, edited: "## Reading\n\nRevised prose\n\n" + appendix, pdfAppendix, imagePath: () => "" });
+    assert.deepEqual(hunks.map(h => [h.after, !!h.reason]), [
+      ["## Reading", false], ["Revised prose", false], [appendix, true],
+    ]);
   }
 });

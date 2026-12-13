@@ -1,6 +1,8 @@
 import type { JSONContent } from "@tiptap/core";
 import type { DocumentRecord } from "./documents";
 
+export const documentBoundary = "<!-- memnoter:documents -->";
+
 export function backupDocument(doc: Pick<DocumentRecord, "id" | "kind" | "name" | "contentId">) {
   // The path stays stable as revisions change. LaTeX projects are ZIP archives.
   const filename = `${doc.id}.${doc.kind === "latex" ? "zip" : doc.kind}`;
