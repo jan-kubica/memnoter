@@ -6,6 +6,7 @@ import { documentName } from "@/lib/pdf-state";
 import { Button } from "./ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { isNativeHost } from "@/lib/backend";
+import { MiddleTruncate } from "./middle-truncate";
 import { Kbd } from "./ui/kbd";
 
 type Choice = { key: string; label: string; edit: Omit<Exclude<BankEdit, { kind: "nestQuestion" }>, "crop"> };
@@ -90,7 +91,7 @@ export function QuestionCropDialog({ moduleId, draft, onClose, onSaved }: { modu
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
       {list.length > 0 && <DropdownMenu open={picking} onOpenChange={setPicking} modal={false}>
         <DropdownMenuTrigger render={<Button size="xs" variant="outline" className="max-w-full" />} aria-label={targetName ? `Target ${targetName}, change` : "Choose a question to add to"}>
-          <span className={targetName ? "truncate" : "truncate text-muted-foreground"}>{targetName ?? "Add to…"}</span>
+          {targetName ? <MiddleTruncate text={targetName} /> : <span className="truncate text-muted-foreground">Add to…</span>}
           <ChevronsUpDown className="size-3 opacity-60" />
         </DropdownMenuTrigger>
         <DropdownMenuContent anchor={bar} side="top" align="center" aria-labelledby={undefined} aria-label="Choose where crops go" className="question-crop-target-menu max-h-[min(14rem,var(--available-height))] data-open:animate-none data-closed:animate-none">
@@ -100,8 +101,14 @@ export function QuestionCropDialog({ moduleId, draft, onClose, onSaved }: { modu
           </DropdownMenuItem>)}
         </DropdownMenuContent>
       </DropdownMenu>}
-      {options.map(choice => <Button key={choice.key} size="xs" variant={choice.key === "a" ? "secondary" : "ghost"} disabled={busy || query.isLoading || !!query.error} onClick={() => void save(choice)}>{choice.label}{!isNativeHost() && <Kbd>{choice.key.toUpperCase()}</Kbd>}</Button>)}
-      {(error || query.error) && <p role="alert" className="w-full px-2 text-xs text-destructive">{error || query.error?.message}</p>}
+      {options.map(choice => (
+        <Button key={choice.key} aria-label={choice.label} size="xs" className="max-w-full" variant={choice.key === "a" ? "secondary" : "ghost"}
+          disabled={busy || query.isLoading || !!query.error} onClick={() => void save(choice)}>
+          <MiddleTruncate text={choice.label} />
+          {!isNativeHost() && <Kbd>{choice.key.toUpperCase()}</Kbd>}
+        </Button>
+      ))}
+      {(error || query.error) && <p role="alert" className="w-full px-2 text-xs text-destructive [overflow-wrap:anywhere]">{error || query.error?.message}</p>}
     </div>
     <Button size="xs" variant="ghost" className="text-muted-foreground" disabled={busy} onClick={onClose}>Discard{!isNativeHost() && <Kbd>Esc</Kbd>}</Button>
   </section>;

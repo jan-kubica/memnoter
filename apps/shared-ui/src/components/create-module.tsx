@@ -67,11 +67,11 @@ const CreateModule = () => {
   });
 
   const openImport = () => { window.dispatchEvent(new Event(IMPORT_FOLDER_EVENT)); };
-  useCommand({ id: "module.new", title: "New module", keywords: ["create", "note"], run: openDialog });
-  useEffect(() => capabilities.folderImport ? registerCommand({ id: "module.import", title: "Import folder…", keywords: ["obsidian", "markdown"], run: openImport }) : undefined, []);
+  useCommand({ id: "module.new", icon: Plus, title: "New module", keywords: ["create", "note"], run: openDialog });
+  useEffect(() => capabilities.folderImport ? registerCommand({ id: "module.import", icon: FolderUp, title: "Import folder…", keywords: ["obsidian", "markdown"], run: openImport }) : undefined, []);
 
 
-  useEffect(() => capabilities.folderImport ? registerCommand({ id: "module.importAnki", title: "Import Anki deck…", keywords: ["apkg", "flashcards"], run: () => { window.dispatchEvent(new Event(IMPORT_ANKI_EVENT)); } }) : undefined, []);
+  useEffect(() => capabilities.folderImport ? registerCommand({ id: "module.importAnki", icon: Layers, title: "Import Anki deck…", keywords: ["apkg", "flashcards"], run: () => { window.dispatchEvent(new Event(IMPORT_ANKI_EVENT)); } }) : undefined, []);
 
   const trimmedName = name.trim();
 

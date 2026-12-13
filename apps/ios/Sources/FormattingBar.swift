@@ -137,7 +137,10 @@ struct FormattingBar: View {
     }
 
     private var linkButton: some View {
-        Button { editingLink = true } label: { Image(systemName: "link") }
+        Button {
+            link = session.state.linkHref ?? ""
+            editingLink = true
+        } label: { Image(systemName: "link") }
             .buttonStyle(FormatButtonStyle(active: mark("link")))
             .accessibilityLabel(mark("link") ? "Edit link" : "Link")
             .disabled(!session.state.editable)
@@ -164,13 +167,13 @@ struct FormattingBar: View {
                 .textFieldStyle(.roundedBorder).keyboardType(.URL)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .frame(width: 200, height: 44).accessibilityLabel("Link URL")
-            Button("Apply") {
+            Button(link.isEmpty && session.state.linkHref != nil ? "Remove" : "Apply") {
                 session.exec(.link, ["href": link], focusAfter: true)
                 editingLink = false
             }
             .buttonStyle(FormatButtonStyle())
-            .accessibilityLabel(link.isEmpty ? "Remove link" : "Apply link")
-            .disabled(!link.isEmpty && URL(string: link)?.scheme == nil)
+            .accessibilityLabel(link.isEmpty && session.state.linkHref != nil ? "Remove link" : "Apply link")
+            .disabled(link.isEmpty ? session.state.linkHref == nil : URL(string: link)?.scheme == nil)
         }
     }
 
@@ -439,6 +442,15 @@ struct TableEditingActions: View {
 
     var body: some View {
         Group {
+            Picker("Table alignment", selection: Binding(
+                get: { session.state.tableAlignment },
+                set: { session.exec(.alignTable, ["alignment": $0]) }
+            )) {
+                Label("Align left", systemImage: "text.alignleft").tag("left")
+                Label("Align center", systemImage: "text.aligncenter").tag("center")
+                Label("Align right", systemImage: "text.alignright").tag("right")
+            }
+            .disabled(!session.state.canAlignTable)
             Button("Add row above") { session.exec(.addRowBefore) }
                 .disabled(!session.state.canAddRowBefore)
             Button("Add row below") { session.exec(.addRowAfter) }

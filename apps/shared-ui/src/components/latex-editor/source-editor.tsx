@@ -5,14 +5,34 @@ import { wrappedIndent } from "./wrapped-indent";
 import { environmentMatching } from "./environment-matching";
 import { memo, useLayoutEffect, useRef } from "react";
 import { Compartment, StateEffect, EditorState, type Extension } from "@codemirror/state";
-import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection } from "@codemirror/view";
+import { Decoration, EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from "@codemirror/language";
 import { closeBrackets, closeBracketsKeymap, autocompletion, completionKeymap } from "@codemirror/autocomplete";
-import { SearchQuery, search, searchKeymap, setSearchQuery } from "@codemirror/search";
+import { getSearchQuery, searchPanelOpen, SearchQuery, search, searchKeymap, setSearchQuery } from "@codemirror/search";
 import { lintGutter } from "@codemirror/lint";
 import type { LatexProject } from "@/lib/latex/project";
 import { latexLanguage, latexCompletions } from "./language";
+// CodeMirror only paints results when its own search panel is mounted.
+// Our floating Find bar shares the query and leaves the editor geometry intact.
+const matchMark = Decoration.mark({ class: "latex-find-match" });
+const currentMark = Decoration.mark({ class: "latex-find-match latex-find-current" });
+const findHighlights = EditorView.decorations.of(view => {
+  const query = getSearchQuery(view.state);
+  if (!query.valid || searchPanelOpen(view.state)) return Decoration.none;
+  const selection = view.state.selection.main;
+  const marks = [];
+  for (const range of view.visibleRanges) {
+    const cursor = query.getCursor(view.state, range.from, range.to);
+    for (let next = cursor.next(); !next.done; next = cursor.next()) {
+      const { from, to } = next.value;
+      const selected = selection.from === from && selection.to === to;
+      if (from < to) marks.push((selected ? currentMark : matchMark).range(from, to));
+    }
+  }
+  return Decoration.set(marks);
+});
+
 export function wrap(view: EditorView, command: string) {
   if (view.state.readOnly) return false;
   const { from, to } = view.state.selection.main;
@@ -42,7 +62,7 @@ export const SourceEditor = memo(function SourceEditor({ project, path, onChange
       return [];
     });
     const extensions: Extension[] = [EditorState.lineSeparator.of(content.includes("\r\n") ? "\r\n" : "\n"), admission.of(permission(!isWriteAdmitted())), input, lineNumbers(), highlightActiveLine(), drawSelection(), history(), indentOnInput(), bracketMatching(), closeBrackets(), foldGutter(), lintGutter(), EditorView.lineWrapping, latexLanguage, environmentMatching, wrappedIndent,
-      autocompletion({ override: [latexCompletions(project)], icons: false, maxRenderedOptions: 100, compareCompletions: (a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }) }), search({ top: true }),
+      autocompletion({ override: [latexCompletions(project)], icons: false, maxRenderedOptions: 100, compareCompletions: (a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }) }), search({ top: true }), findHighlights,
       EditorView.theme({ "&": { height: "100%", fontSize: "13px", backgroundColor: "var(--background)", color: "var(--foreground)" }, ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "20px", overflow: "auto" }, ".cm-content": { padding: "18px 0 100px" }, ".cm-line": { padding: "0 20px 0 8px" }, ".cm-gutters": { backgroundColor: "var(--background)", color: "var(--muted-foreground)", border: "none" }, ".cm-gutterElement": { opacity: "0.65" }, ".cm-activeLineGutter": { backgroundColor: "transparent" }, ".cm-cursor": { borderLeftColor: "var(--foreground)" }, "&.cm-focused": { outline: "none" }, ".cm-tooltip": { backgroundColor: "var(--popover)", color: "var(--popover-foreground)", border: "none", borderRadius: "8px", boxShadow: "0 4px 20px #0002" }, ".cm-tooltip-autocomplete ul li[aria-selected]": { backgroundColor: "var(--accent)", color: "var(--accent-foreground)" }, ".cm-matchingBracket": { backgroundColor: "color-mix(in srgb, var(--primary) 18%, transparent)", color: "inherit" }, ".cm-searchMatch": { backgroundColor: "color-mix(in srgb, var(--primary) 18%, transparent)" }, ".cm-searchMatch-selected": { backgroundColor: "color-mix(in srgb, var(--primary) 30%, transparent)" } }),
       // Match CodeMirror's focused selector so its light default cannot override the app theme.
       EditorView.theme({

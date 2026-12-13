@@ -1,7 +1,7 @@
 import { Kbd } from "@/components/ui/kbd";
 import { useEffect, useRef } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { ReviewStatus } from "@/components/review-status";
+import { ReviewStatus, UnindexedNotes } from "@/components/review-status";
 import { Button } from "@/components/ui/button";
 import { CardFace } from "@/components/card-face";
 import { ReviewControls } from "@/components/review-controls";
@@ -94,16 +94,10 @@ function Review() {
     <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col gap-5 pb-2 pt-2 sm:pt-8">
       <div className="flex flex-col gap-5">
         {unindexed.length > 0 && (
-          <section className="rounded-lg bg-muted/50 p-4 text-sm" aria-label="Notes awaiting card indexing">
-            <p>Review is incomplete: {unindexed.length} {unindexed.length === 1 ? "note" : "notes"} could not be checked for cards. Open each note below to include its cards, then return to review.</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {unindexed.map((note) => (
-                <Button key={note.id} variant="outline" className="max-w-full" onClick={() => void router.navigate({ to: "/$moduleId", params: { moduleId: note.id } })}>
-                  <span className="truncate">Open {note.name || "Untitled note"}</span>
-                </Button>
-              ))}
-            </div>
-          </section>
+          <UnindexedNotes notes={unindexed} onOpen={moduleId => {
+            setModulePage(moduleId, "notes");
+            void router.navigate({ to: "/$moduleId", params: { moduleId } });
+          }} />
         )}
         {error && (
           <div className="grid justify-items-center gap-2 text-center">

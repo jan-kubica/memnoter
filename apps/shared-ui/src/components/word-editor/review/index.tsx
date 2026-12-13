@@ -160,7 +160,7 @@ function ChangeCards({ editor, sidebar, changes, disabled, resolve }: { editor: 
     return () => { cancelAnimationFrame(frame); resize.disconnect(); mutations.disconnect(); root.removeEventListener("scroll", schedule); sidebar.style.opacity = opacity; sidebar.style.pointerEvents = pointerEvents; };
   }, [editor, sidebar, changes]);
   return <div ref={container} className="word-change-column" role="complementary" aria-label="Suggested changes">{changes.map(change => <article data-review-id={change.id} className="word-review-change" key={change.id}>
-    <button className="text-left" onClick={() => editor.current?.scrollToAIEditOperation(change.id)}><span className="block font-medium">{change.author || "You"}</span><span className="block text-xs text-muted-foreground">{change.type === "insertion" ? "Insert" : change.type === "deletion" ? "Delete" : change.type}</span><span className="whitespace-pre-wrap">{change.text}</span></button>
+    <button className="max-w-full text-left" onClick={() => editor.current?.scrollToAIEditOperation(change.id)}><span className="block font-medium">{change.author || "You"}</span><span className="block text-xs text-muted-foreground">{change.type === "insertion" ? "Insert" : change.type === "deletion" ? "Delete" : change.type}</span><span className="whitespace-pre-wrap">{change.text}</span></button>
     <div className="mt-2 flex gap-1"><Button size="sm" disabled={disabled} onClick={() => resolve(change.id, true)}>Accept</Button><Button size="sm" variant="ghost" disabled={disabled} onClick={() => resolve(change.id, false)}>Reject</Button></div>
   </article>)}</div>;
 }
@@ -169,10 +169,21 @@ export function ReviewTools({ editor, source, author, disabled, onChange }: { au
   const [panel, setPanel] = useState<"changes" | "resolved" | null>(null);
   const [cards, setCards] = useState<CommentCard[]>([]);
   const [sidebar, setSidebar] = useState<HTMLElement | null>(null);
+  const tools = useRef<HTMLDivElement>(null);
   const [version, setVersion] = useState(0);
   const comments = editor.current?.getEditor()?.getCanonicalComments() ?? [];
   const changes = editor.current?.getTrackedChanges() ?? [];
   const resolved = comments.filter(comment => comment.done && comment.parentId === undefined);
+  const showTools = changes.length > 0 || resolved.length > 0;
+  useLayoutEffect(() => {
+    const header = tools.current;
+    if (!sidebar || !header) return;
+    const measure = () => sidebar.style.setProperty("--word-review-offset", `${header.offsetTop + header.offsetHeight + 4}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => { observer.disconnect(); sidebar.style.removeProperty("--word-review-offset"); };
+  }, [sidebar, showTools]);
   useEffect(() => {
     const root = editor.current?.getScrollRoot(); if (!root) return;
     const scan = () => {
@@ -212,9 +223,8 @@ export function ReviewTools({ editor, source, author, disabled, onChange }: { au
       const comment = comments.find(comment => String(comment.id) === target.card.dataset.commentId);
       return comment && createPortal(<CommentControls target={target} comment={comment} author={author} disabled={disabled} apply={apply} />, target.card, String(comment.id));
     })}
-    {sidebar && (changes.length > 0 || resolved.length > 0 || comments.length === 0) && createPortal(<div className="word-review-tools">
+    {sidebar && showTools && createPortal(<div ref={tools} className="word-review-tools">
       <div className="flex justify-end gap-1">
-        {comments.length === 0 && changes.length === 0 && <p className="px-3 py-2 text-muted-foreground">No comments or suggested changes</p>}
         {changes.length > 0 && <Button size="sm" variant="ghost" aria-expanded={panel === "changes"} onClick={() => setPanel(panel === "changes" ? null : "changes")}>Changes ({changes.length})</Button>}
         {resolved.length > 0 && <Button size="sm" variant="ghost" aria-expanded={panel === "resolved"} onClick={() => setPanel(panel === "resolved" ? null : "resolved")}>Resolved ({resolved.length})</Button>}
       </div>

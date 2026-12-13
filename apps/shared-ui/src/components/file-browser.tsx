@@ -2,15 +2,13 @@ import { memo, useCallback, useEffect, useRef, useState, type DragEvent, type Mo
 import { createPortal } from "react-dom";
 import { DndContext, DragOverlay, MeasuringStrategy, PointerSensor, pointerWithin, useDndContext, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Ellipsis, Folder, FolderInput, FolderPlus, FolderX, Pencil, Trash2 } from "lucide-react";
+import { ChevronRight, Ellipsis, Folder, FolderInput, FolderPlus, FolderX, Pencil, Trash2, Upload } from "lucide-react";
 import { documentsKey, useDocumentOwnershipMoves, useDocuments } from "@/lib/use-documents";
 import { moveDocument, type DocumentRecord } from "@/lib/documents";
 import { canMoveTo, fileFolderLayout, type FileFolder, type FileFolderItem, type FileFolderSource } from "@/lib/file-folders";
 import { useModules } from "@/lib/modules";
 import { documentName } from "@/lib/pdf-state";
 import { DocumentIcon, documentLabel } from "@/lib/document-kinds";
-import { droppedDocuments } from "@/lib/document-drop";
-import { toast } from "sonner";
 import { writeOperation } from "@/lib/write-lifecycle";
 import { DocumentActions } from "@/components/document-actions";
 import { FileCreateMenuItems } from "@/components/file-create-menu";
@@ -20,10 +18,10 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ToolButton } from "@/components/ui/tool-button";
-import { dropPdfs, pickPdfs } from "@/components/add-pdf";
+import { addFilesLabel, receiveDocumentDrop, pickPdfs } from "@/components/add-pdf";
 import { call, isNativeHost, isTauri } from "@/lib/backend";
 
-const rowClass = "flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm";
+const rowClass = "@container/file-row flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm";
 const rowInteraction = "hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none";
 const trackedRowInteraction = "data-[file-hovered]:bg-accent data-[file-hovered]:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none";
 const fileFoldersKey = [...documentsKey, "folders"];
@@ -55,7 +53,7 @@ function FileLabel({ doc }: { doc: DocumentRecord }) {
   return <>
     <DocumentIcon kind={doc.kind} className="size-4 shrink-0 text-muted-foreground" />
     <span className="min-w-0 flex-1 truncate" title={doc.name}>{documentName(doc.name)}</span>
-    <span className="shrink-0 text-xs text-muted-foreground">{documentLabel(doc)}</span>
+    <span className={`shrink-0 text-xs text-muted-foreground ${doc.available ? "@max-[12rem]/file-row:sr-only" : ""}`}>{documentLabel(doc)}</span>
   </>;
 }
 
@@ -102,14 +100,7 @@ function FileRootIndicator({ scope, position, indent = 0 }: {
     : (folder ? "first-pdf" : "last-pdf");
   if (position !== location) return null;
   return <li aria-hidden className="relative list-none"><div data-file-drop-indicator
-    className="pointer-events-none absolute end-2 -top-px z-10 h-0.5 rounded-full bg-primary" style={{ insetInlineStart: indent + 8 }} /></li>;
-}
-
-function receivePdfs(event: DragEvent, moduleId?: string | null) {
-  if (!event.dataTransfer.files.length) return;
-  event.preventDefault();
-  event.stopPropagation();
-  void droppedDocuments(event.dataTransfer).then(files => dropPdfs(files, moduleId)).catch(error => toast.error(String(error)));
+    className="pointer-events-none absolute end-2 -top-px z-10 h-0.5 rounded-full bg-primary" style={{ insetInlineStart: `calc(min(${indent}px, 30%) + 8px)` }} /></li>;
 }
 
 type OpenFile = (doc: DocumentRecord) => void;
@@ -131,7 +122,7 @@ function FileRow(props: FileRowProps) {
 const FileRowView = memo(function FileRowView({
   doc, indent, selected, active, dragging, onSelect, onOpen, alternateOpen, onMove, onNewFolder, setNodeRef, listeners,
 }: FileRowProps & DragRowBindings) {
-  return <li style={{ paddingInlineStart: indent }} onDrop={event => receivePdfs(event, doc.moduleId)}>
+  return <li style={{ paddingInlineStart: `min(${indent}px, 30%)` }} onDrop={event => receiveDocumentDrop(event, doc.moduleId)}>
     <div ref={setNodeRef} className={`relative ${dragging ? "opacity-40" : ""}`}>
       <DocumentActions doc={doc} onOpen={() => onOpen(doc)}
         alternateOpen={alternateOpen && { label: alternateOpen.label, run: () => alternateOpen.run(doc) }}
@@ -191,7 +182,7 @@ const FolderRowView = memo(function FolderRowView({
     {onDeleteContents && <Item variant="destructive" onClick={onDeleteContents}><Trash2 />Delete with contents</Item>}
   </>;
   return <li className="relative">
-    <div className="relative" style={{ marginInlineStart: indent }}>
+    <div className="relative" style={{ marginInlineStart: `min(${indent}px, 30%)` }}>
       <ContextMenu disabled={disabled || isNativeHost()}>
         <RowTrigger data-file-folder-drop={isOver || undefined} data-file-hover-row
           className={`flex items-center rounded-md ${isOver ? folderDropHighlight : "data-[file-hovered]:bg-accent data-[file-hovered]:text-accent-foreground has-[>button:focus-visible]:bg-accent has-[>button:focus-visible]:text-accent-foreground"}`}>
@@ -216,7 +207,7 @@ const FolderRowView = memo(function FolderRowView({
     {open && <ul aria-label={folder.name}>{children}</ul>}
     {(overBefore || overAfter) && <div aria-hidden data-file-drop-indicator
       className={`pointer-events-none absolute end-2 z-10 h-0.5 rounded-full bg-primary ${overAfter ? "-bottom-px" : "-top-px"}`}
-      style={{ insetInlineStart: indent + 8 }} />}
+      style={{ insetInlineStart: `calc(min(${indent}px, 30%) + 8px)` }} />}
   </li>;
 });
 
@@ -773,11 +764,11 @@ export function FileBrowser({
   return <ContextMenu disabled={native}>
     {renderActions?.(<ToolButton label="New folder" disabled={createDisabled}
       onClick={() => createFolder(null)}><FolderPlus /></ToolButton>)}
-    <ListTrigger className={listClassName ?? "min-h-full select-auto"} onDragOver={(event: DragEvent) => {
+    <ListTrigger data-file-browser className={listClassName ?? "min-h-full select-auto"} onDragOver={(event: DragEvent) => {
     if (!event.dataTransfer.types.includes("Files")) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "copy";
-  }} onDrop={(event: DragEvent) => receivePdfs(event, moduleId)}>
+  }} onDrop={(event: DragEvent) => receiveDocumentDrop(event, moduleId)}>
       <DndContext sensors={sensors} measuring={{ droppable: { strategy: MeasuringStrategy.Always } }} collisionDetection={args => {
         const hits = pointerWithin({
           ...args, droppableContainers: args.droppableContainers.filter(container => {
@@ -873,9 +864,12 @@ export function FileBrowser({
         }}>
         {!compact && <UnassignedTopDropTarget enabled={canDropAtRoot(null)} />}
         <div ref={hoverBoundary} onPointerLeave={clearRowHover} className={`mx-auto grid w-full grid-cols-1 ${compact ? "gap-2 px-2 pt-1 pb-9" : "max-w-md gap-6 px-4 py-8"}`}>
-          {problem && <p role="alert" className="text-center text-sm text-destructive">{problem.message}</p>}
+          {problem && <p role="alert" className="text-center text-sm text-destructive [overflow-wrap:anywhere]">{problem.message}</p>}
           {(loadingDocs || loadingFolders) && !problem && <p role="status" className="text-center text-sm text-muted-foreground">Loading files…</p>}
-          {!loadingDocs && !loadingFolders && !problem && !docs.length && !visibleFolders(null, moduleId).length && (moduleId || !folders.length) && <p className="text-center text-sm text-muted-foreground">Drop files here{canCreate && isTauri() && <>, or <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => pickPdfs(moduleId)}>choose files</button></>}.</p>}
+          {!loadingDocs && !loadingFolders && !problem && !docs.length && !visibleFolders(null, moduleId).length && (moduleId || !folders.length) && <div className="flex flex-col items-center gap-2 px-2 py-4 text-center text-sm text-muted-foreground">
+            <p>{canCreate && isTauri() ? "Drop files here" : "No files yet"}</p>
+            {canCreate && isTauri() && <Button variant="ghost" className="text-foreground" onClick={() => pickPdfs(moduleId)}><Upload />{addFilesLabel}</Button>}
+          </div>}
           <div className="relative">
             {moduleId ? <div className="relative">
               <ul aria-label="Files">{itemRows(null, 0, moduleId)}
@@ -935,12 +929,12 @@ export function FileBrowser({
       }} />
     <Dialog open={!!moving} onOpenChange={open => { if (!open && !busy) setDialog(null); }}><DialogContent>
       <DialogHeader><DialogTitle>Move to…</DialogTitle></DialogHeader>
-      {moving && <div className="max-h-[50vh] overflow-auto">
+      {moving && <div className="max-h-[50dvh] overflow-y-auto overscroll-contain">
         <Button variant="ghost" className="w-full justify-start" disabled={busy || !canMove(moving, null)} onClick={() => move(moving, null, true)}>
           <Folder className="text-muted-foreground" />Files
         </Button>
         {destinations(null, 1)}
-        {moduleDestinations.map(({ id, name }) => <Button key={id ?? "unassigned"} variant="ghost" className="w-full justify-start"
+        {moduleDestinations.map(({ id, name }) => <Button key={id ?? "unassigned"} variant="ghost" disabled={busy} className="w-full justify-start"
           onClick={() => moveToScope(moving, id)}>
           <FolderInput className="text-muted-foreground" /><span className="truncate">{name}</span>
         </Button>)}
@@ -950,7 +944,7 @@ export function FileBrowser({
     </DialogContent></Dialog>
     <Dialog open={!!deletion} onOpenChange={open => { if (!open && !busy) setDialog(null); }}><DialogContent showCloseButton={false}>
       {deletion && <DialogHeader>
-        <DialogTitle>Delete “{deletion.folder.name}” and its contents?</DialogTitle>
+        <DialogTitle className="leading-snug">Delete “{deletion.folder.name}” and its contents?</DialogTitle>
         <DialogDescription>
           This removes {pdfCount} {pdfCount === 1 ? "file" : "files"} and {subfolderCount} {subfolderCount === 1 ? "subfolder" : "subfolders"} from every device. This cannot be undone.
         </DialogDescription>

@@ -22,7 +22,7 @@ import { useBackupNow, type Backup } from "@/lib/backups";
 const formatTime = (ms: number) =>
   new Date(ms).toLocaleString(undefined, {
     dateStyle: "medium",
-    timeStyle: "short",
+    timeStyle: "medium",
   });
 
 const RestoreBackup = ({
@@ -88,7 +88,7 @@ const RestoreBackup = ({
 
 const BackupsSection = () => {
   const [restoring, setRestoring] = useState<Backup | null>(null);
-  const { data: backups, isPending, error } = useQuery({
+  const { data: backups, isSuccess, error } = useQuery({
     queryKey: ["backups"],
     queryFn: () => invoke<Backup[]>("list_backups"),
   });
@@ -101,17 +101,20 @@ const BackupsSection = () => {
       <div className="flex flex-col items-start justify-between gap-3 @min-[22rem]:flex-row @min-[22rem]:gap-4">
         <div className="flex flex-col gap-1">
           <h2 id={settingsCopy.backups.id} className="font-medium">{settingsCopy.backups.label}</h2>
-          <p className="text-sm text-muted-foreground">
-            {latest
-              ? `Last backup: ${formatTime(latest.created_at)}.`
-              : !isPending && "No backups yet."}{" "}
-            {settingsCopy.backups.description}
-          </p>
+          {(!error || latest) && (
+            <p className="text-sm text-muted-foreground">
+              {latest
+                ? `Last backup: ${formatTime(latest.created_at)}.`
+                : isSuccess && "No backups yet."}{" "}
+              {settingsCopy.backups.description}
+            </p>
+          )}
         </div>
         <Button
           variant="outline"
           size="sm"
           id={settingsCopy.backupNow.id}
+          className="min-w-26"
           disabled={backupNow.isPending}
           onClick={() => backupNow.mutate()}
         >
@@ -137,10 +140,10 @@ const BackupsSection = () => {
               key={backup.id}
               className="flex items-center justify-between gap-2 py-1.5 pr-1.5 pl-3 text-sm"
             >
-              <span>{formatTime(backup.created_at)}</span>
+              <span className="min-w-0 tabular-nums">{formatTime(backup.created_at)}</span>
               <Button
                 variant="ghost"
-                size="xs"
+                size="sm"
                 onClick={() => setRestoring(backup)}
               >
                 Restore…

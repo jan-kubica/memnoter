@@ -15,7 +15,7 @@ export function PdfHighlightColors({ color, disabled, onChange }: {
   disabled?: boolean;
   onChange: (color: PdfAnnotationColor) => void;
 }) {
-  return <div role="group" aria-label="Highlight colours" className="flex items-center gap-1">
+  return <div role="group" aria-label="Highlight colours" className="flex flex-wrap items-center gap-1">
     {PDF_ANNOTATION_COLORS.map(option => <ToolButton key={option} size="icon-xs" label={`${pdfHighlightColors[option].label} highlight`} pressed={option === color} disabled={disabled} onPointerDown={event => event.preventDefault()} onClick={() => onChange(option)}>
       <span className={`flex size-4 items-center justify-center rounded-full ${option === "primary" ? "text-primary-foreground" : "text-black"}`} style={{ backgroundColor: pdfHighlightColors[option].value }}>{option === color && <Check className="size-3" aria-hidden="true" />}</span>
     </ToolButton>)}

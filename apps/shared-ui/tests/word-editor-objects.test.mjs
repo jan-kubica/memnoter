@@ -109,9 +109,32 @@ test('Word objects save and undo through table and image controls', async () => 
     const beforeResize = await savedXml();
     await change(async () => {
       await page.mouse.move(resize.x + 3, resize.y + 12); await page.mouse.down();
-      await page.mouse.move(resize.x + 33, resize.y + 12, { steps: 12 }); await page.mouse.up();
+      await page.mouse.move(resize.x - 27, resize.y + 12, { steps: 12 }); await page.mouse.up();
     });
     assert.notEqual(await savedXml(), beforeResize, 'column drag saves widths');
+    await change(() => tableTools.getByRole('button', { name: 'Align right', exact: true }).click());
+    const grid = page.locator('.layout-table').first();
+    const aligned = await grid.boundingBox();
+    await change(async () => {
+      await page.mouse.move(aligned.x + 1, aligned.y + 12);
+      await page.mouse.down();
+      await page.mouse.move(aligned.x - 14, aligned.y + 12, { steps: 5 });
+      const live = await grid.boundingBox();
+      assert.ok(Math.abs(live.width - aligned.width - 15) < 2);
+      assert.ok(Math.abs(live.x + live.width - aligned.x - aligned.width) < 2);
+      await page.mouse.up();
+    });
+    const resized = await grid.boundingBox();
+    assert.ok(Math.abs(resized.width - aligned.width - 15) < 2);
+    await change(async () => {
+      await page.mouse.move(resized.x + 30, resized.y + resized.height - 1);
+      await page.mouse.down();
+      await page.mouse.move(resized.x + 30, resized.y + resized.height + 19, { steps: 5 });
+      assert.ok(Math.abs((await grid.boundingBox()).height - resized.height - 20) < 2);
+      await page.mouse.up();
+    });
+    assert.ok(Math.abs((await grid.boundingBox()).height - resized.height - 20) < 2);
+    for (let i = 0; i < 3; i++) await change(() => clickTool('Undo'));
     await change(() => clickTool('Undo'));
     await change(() => more('Distribute columns'));
     for (const label of ['Remove borders', 'Outside borders', 'All borders']) {

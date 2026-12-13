@@ -4,6 +4,8 @@ import { Node as PMNode, type ResolvedPos } from "@tiptap/pm/model";
 import { Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { renderLatex } from "@/lib/latex-render";
+import { autoUpdate, computePosition, flip, hide, offset, shift, size } from "@floating-ui/dom";
+import { selectionContainsImage } from "./editor-input";
 import { createMathIndex } from "./math-index";
 
 declare module "@tiptap/core" {
@@ -40,6 +42,48 @@ export function renderKatex(el: HTMLElement, tex: string, displayMode = false) {
   } catch {
     el.textContent = tex;
   }
+}
+
+// The widget is mounted just before the formula. Position against the visible
+// source so a flipped panel clears the whole line, including wrapped formulas.
+function positionPreview(anchor: HTMLElement, box: HTMLElement) {
+  let stop: (() => void) | undefined;
+  let disposed = false;
+  queueMicrotask(() => {
+    if (disposed || !anchor.isConnected) return;
+    const source = anchor.nextElementSibling ?? anchor;
+    const pane = anchor.closest(".app-scroll-container");
+    const update = () => {
+      const style = getComputedStyle(anchor);
+      const padding = {
+        top: 8 + (parseFloat(style.getPropertyValue("--top-inset")) || 0),
+        bottom: 8 + (parseFloat(style.getPropertyValue("--bottom-inset")) || 0),
+        left: 8, right: 8,
+      };
+      void computePosition(source, box, {
+        placement: "top-start",
+        middleware: [
+          offset(6), flip({ padding, crossAxis: false }), shift({ padding }),
+          size({ padding, apply({ availableWidth }) {
+            box.style.maxWidth = `${Math.max(0, availableWidth)}px`;
+          } }),
+          hide({ padding }),
+        ],
+      }).then(({ x, y, middlewareData }) => {
+        if (disposed) return;
+        Object.assign(box.style, {
+          left: `${x}px`, top: `${y}px`,
+          visibility: middlewareData.hide?.referenceHidden ? "hidden" : "visible",
+        });
+      });
+    };
+    const stopPositioning = autoUpdate(source, box, update);
+    // Native keyboard and toolbar insets can change without a viewport resize.
+    const insets = new MutationObserver(update);
+    if (pane) insets.observe(pane, { attributes: true, attributeFilter: ["data-top-inset", "data-bottom-inset"] });
+    stop = () => { stopPositioning(); insets.disconnect(); };
+  });
+  return () => { disposed = true; stop?.(); };
 }
 
 /**
@@ -85,7 +129,7 @@ export const InlineMath = Node.create<InlineMathOptions>({
         (tex) =>
         ({ state, tr, dispatch }) => {
           const { from, to, $from } = state.selection;
-          if ($from.parent.type.spec.code) return false;
+          if ($from.parent.type.spec.code || selectionContainsImage(state.selection)) return false;
           const text = tex ?? state.doc.textBetween(from, to, " ");
           const node = this.type.create(null, text ? state.schema.text(text) : null);
 
@@ -101,6 +145,7 @@ export const InlineMath = Node.create<InlineMathOptions>({
         () =>
         ({ state, tr, dispatch, commands }) => {
           const { from, to } = state.selection;
+          if (selectionContainsImage(state.selection)) return false;
           const found: { pos: number; node: PMNode }[] = [];
           state.doc.nodesBetween(from, to, (node, pos) => {
             if (node.type === this.type) found.push({ pos, node });
@@ -334,7 +379,8 @@ export const InlineMath = Node.create<InlineMathOptions>({
       anchor.appendChild(box);
 
       const dispose = renderActions?.(actions, editor);
-      if (dispose) previewRoots.set(anchor, dispose);
+      const stop = positionPreview(anchor, box);
+      previewRoots.set(anchor, () => { stop(); dispose?.(); });
       return anchor;
     };
     const previewSpec = {

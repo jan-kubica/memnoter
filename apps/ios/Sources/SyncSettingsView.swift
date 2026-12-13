@@ -17,6 +17,15 @@ struct SyncSettingsView: View {
     @State private var confirmingAccountDeletion = false
     @State private var accountDeleted = false
     @State private var confirmingReset = false
+    private var passphraseHint: String? {
+        guard isNew else { return nil }
+        let minimum = SyncConfiguration.integer("PASSPHRASE_MIN_LENGTH")
+        if passphrase.utf16.count < minimum { return "Use at least \(minimum) characters." }
+        if confirm.isEmpty { return "Repeat your passphrase to confirm it." }
+        if confirm != passphrase { return "The passphrases don’t match." }
+        return nil
+    }
+
     var body: some View {
         Section("Sync") {
             if let account = sync.account {
@@ -44,6 +53,8 @@ struct SyncSettingsView: View {
                     Text("Your notes stay on this device. The cloud copy is untouched.")
                         .font(.caption).foregroundStyle(.secondary)
                     Button("Delete account", role: .destructive) { confirmingAccountDeletion = true }
+                    Text("This removes your sync account and its cloud data. To delete only the cloud copy, use Delete cloud data in desktop Settings.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             } else if sync.ownershipQuarantined {
                 Text(sync.status)
@@ -69,14 +80,18 @@ struct SyncSettingsView: View {
                     Text("This encrypts your notes before they leave this device. It is never sent to the server. Keep it safe. Without it, the cloud copy cannot be recovered.")
                         .font(.caption).foregroundStyle(.secondary)
                     SecureField("Sync passphrase", text: $passphrase)
-                    if isNew { SecureField("Confirm passphrase", text: $confirm) }
-                    if !isNew {
+                    if isNew {
+                        SecureField("Confirm passphrase", text: $confirm)
+                        if let passphraseHint {
+                            Text(passphraseHint).font(.caption).foregroundStyle(.secondary)
+                        }
+                    } else {
                         Button("Forgot your passphrase?") { confirmingReset = true }
                     }
                     Button("Turn on sync") { run {
                         try await sync.unlock(server: server, email: email, token: token, user: user, passphrase: passphrase)
                         passphrase = ""; confirm = ""; token = ""; step = 0
-                    } }.disabled(passphrase.isEmpty || (isNew && (passphrase.utf16.count < SyncConfiguration.integer("PASSPHRASE_MIN_LENGTH") || passphrase != confirm)))
+                    } }.disabled(passphrase.isEmpty || passphraseHint != nil)
                 }
                 if step > 0 { Button("Back") { step = 0; token = ""; code = ""; passphrase = ""; confirm = ""; error = nil } }
             }
@@ -101,7 +116,7 @@ struct SyncSettingsView: View {
                     accountDeleted = true
                 } }
             } message: {
-                Text("This permanently removes your sync account and its encrypted cloud copy from the server. Notes on this device stay.")
+                Text("This permanently deletes your sync account and all cloud notes, files and review history. Every device will be signed out. Local copies stay on your devices. Back them up first.")
             }
             .alert("Sync account deleted", isPresented: $accountDeleted) {
                 Button("OK", role: .cancel) {}

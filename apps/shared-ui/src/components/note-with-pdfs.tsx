@@ -1,7 +1,9 @@
 import { acceptsDocument } from "@/lib/document-kinds";
-import { dropPdfs } from "./add-pdf";
+import { receiveDocumentDrop } from "./add-pdf";
 import { useBankGate } from "@/lib/question-bank";
-import { setOpenedModule, useModulePage } from "@/lib/store";
+import { useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { setModulePage, setOpenedModule, useModulePage } from "@/lib/store";
 import { QuestionBank } from "./question-bank";
 import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { ChevronLeft } from "lucide-react";
@@ -19,6 +21,11 @@ import { ToolButton } from "./ui/tool-button";
 
 export function NoteWithPdfs({ moduleId, children, showModulePage = true }: { moduleId: string; children: ReactNode; showModulePage?: boolean }) {
   const bankEnabled = useBankGate();
+  const navigate = useNavigate();
+  const openQuoteNote = useCallback(() => {
+    setModulePage(moduleId, "notes");
+    if (!showModulePage) void navigate({ to: "/$moduleId", params: { moduleId } }).catch(() => toast.error("Could not open the note."));
+  }, [moduleId, showModulePage, navigate]);
   const modulePage = useModulePage(moduleId);
   useEffect(() => { setOpenedModule(moduleId); }, [moduleId]);
   const { data: docs = [] } = useDocuments();
@@ -59,11 +66,14 @@ export function NoteWithPdfs({ moduleId, children, showModulePage = true }: { mo
     window.addEventListener("keydown", toggle, true);
     return () => window.removeEventListener("keydown", toggle, true);
   }, [moduleId, pane.open, worksheetOpen]);
-  return <div ref={root} onDragOverCapture={event => { if (Array.from(event.dataTransfer.items).some(item => item.kind === "file" && /pdf|word|officedocument|msword/.test(item.type))) event.preventDefault(); }} onDropCapture={event => {
-    const files = Array.from(event.dataTransfer.files).filter(file => acceptsDocument(file.name));
-    if (!files.length) return;
-    event.preventDefault(); event.stopPropagation(); dropPdfs(files, moduleId);
-  }} data-pdf-note={moduleId} className="relative flex h-full min-h-0 flex-col"><PdfQuoteNavigation moduleId={moduleId} /><PdfQuoteControls moduleId={moduleId} /><div className="note-with-pdfs flex min-h-0 min-w-0 flex-1">
+  return <div ref={root} onDragOverCapture={event => {
+    if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+  }} onDropCapture={event => {
+    // Let the file list and an open LaTeX project handle their own drop targets.
+    if (event.target instanceof Element && event.target.closest("[data-file-browser], [data-latex-editor]")) return;
+    if (!Array.from(event.dataTransfer.files).some(file => acceptsDocument(file.name))) return;
+    receiveDocumentDrop(event, moduleId);
+  }} data-pdf-note={moduleId} className="relative flex h-full min-h-0 flex-col"><PdfQuoteNavigation moduleId={moduleId} /><PdfQuoteControls moduleId={moduleId} onOpenNote={showingQuestions ? openQuoteNote : undefined} /><div className="note-with-pdfs flex min-h-0 min-w-0 flex-1">
     <div className="app-scroll-container min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 pt-8">{showModulePage && bankEnabled && modulePage === "questions" ? <QuestionBank moduleId={moduleId} headerToolbar onOpenSource={documentId => updatePdfPane(moduleId, { open: true, active: documentId })} /> : children}</div>
     {open && <ResizablePdfPane width={pane.width} onWidthChange={setPaneWidth} label="Files" paneRef={aside}>
       {active ? <div className="min-h-0 flex-1"><DocumentViewer key={active.id} doc={active} notePane={!showingQuestions} paneModuleId={moduleId}

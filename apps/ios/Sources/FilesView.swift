@@ -14,6 +14,15 @@ struct LibraryDocument: Decodable, Identifiable, Sendable {
 
     var canOpenStandalone: Bool { kind == "pdf" }
 
+    var symbol: String {
+        switch kind {
+        case "docx": "doc.richtext"
+        case "pptx": "rectangle.on.rectangle"
+        case "latex": "function"
+        default: "doc.text"
+        }
+    }
+
     var typeLabel: String {
         switch kind {
         case "pdf": "PDF"
@@ -49,6 +58,32 @@ struct LibraryDocument: Decodable, Identifiable, Sendable {
     }
 }
 
+private struct LibraryFolderItem: Decodable, Sendable {
+    let kind: String
+    let id: String
+    let name: String?
+    let parent_id: String?
+    let folder_id: String?
+    let deleted: Bool?
+
+    static func paths(_ items: [Self]) -> [String: String] {
+        let folders = Dictionary(uniqueKeysWithValues: items.filter { $0.kind == "folder" }.map { ($0.id, $0) })
+        var paths: [String: String] = [:]
+        for item in items where item.kind == "placement" {
+            var parent = item.folder_id
+            var names: [String] = []
+            var visited = Set<String>()
+            // A deleted parent releases its contents to the nearest live ancestor.
+            while let id = parent, visited.insert(id).inserted, let folder = folders[id] {
+                if folder.deleted != true, let name = folder.name { names.append(name) }
+                parent = folder.parent_id
+            }
+            if !names.isEmpty { paths[item.id] = names.reversed().joined(separator: " / ") }
+        }
+        return paths
+    }
+}
+
 private struct LibraryDocumentArgs: Encodable, Sendable { let id: String }
 private struct RenameDocumentArgs: Encodable, Sendable { let id: String; let name: String }
 
@@ -60,6 +95,7 @@ struct FilesView: View {
     let open: (LibraryDocument) -> Void
     let addPdf: (String) -> Void
     @State private var documents: [LibraryDocument] = []
+    @State private var folderPaths: [String: String] = [:]
     @State private var loading = true
     @State private var error: String?
     @State private var renaming: LibraryDocument?
@@ -123,6 +159,8 @@ struct FilesView: View {
                 mutate("rename_document", RenameDocumentArgs(id: document.id, name: newName))
                 renaming = nil
             }.disabled(renaming?.renamed(name) == nil)
+        } message: {
+            if let renaming, let path = folderPaths[renaming.id] { Text(path) }
         }
         .alert("Delete file?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             Button("Delete file", role: .destructive) {
@@ -132,18 +170,27 @@ struct FilesView: View {
             }
             Button("Cancel", role: .cancel) { deleting = nil }
         } message: {
-            Text("“\(deleting?.name ?? "file")” will be removed from every device. This cannot be undone.")
+            if let deleting {
+                let path = [folderPaths[deleting.id], deleting.name].compactMap { $0 }.joined(separator: " / ")
+                Text("“\(path)” will be removed from every device. This cannot be undone.")
+            }
         }
     }
 
     private func documentRow(_ document: LibraryDocument) -> some View {
         Button { open(document) } label: {
             HStack(spacing: 10) {
-                Image(systemName: "doc.text").foregroundStyle(.secondary)
-                Text(document.displayName)
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .truncationMode(.middle)
+                Image(systemName: document.symbol).foregroundStyle(.secondary).frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(document.displayName)
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                    if let path = folderPaths[document.id] {
+                        Text(path).font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(2).truncationMode(.middle)
+                    }
+                }
                 Spacer(minLength: 0)
                 Text(document.metadata).font(.caption).foregroundStyle(.secondary)
                     .layoutPriority(1)
@@ -151,7 +198,7 @@ struct FilesView: View {
             .contentShape(Rectangle())
         }
         .contextMenu {
-            Button("Open", systemImage: "doc.text") { open(document) }
+            Button("Open", systemImage: document.symbol) { open(document) }
             Button("Rename", systemImage: "pencil") { beginRename(document) }
             Button("Delete", systemImage: "trash", role: .destructive) { deleting = document }
         }
@@ -177,7 +224,9 @@ struct FilesView: View {
     private func reload() async {
         do {
             let result: [LibraryDocument] = try await client.call("list_documents", Empty())
+            let items: [LibraryFolderItem] = try await client.call("file_folder_items", Empty())
             try Task.checkCancellation()
+            folderPaths = LibraryFolderItem.paths(items)
             documents = result
             error = nil
         } catch is CancellationError { return }

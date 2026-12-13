@@ -1,3 +1,5 @@
+import { paintedImage, selectedWordImage } from "../image-selection";
+import { connectTableResizing } from "../table-resizing";
 import { Kbd } from "@/components/ui/kbd";
 import { formatKeys } from "@/lib/shortcuts";
 import { wordKeys } from "../shortcuts";
@@ -67,7 +69,7 @@ export function ContextTools({ editor, selection, disabled, run, onCaption, onIm
       const current = editor.current?.getEditorRef()?.getActiveView();
       if (!current) return;
       const context = commands.getTableContext(current.state);
-      const selectedImage = current.state.selection.$from.nodeAfter?.type.name === "image" ? current.state.selection.from : null;
+      const selectedImage = selectedWordImage(current.state.selection)?.from ?? null;
       const focused = current.hasFocus() || !!overlay.current?.contains(document.activeElement) || !!document.activeElement?.closest('[data-slot="dropdown-menu-content"]');
       if (!hovered?.isConnected && (!focused || !context.isInTable && selectedImage === null)) { setPlacement(null); return; }
       const clip = scroll.getBoundingClientRect();
@@ -83,7 +85,9 @@ export function ContextTools({ editor, selection, disabled, run, onCaption, onIm
         const from = readPaintedStart(cell), to = readPaintedEnd(cell);
         return from !== undefined && to !== undefined && current.state.selection.head >= from && current.state.selection.head <= to;
       })) ?? parts[0];
-      const target = hovered?.isConnected ? hovered : focused && selectedImage !== null ? host.querySelector<HTMLElement>(`.layout-page ${paintedStartSelector(selectedImage)}`) : focused ? active : null;
+      const target = focused && selectedImage !== null
+        ? host.querySelector<HTMLElement>(`.layout-page ${paintedImage}${paintedStartSelector(selectedImage)}`)
+        : hovered?.isConnected ? hovered : focused ? active : null;
       const bounds = target?.getBoundingClientRect();
       if (!target || !bounds || bounds.bottom < clipTop || bounds.top > clipBottom) { setPlacement(null); return; }
       if (!target.matches('.layout-table')) {
@@ -97,13 +101,13 @@ export function ContextTools({ editor, selection, disabled, run, onCaption, onIm
       const toolbarBounds = overlay.current?.querySelector('[role="toolbar"]')?.getBoundingClientRect();
       const toolbarHeight = toolbarBounds?.height ?? 40;
       const toolbarWidth = toolbarBounds?.width ?? 400;
-      let toolbarTop: number | null = bounds.top - toolbarHeight - 2 >= clipTop
-        ? bounds.top - toolbarHeight - 2
-        : bounds.bottom + 20 + toolbarHeight <= clipBottom
-          ? bounds.bottom + 20
+      let toolbarTop: number | null = bounds.top - toolbarHeight - 6 >= clipTop
+        ? bounds.top - toolbarHeight - 6
+        : bounds.bottom + 26 + toolbarHeight <= clipBottom
+          ? bounds.bottom + 26
           : clipTop + 4;
       // A long table can fill the pane. Keep its bar visible without covering the caret line.
-      if (caret && toolbarTop < caret.bottom + 4 && toolbarTop + toolbarHeight > caret.top - 4) {
+      if (toolbarTop >= bounds.top && caret && toolbarTop < caret.bottom + 4 && toolbarTop + toolbarHeight > caret.top - 4) {
         toolbarTop = caret.bottom + 8 + toolbarHeight <= clipBottom ? caret.bottom + 8
           : caret.top - toolbarHeight - 8 >= clipTop ? caret.top - toolbarHeight - 8 : null;
       }
@@ -117,15 +121,24 @@ export function ContextTools({ editor, selection, disabled, run, onCaption, onIm
         && previous.toolbar?.maxWidth === next.toolbar?.maxWidth ? previous : next);
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    const disconnectResize = connectTableResizing(host, view, schedule);
     const over = (event: PointerEvent) => {
       if (!(event.target instanceof Element) || overlay.current?.contains(event.target) || event.target.closest('[data-slot="dropdown-menu-content"]')) return;
-      hovered = host.contains(event.target) ? event.target.closest<HTMLElement>('.layout-table') : null;
+      const table = host.contains(event.target) ? event.target.closest<HTMLElement>('.layout-table') : null;
+      // Keep the append buttons reachable across the resize gutter.
+      if (!table && hovered?.isConnected) {
+        const rect = hovered.getBoundingClientRect();
+        if (event.clientY >= rect.bottom && event.clientY <= rect.bottom + 24 && event.clientX >= rect.left && event.clientX <= rect.right) return;
+        if (event.clientX >= rect.right && event.clientX <= rect.right + 24 && event.clientY >= rect.top && event.clientY <= rect.bottom) return;
+      }
+      if (hovered === table) return;
+      hovered = table;
       schedule();
     };
     const leave = () => { hovered = null; schedule(); };
     schedulePlacement.current = schedule;
     schedule();
-    document.addEventListener("pointerover", over);
+    document.addEventListener("pointermove", over);
     document.addEventListener("pointerleave", leave);
     document.addEventListener("focusin", schedule);
     document.addEventListener("scroll", schedule, true);
@@ -133,9 +146,10 @@ export function ContextTools({ editor, selection, disabled, run, onCaption, onIm
     const observer = new ResizeObserver(schedule); observer.observe(scroll);
     const stop = editor.current?.onLayoutChange(schedule);
     return () => {
+      disconnectResize();
       schedulePlacement.current = () => {};
       cancelAnimationFrame(frame); observer.disconnect(); stop?.();
-      document.removeEventListener("pointerover", over); document.removeEventListener("pointerleave", leave);
+      document.removeEventListener("pointermove", over); document.removeEventListener("pointerleave", leave);
       document.removeEventListener("focusin", schedule); document.removeEventListener("scroll", schedule, true); window.removeEventListener("resize", schedule);
     };
   }, [editor, disabled, activeView, scrollRoot]);
@@ -156,7 +170,7 @@ export function ContextTools({ editor, selection, disabled, run, onCaption, onIm
   const justification = table?.table && expectTableAttrs(table.table).justification;
   const tableCaption = placement?.kind === "table" && captionCommandLabel(editor.current, placement.tablePos);
   return <>
-    {placement && createPortal(placement.kind === "table" ? <TableControlsView ref={overlay} placement={placement.rect} caret={placement.caret} toolbarPosition={placement.toolbar} append={append}>
+    {placement && createPortal(placement.kind === "table" ? <TableControlsView ref={overlay} edgeButtonOffset={6} placement={placement.rect} caret={placement.caret} toolbarPosition={placement.toolbar} append={append}>
       <TableActionButtons enabled={enabled} run={action => run(command(action))}
         alignment={justification === "end" ? "right" : justification === "start" ? "left" : justification ?? "left"}
         fullWidth={placement.fullWidth} align={value => run(commands.setTableProperties({ justification: value }))}>
@@ -209,7 +223,9 @@ export type WordImageAction = { kind: "action"; label: string; icon: ReactNode; 
 
 export function wordImageActions({ editor, run, onCaption, onImageSize, onImageProperties, onReplaceImage }: WordImageActionsProps): WordImageAction[] {
   const state = editor.current?.getEditorRef()?.getActiveView()?.state;
-  const image = state?.selection.$from.nodeAfter?.type.name === "image" ? state.selection.from : null;
+  const selection = selectedWordImage(state?.selection);
+  if (!selection) return [];
+  const image = selection.from;
   const actions: WordImageAction[] = [
     { kind: "action", label: "Size", icon: <Scaling aria-hidden="true" className="size-4 shrink-0" />, action: onImageSize },
     { kind: "submenu", label: "Text wrapping", icon: <WrapText aria-hidden="true" className="size-4 shrink-0" />, children:
@@ -221,22 +237,22 @@ export function wordImageActions({ editor, run, onCaption, onImageSize, onImageP
         { label: "In front of text", value: "inFront", Icon: BringToFront },
       ].map(({ label, value, Icon }) => ({ label, icon: <Icon aria-hidden="true" className="size-4 shrink-0" />, action: () => {
         const view = editor.current?.getEditorRef()?.getActiveView();
-        if (view && image !== null) { applyImageWrapType(view, image, value); view.focus(); }
+        if (view && selectedWordImage(view.state.selection)?.eq(selection)) { applyImageWrapType(view, image, value); view.focus(); }
       } })) },
   ];
-  if (!state?.selection.$from.nodeAfter?.attrs.wrapType || state.selection.$from.nodeAfter.attrs.wrapType === "inline") actions.push({ kind: "submenu", label: "Alignment", icon: <AlignLeft aria-hidden="true" className="size-4 shrink-0" />, children: [
+  if (!selection.node.attrs.wrapType || selection.node.attrs.wrapType === "inline") actions.push({ kind: "submenu", label: "Alignment", icon: <AlignLeft aria-hidden="true" className="size-4 shrink-0" />, children: [
     { label: "Left", icon: <AlignLeft aria-hidden="true" className="size-4 shrink-0" />, action: () => run(commands.alignLeft) },
     { label: "Centre", icon: <AlignCenter aria-hidden="true" className="size-4 shrink-0" />, action: () => run(commands.alignCenter) },
     { label: "Right", icon: <AlignRight aria-hidden="true" className="size-4 shrink-0" />, action: () => run(commands.alignRight) },
   ] });
-  const caption = image !== null && captionCommandLabel(editor.current);
+  const caption = captionCommandLabel(editor.current);
   if (caption) actions.push({ kind: "action", label: caption, icon: <Subtitles aria-hidden="true" className="size-4 shrink-0" />, action: () => onCaption(), hint: wordKeys.caption });
   actions.push(
     { kind: "action", label: "Alt text and title", icon: <Captions aria-hidden="true" className="size-4 shrink-0" />, action: onImageProperties },
     { kind: "action", label: "Replace image", icon: <ImagePlus aria-hidden="true" className="size-4 shrink-0" />, action: onReplaceImage },
     { kind: "action", label: "Remove image", icon: <Trash2 aria-hidden="true" className="size-4 shrink-0" />, destructive: true, action: () => {
       const view = editor.current?.getEditorRef()?.getActiveView();
-      if (image !== null && view?.state.doc.nodeAt(image)?.type.name === "image") { replaceWordText(editor, { from: image, to: image + 1, text: "" }); view.focus(); }
+      if (view && selectedWordImage(view.state.selection)?.eq(selection)) { replaceWordText(editor, { from: image, to: image + 1, text: "" }); view.focus(); }
     } },
   );
   return actions;

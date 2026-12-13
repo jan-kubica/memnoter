@@ -1,3 +1,4 @@
+import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from "@stll/folio-core/utils/zoom";
 import { IS_APPLE } from "@/lib/platform";
 import { wordKeys } from "../shortcuts";
 import { useEffect, useState, type ReactNode } from "react";
@@ -13,6 +14,10 @@ import { Menu, MenuItem, WordFocus, type WordControlsProps } from "./shared";
 import { toast } from "sonner";
 
 import { formatKeys } from "@/lib/shortcuts";
+
+function stepZoom(percent: number, direction: -1 | 1) {
+  return Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, percent / 100 + direction * ZOOM_STEP));
+}
 
 export function WordDocumentControls(props: WordControlsProps & { beside?: ReactNode; paneHistory?: boolean; zoomInMenu: boolean }) {
   const {
@@ -54,7 +59,7 @@ export function WordDocumentControls(props: WordControlsProps & { beside?: React
       if (event.shiftKey ? event.key !== "+" : !["+", "=", "-", "0"].includes(event.key)) return;
       event.preventDefault(); event.stopPropagation();
       if (event.key === "0") onZoom(1);
-      else onZoom(Math.max(.25, Math.min(3, zoom / 100 + (event.key === "-" ? -.1 : .1))));
+      else onZoom(stepZoom(zoom, event.key === "-" ? -1 : 1));
     };
     window.addEventListener("keydown", keydown, true);
     return () => window.removeEventListener("keydown", keydown, true);
@@ -150,9 +155,9 @@ export function WordDocumentControls(props: WordControlsProps & { beside?: React
 
 export function WordZoom({ zoom, onZoom }: Pick<WordControlsProps, "zoom" | "onZoom">) {
   return <>
-    <ToolButton label="Zoom out" hint={formatKeys("Mod--")} disabled={zoom <= 25} onClick={() => onZoom(Math.max(.25, zoom / 100 - .1))}><ZoomOut /></ToolButton>
+    <ToolButton label="Zoom out" hint={formatKeys("Mod--")} disabled={zoom <= ZOOM_MIN * 100} onClick={() => onZoom(stepZoom(zoom, -1))}><ZoomOut /></ToolButton>
     <span className="min-w-8 text-center text-[11px] tabular-nums text-muted-foreground" aria-label="Zoom level">{zoom}%</span>
-    <ToolButton label="Zoom in" hint={formatKeys("Mod-=")} disabled={zoom >= 300} onClick={() => onZoom(Math.min(3, zoom / 100 + .1))}><ZoomIn /></ToolButton>
+    <ToolButton label="Zoom in" hint={formatKeys("Mod-=")} disabled={zoom >= ZOOM_MAX * 100} onClick={() => onZoom(stepZoom(zoom, 1))}><ZoomIn /></ToolButton>
   </>;
 }
 

@@ -167,7 +167,7 @@ function WordEditorSession({ doc, fullscreen, leading, trailing }: WordEditorPro
     // It must not take the lease from the document the user can actually edit.
     if (viewport.current?.isConnected && editor.current) setOwned(session.attach(serializer, hasPendingChanges, loadedBytes.current, isComposing));
   }, [session, serializer, hasPendingChanges, isComposing]);
-  const { openFind, openReplace, onResult: onFindResultChange, bar: findBar, navigation: findNavigation } = useWordFind(editor, blocked || !owned || state.downloading || mode === "viewing");
+  const { openFind, openReplace, isFindInput, onResult: onFindResultChange, bar: findBar, navigation: findNavigation } = useWordFind(editor, blocked || !owned || state.downloading || mode === "viewing");
   const attach = useCallback((instance: DocxEditorRef | null) => {
     if (instance) { loadedBytes.current = buffer; editor.current = { ...instance, openFind, openReplace }; claim(); }
   }, [claim, openFind, openReplace, buffer]);
@@ -302,9 +302,9 @@ function WordEditorSession({ doc, fullscreen, leading, trailing }: WordEditorPro
     {!owned && <p className="px-3 py-1 text-xs text-muted-foreground">Open for editing in another pane</p>}
     {state.error && !state.bytes && <div className="word-load-error"><p>{state.error}</p><Button variant="ghost" onClick={() => { void session.refresh(doc); }}>Try again</Button></div>}
     <div ref={viewport} onBeforeInputCapture={event => {
-      if (!isWriteAdmitted() || session.getSnapshot().downloading || !owned) { event.preventDefault(); event.stopPropagation(); }
+      if (!isFindInput(event.target) && (!isWriteAdmitted() || session.getSnapshot().downloading || !owned)) { event.preventDefault(); event.stopPropagation(); }
     }} onKeyDownCapture={event => {
-      if (!isWriteAdmitted() || session.getSnapshot().downloading || !owned) { event.preventDefault(); event.stopPropagation(); }
+      if (!isFindInput(event.target) && (!isWriteAdmitted() || session.getSnapshot().downloading || !owned)) { event.preventDefault(); event.stopPropagation(); }
     }} onKeyDown={event => {
       // Folio’s document listener also handles Find and its legacy Replace chord.
       // Keep those presses out of Folio when focus is in a reply or other field.

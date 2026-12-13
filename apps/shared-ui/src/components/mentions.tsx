@@ -179,13 +179,13 @@ function MentionChip({ node }: NodeViewProps) {
   const open = useOpenReference();
   const target = mentionTarget(node.attrs.target);
   const label = target ? mentionLabel(catalog.notes, catalog.files, target, catalog.bankItems) : undefined;
-  return <NodeViewWrapper as="span" className="mention-chip" contentEditable={false}><button type="button" onMouseDown={event => event.preventDefault()} onClick={event => {
+  return <NodeViewWrapper as="span" className="mention-chip" contentEditable={false}><button type="button" disabled={!label} onMouseDown={event => event.preventDefault()} onClick={event => {
     if (!target || !label) return;
     const fullScreen = IS_MAC ? event.metaKey : event.ctrlKey;
     const moduleId = event.currentTarget.closest<HTMLElement>("[data-pdf-note]")?.dataset.pdfNote;
     const assigned = catalog.files.some(file => file.id === target.id && file.moduleId !== null);
     open(target, fullScreen || !assigned ? undefined : moduleId);
-  }} title={label ?? "Reference unavailable"}>@{label ?? (catalog.loading ? "Loading…" : "Reference unavailable")}</button></NodeViewWrapper>;
+  }} title={label ?? (catalog.loading ? "Loading…" : "Reference unavailable")}>@{label ?? (catalog.loading ? "Loading…" : "Reference unavailable")}</button></NodeViewWrapper>;
 }
 export const MentionView = Mention.extend({ addNodeView: () => ReactNodeViewRenderer(MentionChip) });
 

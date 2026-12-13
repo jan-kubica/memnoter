@@ -66,7 +66,7 @@ struct TabletBreadcrumb: View {
                     }
                     Section("Modules") {
                         Picker("Module", selection: Binding(get: { scope }, set: { changeScope($0) })) {
-                            Text("All modules").tag(nil as String?)
+                            if section != "notes" { Text("All modules").tag(nil as String?) }
                             ForEach(modules) { module in
                                 Text(module.name).lineLimit(1).tag(Optional(module.id))
                             }
@@ -100,7 +100,7 @@ struct TabletBreadcrumb: View {
     }
 
     @ViewBuilder private var moduleActions: some View {
-        Button("All modules") { changeScope(nil) }
+        if section != "notes" { Button("All modules") { changeScope(nil) } }
         ForEach(modules) { module in
             Button { changeScope(module.id) } label: { Text(module.name).lineLimit(1) }
         }
@@ -136,6 +136,7 @@ struct TabletBreadcrumb: View {
 struct TabletBackControls: View {
     let showSidebar: Bool
     let back: (() -> Void)?
+    let backLabel: String
     let toggleSidebar: () -> Void
     var body: some View {
         HStack(spacing: 12) {
@@ -145,7 +146,7 @@ struct TabletBackControls: View {
             }
             if let back {
                 Button(action: back) { Image(systemName: "chevron.left") }
-                    .accessibilityLabel("Back to questions")
+                    .accessibilityLabel(backLabel)
             }
         }
     }

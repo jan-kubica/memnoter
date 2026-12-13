@@ -105,7 +105,7 @@ function Settings() {
   const matches = index ? settingsSections.flatMap(section => {
     const match = (value: string) => terms.every(term => value.toLocaleLowerCase().includes(term));
     if (match(section.label)) return [{ ...section, entries: index[section.id], matchSection: true }];
-    const entries = index[section.id].filter(item => match(`${section.label} ${item.label} ${item.description ?? ""}`));
+    const entries = index[section.id].filter(item => match(`${section.label} ${item.label} ${item.description ?? ""} ${item.keywords ?? ""}`));
     return entries.length ? [{ ...section, entries, matchSection: false }] : [];
   }) : [];
 
@@ -128,7 +128,7 @@ function Settings() {
   return (
     <div className="@container mx-auto h-full w-full max-w-3xl px-4">
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @min-[36rem]:h-full @min-[36rem]:grid-cols-[11rem_minmax(0,1fr)] @min-[36rem]:grid-rows-[minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex min-w-0 flex-col gap-2 @min-[36rem]:-m-1 @min-[36rem]:max-h-full @min-[36rem]:overflow-y-auto @min-[36rem]:p-1">
           <div className="relative w-full @min-[36rem]:max-w-44">
             <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-2 size-4 text-muted-foreground" />
             <Input type="search" aria-label="Search settings" placeholder="Search settings" value={query}
@@ -163,7 +163,7 @@ function Settings() {
             {searchHeading("sync-backups")}
             <div className="flex flex-col gap-8">
               <div hidden={!showSetting(settingsCopy.sync, settingsCopy.mainSync)}>{secondary ? (
-                <Button id={settingsCopy.mainSync.id} variant="outline" className="h-auto min-h-8 self-start whitespace-normal" onClick={() => {
+                <Button id={settingsCopy.mainSync.id} variant="outline" size="sm" className="h-auto min-h-7 max-w-full self-start whitespace-normal" onClick={() => {
                   void call("show_main_settings").catch(error => toast.error(error.message));
                 }}>
                   {settingsCopy.mainSync.label}

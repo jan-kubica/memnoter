@@ -21,7 +21,7 @@ import { PresentationLinkEditor } from "./link";
 import { ShapeDrawing, ShapeDrawingLayer } from "./drawing";
 import { PresentationTableControls } from "./table-controls";
 import { PresentationFind } from "./find";
-import { handlePresentationShortcut, usePresentationCommands, type PresentationShortcutControls } from "./shortcuts";
+import { handlePresentationShortcut, stepPresentationZoom, usePresentationCommands, type PresentationShortcutControls } from "./shortcuts";
 import "@pptx-editor.dev/core/styles/editor.css";
 import "./presentation-editor.css";
 
@@ -153,12 +153,12 @@ function PresentationSession({ doc, fullscreen, leading, trailing }: Props) {
     return () => { element.removeEventListener("wheel", onWheel, true); element.removeEventListener("touchstart", start); element.removeEventListener("touchend", end); };
   }, [editor]);
   const shortcutControls = useRef<PresentationShortcutControls>(null!);
-  const trigger = (id: "image" | "shape" | "table") => {
-    const button = root.current?.querySelector<HTMLButtonElement>(`[data-presentation-insert] button[aria-label="${{ image: "Image", shape: "Shape", table: "Table" }[id]}"]`);
+  const trigger = (id: "shape" | "table") => {
+    const button = root.current?.querySelector<HTMLButtonElement>(`[data-presentation-insert] button[aria-label="${{ shape: "Shape", table: "Table" }[id]}"]`);
     button?.click();
   };
   shortcutControls.current = {
-    image: () => trigger("image"),
+    image: () => root.current?.querySelector<HTMLInputElement>("[data-presentation-insert] input[type=file]")?.click(),
     shape: () => trigger("shape"),
     table: () => trigger("table"),
     link: () => window.dispatchEvent(new CustomEvent("presentation-link", { detail: editor })),
@@ -167,13 +167,16 @@ function PresentationSession({ doc, fullscreen, leading, trailing }: Props) {
     print: () => { void printPresentation(editor).catch(error => toast.error(String(error))); },
     save: () => { void session.flush(true); },
     fit: () => editor.setZoom("fit"),
+    actualSize: () => editor.setZoom(1),
+    zoomIn: () => stepPresentationZoom(editor, 1),
+    zoomOut: () => stepPresentationZoom(editor, -1),
     previousSlide: () => editor.goToSlide(editor.snapshot().currentSlide - 1),
     nextSlide: () => editor.goToSlide(editor.snapshot().currentSlide + 1),
     present: () => setPresenting("current"),
     presentStart: () => setPresenting("start"),
   };
   usePresentationCommands(editor, root, shortcutControls, presenting !== null);
-  const controls = <PresentationControls editor={editor} doc={doc} flush={() => session.flush(true)} present={from => setPresenting(from)} find={replace => shortcutControls.current[replace ? "replace" : "find"]()} beside={trailing} />;
+  const controls = <PresentationControls editor={editor} flushForDownload={() => session.flushForDownload()} present={from => setPresenting(from)} find={replace => shortcutControls.current[replace ? "replace" : "find"]()} beside={trailing} />;
   return <div ref={root} className="pptx-editor presentation-editor flex h-full min-h-0 min-w-0 flex-1 flex-col" data-document-id={doc.id} data-rail-open={railOpen} onCompositionStartCapture={() => { if (session.serializer === serializer) session.change(serializer); }} onPointerDownCapture={() => { interacting.current = true; activity.current = performance.now(); }} onKeyDownCapture={event => {
       activity.current = performance.now();
       if (!presenting && root.current && handlePresentationShortcut(event.nativeEvent, editor, root.current, shortcutControls.current)) {

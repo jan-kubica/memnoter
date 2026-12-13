@@ -15,7 +15,7 @@ export function ReviewControls({ revealed, preview, now, onReveal, onRate }: {
 }) {
   return (
     <div className="@container mt-auto w-full shrink-0 pt-6 pb-2">
-      <div className="grid grid-cols-2 gap-2 @min-[40rem]:grid-cols-4">
+      <div className="grid grid-cols-1 gap-2 @min-[14rem]:grid-cols-2 @min-[40rem]:grid-cols-4">
         {!revealed ? (
           <button
             type="button"
@@ -33,12 +33,14 @@ export function ReviewControls({ revealed, preview, now, onReveal, onRate }: {
               className={cn(REVIEW_BUTTON, GRADE_STYLES[rating])}
               onClick={() => onRate(rating)}
             >
-              {label}
-              {preview && (
-                <span className="font-normal tabular-nums">
-                  ({formatInterval(preview[rating] - now)})
-                </span>
-              )}
+              <span className="flex flex-col items-center leading-tight @min-[20rem]:flex-row @min-[20rem]:gap-1.5">
+                {label}
+                {preview && (
+                  <span className="font-normal tabular-nums">
+                    ({formatInterval(preview[rating] - now)})
+                  </span>
+                )}
+              </span>
               <Kbd>{key}</Kbd>
             </button>
           ))

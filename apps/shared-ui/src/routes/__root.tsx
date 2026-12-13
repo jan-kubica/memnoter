@@ -35,7 +35,7 @@ import { FindBar } from "@/components/find-bar";
 import { CommandPalette } from "@/components/command-palette";
 import { IconTooltip } from "@/components/icon-tooltip";
 import { ToolButton } from "@/components/ui/tool-button";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Layers, Settings } from "lucide-react";
 import { useSelector } from "@tanstack/react-store";
 import { appStore, setSidebarOpen } from "@/lib/store";
 import SaveStatus from "@/components/save-status";
@@ -77,8 +77,8 @@ function NavigationButtons() {
   const backPreview = useRef<HTMLDivElement>(null);
   const forwardPreview = useRef<HTMLDivElement>(null);
   const swipeToNavigate = useSelector(appStore, state => state.swipeToNavigate);
-  useCommand({ ...backAction, run: goBack });
-  useCommand({ ...forwardAction, run: goForward });
+  useCommand({ ...backAction, icon: ArrowLeft, run: goBack });
+  useCommand({ ...forwardAction, icon: ArrowRight, run: goForward });
   useEffect(() => {
     const hidePreview = () => {
       backPreview.current?.removeAttribute("data-tracking");
@@ -173,11 +173,11 @@ const NormalRootLayout = () => {
   const worksheetOpen = useAnyWorksheetOpen() !== null;
   const reviewCurrent = useSelector(reviewActionsStore, (state) => state?.current);
 
-  useCommand({ id: "review.all", title: "Review all cards", keywords: ["flashcards"],
+  useCommand({ id: "review.all", icon: Layers, title: "Review all cards", keywords: ["flashcards"],
     run: () => openReview(() => navigate({ to: "/review", search: {} })),
   });
   useCommand({
-    ...action("settings.open"),
+    ...action("settings.open"), icon: Settings,
     run: () => requestApp(OPEN_SETTINGS_EVENT),
   });
 

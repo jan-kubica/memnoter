@@ -8,27 +8,20 @@ import { createPortal } from "react-dom";
 import { ChevronRight, ArrowDown, ArrowUp, ArrowUpDown, Crop, FilePlus2, Maximize2, Ellipsis, GripVertical, FileText, ListOrdered, Pencil, Trash2 } from "lucide-react";
 import { DndContext, DragOverlay, MeasuringStrategy, PointerSensor, useDndContext, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import { call, isNativeHost, postNativeEvent } from "@/lib/backend";
-import { useSyncedImageUrl } from "@/lib/synced-image";
+import { QuestionCropImage } from "./question-crop-image";
 import { nextPartLabel, partStyleLabel, partStyleOf, PART_STYLES, type PartStyle, questionLabel, questionSource, setBankTarget, useBankTarget, partOutline, useBank, useBankEdit, type BankEdit, type Bank } from "@/lib/question-bank";
 import { cn } from "@/lib/utils";
 import { CropDialog, type Crop as CropBox } from "./image-crop-dialog";
 import type { WorksheetCrop } from "@/lib/worksheets";
 import { Button } from "./ui/button";
 import { WorksheetAttempt } from "./worksheet-attempt";
-import { ownPartLabel as own, questionCropClass, questionCropSeams, questionHeadingClass, questionPartCountClass, questionReadingLayout, questionReadingWidth } from "./question-reading-layout";
+import { ownPartLabel as own, questionCropSeams, questionHeadingClass, questionPartCountClass, questionReadingLayout, questionReadingWidth } from "./question-reading-layout";
 import { useCreateWorksheet } from "@/lib/worksheet-session";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "./ui/dropdown-menu";
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem } from "./ui/context-menu";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import "./saved-image.css";
 import "./question-bank.css";
-
-function CropImage({ id, alt, seam, onLoad }: { id: string; alt: string; seam?: string; onLoad: (image: HTMLImageElement) => void }) {
-  const { data, isError } = useSyncedImageUrl("bank-image", id);
-  return data
-    ? <div className="question-sheet-crop"><img className={questionCropClass} src={data} alt={alt} style={{ marginTop: seam }} onLoad={event => onLoad(event.currentTarget)} /></div>
-    : <p className="question-sheet-note">{isError ? "Crop unavailable on this device" : "Loading…"}</p>;
-}
 
 type ReplacementCrop = NonNullable<BankEdit["crop"]>;
 
@@ -74,7 +67,7 @@ function BankCrop({ moduleId, crop, alt, seam, disabled, onTrim, children }: { m
     } finally { URL.revokeObjectURL(url); }
   };
   return <figure ref={figure} data-selected={selected || undefined} className="group/crop relative w-full" onClick={event => { if (!(event.target as Element).closest("button")) setSelected(true); }}>
-    <CropImage id={crop.assetId} alt={alt} seam={seam} onLoad={setImage} />
+    <QuestionCropImage assetId={crop.assetId} alt={alt} seam={seam} onLoad={setImage} />
     <div className="bank-crop-actions absolute right-1 top-1 opacity-0 group-hover/crop:opacity-100 focus-within:opacity-100 has-data-open:opacity-100">
       <ImageActionsMenu label="Crop actions" className="bank-crop-menu min-w-60">
         <DropdownMenuItem disabled={!image} onClick={() => setPreviewOpen(true)}><Maximize2 />Open image full screen</DropdownMenuItem>
@@ -557,11 +550,13 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
     {picking && (() => {
       const count = questions.filter(([id]) => selectedQuestions.has(id)).length;
       const allSelected = count === questions.length;
-      return <div className="bank-picking-bar sticky top-0 z-10 -mx-2 mb-4 flex h-10 items-center gap-1 bg-background px-2">
-        <span role="status" className="mr-auto text-sm text-muted-foreground">{count ? `${count} selected` : "Select questions for a worksheet"}</span>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setSelectedQuestions(allSelected ? new Set() : new Set(questions.map(([id]) => id)))}>{allSelected ? "Clear" : "Select all"}</Button>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setPicking(false); setSelectedQuestions(new Set()); }}>Cancel</Button>
-        <Button size="sm" className="ml-1 rounded-full px-3.5" disabled={busy || !count} onClick={() => setNamingWorksheet(true)}>Create worksheet</Button>
+      return <div className="bank-picking-bar sticky top-0 z-10 -mx-2 mb-4 flex min-h-10 flex-wrap items-center justify-end gap-1 bg-background px-2 py-1.5">
+        <span role="status" className="mr-auto basis-56 text-sm text-muted-foreground">{count ? `${count} selected` : "Select questions for a worksheet"}</span>
+        <div className="flex flex-wrap items-center justify-end gap-1">
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setSelectedQuestions(allSelected ? new Set() : new Set(questions.map(([id]) => id)))}>{allSelected ? "Clear" : "Select all"}</Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setPicking(false); setSelectedQuestions(new Set()); }}>Cancel</Button>
+          <Button size="sm" className="ml-1 rounded-full px-3.5" disabled={busy || !count} onClick={() => setNamingWorksheet(true)}>Create worksheet</Button>
+        </div>
       </div>;
     })()}
     <Dialog open={namingWorksheet} onOpenChange={open => { if (!busy) setNamingWorksheet(open); }}>

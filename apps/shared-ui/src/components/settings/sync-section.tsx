@@ -149,7 +149,7 @@ const SignIn = () => {
 
       {step.kind === "code" && (
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="sync-code">Code sent to {step.email}</Label>
+          <Label htmlFor="sync-code" className="block leading-snug">Code sent to {step.email}</Label>
           <Input
             id="sync-code"
             inputMode="numeric"
@@ -207,7 +207,8 @@ const SignIn = () => {
                 onClick={() => setResetting(true)}>
                 Forgot your passphrase?
               </Button>
-              <DeleteCloudData open={resetting} onOpenChange={setResetting} resetAccount={{
+              <DeleteSyncDialog open={resetting} onOpenChange={setResetting} action={{
+                kind: "reset",
                 email: step.email,
                 remove: async () => {
                   await deleteSyncAccount(server, step.token);
@@ -225,7 +226,7 @@ const SignIn = () => {
         </p>
       )}
 
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         {step.kind !== "email" && (
           <Button
             type="button"
@@ -256,7 +257,8 @@ const SignIn = () => {
 const SyncSection = () => {
   const status = useSelector(syncStatusStore, (state) => state);
   const [signingOut, setSigningOut] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const account = status.account;
+  const [deleting, setDeleting] = useState<Deletion | null>(null);
   const [upgrading, setUpgrading] = useState(false);
 
   if (status.offlinePreview) {
@@ -323,15 +325,24 @@ const SyncSection = () => {
           </Button>
         </div>
       )}
-      {status.account && !status.signOutFailed && !status.ownershipQuarantined && (
-        <div>
-          <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setDeleting(true)}>
+      {account && !status.signOutFailed && !status.ownershipQuarantined && (
+        <div className="flex flex-wrap gap-1">
+          <Button variant="ghost" size="sm" className="text-destructive" disabled={signingOut}
+            onClick={() => setDeleting({
+              kind: "cloud", email: account.email, remove: () => deleteCloudData(account, "cloud"),
+            })}>
             Delete cloud data…
+          </Button>
+          <Button variant="ghost" size="sm" className="text-destructive" disabled={signingOut}
+            onClick={() => setDeleting({
+              kind: "account", email: account.email, remove: () => deleteCloudData(account, "account"),
+            })}>
+            Delete account…
           </Button>
         </div>
       )}
       <EnablePdfMoves open={upgrading} onOpenChange={setUpgrading} />
-      <DeleteCloudData open={deleting} onOpenChange={setDeleting} />
+      {deleting && <DeleteSyncDialog open action={deleting} onOpenChange={open => { if (!open) setDeleting(null); }} />}
     </section>
   );
 };
@@ -347,7 +358,7 @@ const EnablePdfMoves = ({ open, onOpenChange }: { open: boolean; onOpenChange: (
     }}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" showCloseButton={!busy}>
         <DialogHeader>
-          <DialogTitle className="pr-8">Enable PDF moves between modules?</DialogTitle>
+          <DialogTitle className="leading-snug">Enable PDF moves between modules?</DialogTitle>
           <DialogDescription>
             Update and finish syncing every device first. Enabling this upgrade changes this vault permanently.
             Older apps will need an update to sync it.
@@ -376,11 +387,19 @@ const EnablePdfMoves = ({ open, onOpenChange }: { open: boolean; onOpenChange: (
   );
 };
 
-const DeleteCloudData = ({ open, onOpenChange, resetAccount }: {
+type Deletion = {
+  kind: "cloud" | "account" | "reset";
+  email: string;
+  remove: () => Promise<void>;
+};
+
+const DeleteSyncDialog = ({ open, onOpenChange, action }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  resetAccount?: { email: string; remove: () => Promise<void> };
+  action: Deletion;
 }) => {
+  const label = action.kind === "cloud" ? "Delete cloud data"
+    : action.kind === "reset" ? "Delete sync account" : "Delete account";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -394,11 +413,15 @@ const DeleteCloudData = ({ open, onOpenChange, resetAccount }: {
     >
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" showCloseButton={!busy}>
         <DialogHeader>
-          <DialogTitle className="pr-8">{resetAccount ? "Delete sync account?" : "Delete cloud data?"}</DialogTitle>
+          <DialogTitle className="leading-snug">{label}?</DialogTitle>
           <DialogDescription>
-            {resetAccount
-              ? `Your passphrase can’t be recovered. Deleting the sync account for ${resetAccount.email} permanently removes all cloud notes, files and review history and signs out every device. Local copies stay on your devices. Back them up first. Anything stored only in the cloud will be lost. Sign in again to create a new account and passphrase.`
-              : "Your synced notes, images and review history will be deleted from the server, and every device will be signed out of sync. The notes on your devices are kept. Turning sync on again uploads them."}
+            {action.kind === "reset" && "Your passphrase can’t be recovered. "}
+            {action.kind === "cloud"
+              ? `This permanently deletes all cloud notes, files and review history for ${action.email}. Your sync account is kept. Turning sync on again uploads your local copies.`
+              : `This permanently deletes the sync account for ${action.email} and all its cloud notes, files and review history.`}{" "}
+            Every device will be signed out. Local copies stay on your devices. Back them up first.
+            Anything stored only in the cloud will be lost.
+            {action.kind === "reset" && " Sign in again to create a new account and passphrase."}
           </DialogDescription>
         </DialogHeader>
         {error && (
@@ -422,8 +445,7 @@ const DeleteCloudData = ({ open, onOpenChange, resetAccount }: {
               setBusy(true);
               setError(null);
               try {
-                if (resetAccount) await resetAccount.remove();
-                else await deleteCloudData();
+                await action.remove();
                 onOpenChange(false);
               } catch (cause) {
                 setError(cause instanceof Error ? cause.message : String(cause));
@@ -432,7 +454,7 @@ const DeleteCloudData = ({ open, onOpenChange, resetAccount }: {
               }
             }}
           >
-            {busy ? "Deleting…" : resetAccount ? "Delete sync account" : "Delete"}
+            {busy ? "Deleting…" : label}
           </Button>
         </DialogFooter>
       </DialogContent>

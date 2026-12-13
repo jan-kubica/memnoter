@@ -24,6 +24,7 @@ export const EXEC_COMMANDS = {
   deleteRow: false,
   deleteColumn: false,
   toggleHeaderRow: false,
+  alignTable: false,
   mergeCells: false,
   splitCell: false,
   deleteTable: false,
@@ -114,6 +115,7 @@ export interface PdfReaderState {
   title: string;
   fullscreen: boolean;
   files: PdfReaderFile[];
+  supportsReaderTools: boolean;
   page: number;
   pageCount: number;
   zoom: number;
@@ -141,10 +143,12 @@ export interface EditorState {
   focusedSectionId: string | null;
   headingId: string | null;
   highlightColor: string | null;
+  linkHref: string | null;
   marks: string[];
   blockType: string;
   headingLevel: number | null;
   bulletList: boolean; orderedList: boolean; blockquote: boolean;
+  tableAlignment: string; canAlignTable: boolean;
   inTable: boolean; canMergeCells: boolean; canSplitCell: boolean;
   canAddRowBefore: boolean; canAddRowAfter: boolean;
   canAddColumnBefore: boolean; canAddColumnAfter: boolean;

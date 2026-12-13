@@ -1,7 +1,8 @@
 import { FileBreadcrumbList, NoteSectionBreadcrumbs, useNoteBreadcrumb } from "./file-breadcrumb-parts";
-import { documentDownloadName } from "@/lib/document-kinds";
+import { RenameDocumentDialog } from "./document-actions";
 import { MiddleTruncate } from "./middle-truncate";
 import { closeOpenWorksheet, useAnyWorksheetOpen, WORKSHEET_CRUMB_SLOT } from "@/lib/pdf-pane";
+import { useModules } from "@/lib/modules";
 import { useDocuments } from "@/lib/use-documents";
 import { documentName } from "@/lib/pdf-state";
 import { useModulePage } from "@/lib/store";
@@ -17,35 +18,15 @@ import { useMatchRoute, useSearch } from "@tanstack/react-router";
 import { isTauri } from "@/lib/backend";
 import { useActiveEditor } from "@/lib/active-editor-context";
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { renameDocument, type DocumentRecord } from "@/lib/documents";
-import { documentsKey } from "@/lib/use-documents";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "./ui/dialog";
-import { Input } from "./ui/input";
-import { Label } from "./ui/label";
-import { Button } from "./ui/button";
+import type { DocumentRecord } from "@/lib/documents";
 import { ReviewScopeMenu } from "./review-scope-menu";
 import { ModuleSectionMenu, useModuleSectionNavigation, type ModuleSection } from "./module-section-menu";
 
 function DocumentTitle({ doc }: { doc: DocumentRecord }) {
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState(documentName(doc.name));
-  const client = useQueryClient();
-  const mutation = useMutation({
-    mutationFn: () => renameDocument({ id: doc.id, name: documentDownloadName(documentName(name.trim()), doc.kind) }),
-    onSuccess: () => {
-      client.setQueriesData<DocumentRecord[]>({ queryKey: documentsKey, predicate: query => query.queryKey.length === 1 || query.queryKey[1] === doc.moduleId }, records => records?.map(record => record.id === doc.id ? { ...record, name: documentDownloadName(documentName(name.trim()), doc.kind) } : record));
-      setOpen(false);
-      void client.invalidateQueries({ queryKey: documentsKey });
-    },
-  });
-  return <><button type="button" className="block max-w-full truncate text-left hover:text-foreground" aria-label="Rename document" onClick={() => { mutation.reset(); setName(documentName(doc.name)); setOpen(true); }}><MiddleTruncate text={documentName(doc.name)} /></button>
-    <Dialog open={open} onOpenChange={value => { if (!mutation.isPending) setOpen(value); }}><DialogContent><form onSubmit={event => { event.preventDefault(); if (name.trim()) mutation.mutate(); }}>
-      <DialogHeader><DialogTitle>Rename document</DialogTitle></DialogHeader>
-      <div className="grid gap-2 py-4"><Label htmlFor="document-name">Name</Label><Input id="document-name" autoFocus value={name} onChange={event => setName(event.target.value)} disabled={mutation.isPending} required /></div>
-      {mutation.error && <p role="alert" className="py-2 text-sm text-destructive">{mutation.error.message}</p>}
-      <DialogFooter><DialogClose render={<Button variant="outline" disabled={mutation.isPending}>Cancel</Button>} /><Button type="submit" disabled={mutation.isPending || !name.trim()}>Rename</Button></DialogFooter>
-    </form></DialogContent></Dialog>
+  return <>
+    <button type="button" className="block max-w-full truncate text-left hover:text-foreground" aria-label="Rename document" onClick={() => setOpen(true)}><MiddleTruncate text={documentName(doc.name)} /></button>
+    {open && <RenameDocumentDialog doc={doc} onClose={() => setOpen(false)} />}
   </>;
 }
 
@@ -63,6 +44,7 @@ export function FileBreadcrumb() {
   const match = matchRoute({ to: "/$moduleId" });
   const moduleId = match && !isSettings && !isReview && !isFiles && !isQuestions ? match.moduleId : null;
   const modulePage = useModulePage(moduleId);
+  const { data: modules } = useModules();
   const bankEnabled = useBankGate();
   const page: ModuleSection = isQuestions ? "questions" : isFiles ? "files" : isReview ? "review" : bankEnabled && modulePage === "questions" ? "questions" : "notes";
   const scopedModuleId = moduleId ?? pdf?.moduleId ?? ((isFiles || isReview || isQuestions) ? search.module : undefined);
@@ -103,7 +85,7 @@ export function FileBreadcrumb() {
           <FileBreadcrumbList>
             {moduleId || isFiles || isReview || isQuestions ? (
               <>
-                <BreadcrumbItem className="max-w-[calc(14rem-13px)] overflow-visible!">
+                <BreadcrumbItem className="overflow-visible!">
                   <ReviewScopeMenu page={page} current={scopedModuleId} />
                 </BreadcrumbItem>
                 <BreadcrumbSeparator>/</BreadcrumbSeparator>
@@ -130,7 +112,7 @@ export function FileBreadcrumb() {
                 <BreadcrumbPage data-tauri-drag-region="deep">{isSettings ? "Settings" : "Home"}</BreadcrumbPage>
               </BreadcrumbItem>
             )}
-            <NoteSectionBreadcrumbs editor={editor} sectionPath={sectionPath} windowDragRegion />
+            <NoteSectionBreadcrumbs editor={editor} sectionPath={sectionPath} moduleName={modules?.find(item => item.id === moduleId)?.name} windowDragRegion />
             {desktop && <>
               {worksheet && <BreadcrumbSeparator>›</BreadcrumbSeparator>}
               <BreadcrumbItem className={cn(!worksheet && "hidden")}>

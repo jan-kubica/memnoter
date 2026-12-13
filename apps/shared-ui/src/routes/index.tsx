@@ -51,7 +51,7 @@ function Index() {
   ].slice(0, RECENT_SHOWN);
 
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col px-4 items-center gap-8 py-12 text-center">
+    <div className="mx-auto flex w-full max-w-md flex-col items-center gap-8 py-12 text-center sm:px-4 [@media(max-height:760px)]:gap-5 [@media(max-height:760px)]:py-3">
       <div className="flex flex-col items-center gap-3">
         <img src={appIcon} alt="" className="size-16 rounded-2xl" draggable={false} />
         <div>
@@ -93,10 +93,10 @@ function Index() {
         </section>
       )}
 
-      <section aria-labelledby="shortcuts" className="w-full text-left">
+      <section aria-labelledby="shortcuts" className="w-full px-2 text-left">
         <h2
           id="shortcuts"
-          className="px-2 pb-1 text-xs font-medium text-muted-foreground"
+          className="pb-1 text-xs font-medium text-muted-foreground"
         >
           Shortcuts
         </h2>

@@ -219,7 +219,7 @@ function ReaderTools({ children, fullscreen, leading, trailing }: { children: Re
 const sameList = (a: number[], b: number[]) => a.length === b.length && a.every((value, index) => value === b[index]);
 
 /** With `nativeTools`, the host draws the reader's tools (pdfReaderControls). */
-export function PdfViewer({ doc, fullscreen = false, leading, trailing, initialPage, nativeTools = false, worksheetReference = false, preview }: { preview?: { source: PdfByteSource; provisional?: boolean; onPresented?: (source: PdfByteSource) => void; zoom?: number; onPoint?: (point: { page: number; x: number; y: number }) => void; highlight?: { page: number; x: number; y: number; width: number; height: number } }; doc: DocumentRecord; fullscreen?: boolean; leading?: ReactNode; trailing?: ReactNode; initialPage?: number; nativeTools?: boolean; worksheetReference?: boolean }) {
+export function PdfViewer({ doc, fullscreen = false, leading, trailing, initialPage, nativeTools = false, worksheetReference = false, preview }: { preview?: { source: PdfByteSource; provisional?: boolean; onPresented?: (source: PdfByteSource) => void; zoom?: number; onZoom?: (value: number) => void; onPageWidth?: (width: number) => void; onPoint?: (point: { page: number; x: number; y: number }) => void; highlight?: { page: number; x: number; y: number; width: number; height: number } }; doc: DocumentRecord; fullscreen?: boolean; leading?: ReactNode; trailing?: ReactNode; initialPage?: number; nativeTools?: boolean; worksheetReference?: boolean }) {
   const bankEnabled = useBankGate() && !worksheetReference && !preview;
   const [questionCropping, setQuestionCropping] = useState(false);
   const [questionDraft, setQuestionDraft] = useState<CropDraft | null>(null);
@@ -303,6 +303,7 @@ export function PdfViewer({ doc, fullscreen = false, leading, trailing, initialP
   }, [doc.id, doc.moduleId, doc.name, annotationArea, annotationPosition, questionCropping, bankEnabled]);
   const navigate = useNavigate();
   const [saved] = useState(() => readPdfView(doc.id));
+  const previewZoom = preview?.onZoom;
   const [zoom, setZoom] = useState(preview?.zoom ?? saved.zoom);
   useEffect(() => { if (preview?.zoom !== undefined) setZoom(preview.zoom); }, [preview?.zoom]);
   const [pinching, setPinching] = useState(false);
@@ -377,6 +378,7 @@ export function PdfViewer({ doc, fullscreen = false, leading, trailing, initialP
       if (disposed) { void loading.destroy(); return; }
       if (preview) previewLoading.current = loading;
       const viewport = first.getViewport({ scale: 1 });
+      preview?.onPageWidth?.(viewport.width);
       if (!preview || !restored.current) setBase({ width: viewport.width, height: viewport.height });
       resetPages(first, loaded.numPages, firstIndex);
       loadedPdf.current = loaded;
@@ -544,6 +546,7 @@ export function PdfViewer({ doc, fullscreen = false, leading, trailing, initialP
     clearPreview();
     zoomAnchor.current = anchorAt();
     setZoom(value);
+    previewZoom?.(value);
   }
   // Wheel pinch is Chromium's desktop trackpad protocol; WebKit also emits
   // gesture events. Only this viewport cancels browser zoom, never ordinary scroll.
@@ -581,6 +584,7 @@ export function PdfViewer({ doc, fullscreen = false, leading, trailing, initialP
       if (preview !== zoomValue.current) {
         zoomAnchor.current = anchor;
         setZoom(preview);
+        previewZoom?.(preview);
       } else { clearPreview(); restoreZoomAnchor(anchor); }
       anchor = null;
       setPinching(false);
@@ -720,7 +724,7 @@ export function PdfViewer({ doc, fullscreen = false, leading, trailing, initialP
       element.removeEventListener("wheel", wheel);
       for (const type of ["gesturestart", "gesturechange", "gestureend"]) element.removeEventListener(type, gesture);
     };
-  }, [doc.available, error]);
+  }, [doc.available, error, previewZoom]);
   const textMenu = useRef<HTMLDivElement>(null);
   const scrollingContent = useRef<HTMLDivElement>(null);
   const [textAction, setTextAction] = useState<{ left: number; top: number } | null>(null);

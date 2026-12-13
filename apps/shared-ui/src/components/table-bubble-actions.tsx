@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { AlignLeft, AlignCenter, AlignRight, Columns3, Rows3, Minus, BetweenHorizontalStart, BetweenHorizontalEnd, BetweenVerticalStart, BetweenVerticalEnd, Merge, Split, Trash2 } from "lucide-react";
-import { yUndoPluginKey } from "@tiptap/y-tiptap";
+import { alignTable, fullWidthTable, selectedTable } from "@/lib/table-alignment";
 import { Button } from "@/components/ui/button";
 import { action, formatKeys } from "@/lib/shortcuts";
 import { IconTooltip } from "@/components/icon-tooltip";
@@ -21,29 +21,6 @@ export const tableActions = [
 ] as const;
 
 export const tableAlignments = [["left", "Align left", AlignLeft], ["center", "Align center", AlignCenter], ["right", "Align right", AlignRight]] as const;
-
-function selectedTable(editor: Editor) {
-  const { $from } = editor.state.selection;
-  for (let depth = $from.depth; depth > 0; depth--) {
-    if ($from.node(depth).type.name !== "table") continue;
-    const dom = editor.view.nodeDOM($from.before(depth));
-    return dom instanceof HTMLTableElement ? dom : dom instanceof HTMLElement ? dom.querySelector("table") : null;
-  }
-  return null;
-}
-
-function fullWidthTable(table: HTMLTableElement | null) {
-  return !table || table.getBoundingClientRect().width >= (table.parentElement?.clientWidth ?? 0) - 1;
-}
-
-export function alignTable(editor: Editor, value: typeof tableAlignments[number][0]) {
-  if (fullWidthTable(selectedTable(editor))) return false;
-  const history = yUndoPluginKey.getState(editor.state)?.undoManager;
-  history?.stopCapturing();
-  const ran = editor.chain().focus().updateAttributes("table", { alignment: value === "left" ? null : value }).run();
-  history?.stopCapturing();
-  return ran;
-}
 
 export function TableBubbleActions({ editor, embedded = false, notesShortcuts = false }: {
   editor: Editor; embedded?: boolean; notesShortcuts?: boolean;

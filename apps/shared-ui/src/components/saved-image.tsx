@@ -18,7 +18,7 @@ import { figureNumbers } from "@/lib/figure-numbering";
 import { headingNumberingKey } from "@/lib/heading-numbering";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { NodeViewWrapper, useEditorState, type NodeViewProps } from "@tiptap/react";
-import { ResizableNodeView } from "@tiptap/core";
+import { yUndoPluginKey } from "@tiptap/y-tiptap";
 import { NodeSelection } from "@tiptap/pm/state";
 import { call as invoke, fileUrl as convertFileSrc, isTauri, postNativeEvent } from "../lib/backend.ts";
 import { AlignLeft, AlignCenter, AlignRight, BetweenHorizontalStart, Captions, Subtitles, Scan, Scaling, Contrast, Crop, Maximize2, LoaderCircle, Pencil, TextCursorInput, Trash2, WrapText } from "lucide-react";
@@ -33,7 +33,7 @@ import { requestSyncedFile, syncedFilesStore } from "@/lib/sync/file-requests";
 import { isLocallyPublishedPreview } from "@/editor-host/drawings";
 import { drawingReference } from "@/lib/drawing";
 import { IS_MAC } from "@/lib/platform";
-import { ImageControlsLayer, ImageDescriptionPanel } from "./image-controls-layer";
+import { ImageControlsLayer, ImageDescriptionPanel, ImageResizeHandles } from "./image-controls-layer";
 import "./saved-image.css";
 
 type FilesContextValue = {
@@ -258,41 +258,21 @@ export function SavedImageView(props: NodeViewProps) {
     img.draggable = false;
     img.loading = "lazy";
     img.decoding = "async";
-    const view = new ResizableNodeView({
-      element: img,
-      editor,
-      node: latest.current.node,
-      getPos: () => latest.current.getPos(),
-      onUpdate: () => true,
-      onResize: (width) => {
-        img.style.width = `${width}px`;
-        img.style.height = "auto";
-      },
-      onCommit: (width, height) => {
-        if (editor.isDestroyed || latest.current.getPos() === undefined) return;
-        latest.current.updateAttributes({ width: Math.round(width), height: Math.round(height) });
-      },
-      options: {
-        directions: ["bottom-left", "bottom-right", "top-left", "top-right"],
-        min: { width: 48, height: 48 },
-        max: {
-          // Read at drag time: the sidebar/window can change the available width
-          // after this node view mounts (including initially hidden sections).
-          get width() {
-            return getAvailableWidth() || undefined;
-          },
-        },
-        preserveAspectRatio: true,
-      },
-    });
-    // Keep proportions when a saved image is wider than the current editor.
-    img.style.height = "auto";
-    host.current.appendChild(view.dom);
-    setControlsAnchor(img.parentElement);
+    const container = document.createElement("div");
+    container.dataset.resizeContainer = "";
+    container.dataset.node = latest.current.node.type.name;
+    container.style.display = latest.current.node.isInline ? "inline-flex" : "flex";
+    const wrapper = document.createElement("div");
+    wrapper.dataset.resizeWrapper = "";
+    wrapper.style.position = "relative";
+    wrapper.append(img);
+    container.append(wrapper);
+    host.current.append(container);
+    setControlsAnchor(wrapper);
     return () => {
       img.onload = null;
       img.onerror = null;
-      view.destroy();
+      container.remove();
       image.current = null;
       // It may have been showing a cached copy that can now be evicted.
       scheduleTrim();
@@ -411,11 +391,21 @@ export function SavedImageView(props: NodeViewProps) {
     };
   }, [currentSrc, adaptive, dark, previewId, readImage, macDrawing]);
 
+  const commitResize = (width: number | null, height: number | null) => {
+    if (!isWriteAdmitted() || editor.isDestroyed || !editor.isEditable) return;
+    const position = latest.current.getPos();
+    if (position === undefined || editor.state.doc.nodeAt(position) !== node) return;
+    const history = yUndoPluginKey.getState(editor.state)?.undoManager;
+    history?.stopCapturing();
+    latest.current.updateAttributes({ width, height });
+    history?.stopCapturing();
+  };
+
   const resizeTo = (fraction: number) => {
     const img = image.current;
     if (!img?.naturalWidth || !host.current) return;
     const width = Math.round(getAvailableWidth() * fraction);
-    updateAttributes({ width, height: Math.round(width * img.naturalHeight / img.naturalWidth) });
+    if (width > 0) commitResize(width, Math.max(1, Math.round(width * img.naturalHeight / img.naturalWidth)));
   };
 
   const selectImage = () => {
@@ -596,6 +586,8 @@ export function SavedImageView(props: NodeViewProps) {
             : <>Figure {figureNumber}: {caption}</>}
         </span>
       ) : null}
+      {selected && editor.isEditable && hasImage && controlsAnchor && image.current &&
+        <ImageResizeHandles anchor={controlsAnchor} image={image.current} availableWidth={getAvailableWidth} onCommit={commitResize} />}
       {selected && editor.isEditable && (
         <ImageControlsLayer anchor={controlsAnchor}>
           <ImageActionsMenu label="Image actions" className="note-image-actions-menu min-w-60" sideOffset={isNativeTablet ? 10 : undefined} finalFocus={environment.isNative || captionFromMenu.current ? false : () => editor.isDestroyed ? null : editor.view.dom}>
@@ -616,7 +608,7 @@ export function SavedImageView(props: NodeViewProps) {
                 <DropdownMenuSubContent side="inline-end" align="start" sideOffset={IMAGE_SUBMENU_SIDE_OFFSET} alignOffset={-4} className="note-image-actions-submenu min-w-48">
                   {IMAGE_SIZES.map(([fraction, label]) => <DropdownMenuItem key={label} onClick={() => resizeTo(fraction)}>{label}</DropdownMenuItem>)}
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => updateAttributes({ width: null, height: null })}>Original size</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => commitResize(null, null)}>Original size</DropdownMenuItem>
                 </DropdownMenuSubContent>
               </DropdownMenuSub>}
               <DropdownMenuSub>

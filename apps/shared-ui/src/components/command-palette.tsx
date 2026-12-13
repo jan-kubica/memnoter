@@ -18,7 +18,10 @@ import { capabilities, call as invoke } from "../lib/backend.ts";
 import { openDesktopWindow } from "@/lib/desktop-windows";
 import { IS_WINDOWS } from "@/lib/platform";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { FileText, Search, SquareChevronRight } from "lucide-react";
+import { AppWindow, ArrowLeft, ArrowUpRight, FileText, Maximize, PanelLeft, Search, SquareChevronRight } from "lucide-react";
+import { repeatsNoteLabel } from "./file-breadcrumb-parts";
+import { ToolButton } from "./ui/tool-button";
+import { useOpenModuleId } from "@/lib/open-module";
 import { headingNumbers } from "@/lib/heading-numbering";
 import { headingTitleHtml } from "@/components/table-of-contents";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -105,11 +108,10 @@ function useBuiltinCommands() {
   const { toggleSidebar } = useSidebar();
   const { activeEditor } = useActiveEditor();
   const hasEditor = !!activeEditor;
-  const matchModule = useMatchRoute()({ to: "/$moduleId" });
-  const currentModule = matchModule ? matchModule.moduleId : null;
+  const currentModule = useOpenModuleId();
 
   useCommand({
-    ...action("sidebar.toggle"),
+    ...action("sidebar.toggle"), icon: PanelLeft,
     run: toggleSidebar,
   });
 
@@ -127,7 +129,7 @@ function useBuiltinCommands() {
         toggling = false;
       }
     };
-    const unregister = registerCommand({ ...entry, keywords: ["fullscreen"], run });
+    const unregister = registerCommand({ ...entry, icon: Maximize, keywords: ["fullscreen"], run });
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (!matchesShortcut(event, entry.keys)) return;
       event.preventDefault();
@@ -143,13 +145,13 @@ function useBuiltinCommands() {
 
   useEffect(() => {
     if (!capabilities.windowControls) return;
-    return registerCommand({ ...action("window.new"), run: async () => { await openDesktopWindow(); } });
+    return registerCommand({ ...action("window.new"), icon: AppWindow, run: async () => { await openDesktopWindow(); } });
   }, []);
 
   useEffect(() => {
     if (!capabilities.windowControls || !currentModule) return;
     return registerCommand({
-      id: "window.openNote", title: "Open in new window",
+      id: "window.openNote", icon: ArrowUpRight, title: "Open in new window",
       run: async () => { await openDesktopWindow(currentModule); },
     });
   }, [currentModule]);
@@ -158,7 +160,7 @@ function useBuiltinCommands() {
   useEffect(() => {
     if (!hasEditor) return;
     return registerCommand({
-      ...action("find.open"),
+      ...action("find.open"), icon: Search,
       keywords: ["search"],
       run: () => requestApp(FIND_EVENT),
     });
@@ -167,7 +169,8 @@ function useBuiltinCommands() {
 
 // Where a drilled-in palette is, in the window breadcrumb's shape:
 // Module / Notes › Section / Subsection, with … before longer paths.
-function PalettePath({ name, trail, titleHtml, inputRef, onModule, onHeading }: {
+function PalettePath({ name, trail, titleHtml, numbers, inputRef, onModule, onHeading }: {
+  numbers?: Map<number, string>;
   name: string;
   inputRef: React.RefObject<HTMLInputElement | null>;
   titleHtml?: Map<number, string>;
@@ -176,33 +179,34 @@ function PalettePath({ name, trail, titleHtml, inputRef, onModule, onHeading }: 
   onHeading: (pos: number) => void;
 }) {
   // The last two sections, as in the window breadcrumb; earlier ones open from "…".
-  const shown = trail.slice(-2);
+  const shown = trail.length === 1 && !numbers?.has(trail[0].pos) && repeatsNoteLabel(trail[0].title, name)
+    ? [] : trail.slice(-2);
   const hidden = trail.slice(0, -2);
   // Long titles shorten with an ellipsis; the current one keeps the most room.
-  const crumb = (title: string, run: (() => void) | null, html?: string) => {
-    const content = html ? <span dangerouslySetInnerHTML={{ __html: html }} /> : title;
+  const crumb = (title: string, run: (() => void) | null, html?: string, number?: string) => {
+    const content = <>{number && `${number}\u00a0`}{html ? <span dangerouslySetInnerHTML={{ __html: html }} /> : title}</>;
     return run
       ? <BreadcrumbLink title={title} className="block min-w-0 truncate" render={<button type="button" onMouseDown={event => event.preventDefault()} onClick={run} />}>{content}</BreadcrumbLink>
       : <BreadcrumbPage title={title} className="block min-w-0 truncate">{content}</BreadcrumbPage>;
   };
-  return <Breadcrumb className="mr-auto min-w-0 flex-1 overflow-hidden text-xs">
+  return <Breadcrumb className="mr-auto min-w-0 basis-full overflow-hidden text-xs sm:flex-1">
     <BreadcrumbList className="flex-nowrap gap-1.5 text-xs whitespace-nowrap sm:gap-1.5 [&>[data-slot=breadcrumb-separator]]:shrink-0">
-      <BreadcrumbItem className="max-w-[8rem] min-w-0 shrink-0 overflow-hidden">{crumb(name, trail.length ? onModule : null)}</BreadcrumbItem>
+      <BreadcrumbItem className="min-w-0 overflow-hidden">{crumb(name, trail.length ? onModule : null)}</BreadcrumbItem>
       <BreadcrumbSeparator>/</BreadcrumbSeparator>
       <BreadcrumbItem className="shrink-0">Notes</BreadcrumbItem>
-      {hidden.length > 0 && <><BreadcrumbSeparator /><BreadcrumbItem className="shrink-0">
+      {hidden.length > 0 && <><BreadcrumbSeparator>›</BreadcrumbSeparator><BreadcrumbItem className="shrink-0">
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button size="icon-xs" variant="ghost" aria-label="Show parent sections" />}><BreadcrumbEllipsis className="size-4" /></DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="top" finalFocus={inputRef}>
             {hidden.map(heading => <DropdownMenuItem key={heading.pos} onClick={() => onHeading(heading.pos)}>
-              <span className="min-w-0 truncate">{titleHtml?.has(heading.pos) ? <span dangerouslySetInnerHTML={{ __html: titleHtml.get(heading.pos)! }} /> : heading.title}</span>
+              <span className="min-w-0 truncate">{numbers?.get(heading.pos) && `${numbers.get(heading.pos)}\u00a0`}{titleHtml?.has(heading.pos) ? <span dangerouslySetInnerHTML={{ __html: titleHtml.get(heading.pos)! }} /> : heading.title}</span>
             </DropdownMenuItem>)}
           </DropdownMenuContent>
         </DropdownMenu>
       </BreadcrumbItem></>}
       {shown.map((heading, index) => <Fragment key={heading.pos}>
-        {index === 0 && hidden.length === 0 ? <BreadcrumbSeparator /> : <BreadcrumbSeparator>/</BreadcrumbSeparator>}
-        <BreadcrumbItem className={cn("min-w-0 overflow-hidden", index === shown.length - 1 ? "flex-[0_1_auto]" : "flex-[0_2_auto]")}>{crumb(heading.title, index === shown.length - 1 ? null : () => onHeading(heading.pos), titleHtml?.get(heading.pos))}</BreadcrumbItem>
+        {index === 0 && hidden.length === 0 ? <BreadcrumbSeparator>›</BreadcrumbSeparator> : <BreadcrumbSeparator>/</BreadcrumbSeparator>}
+        <BreadcrumbItem className={cn("min-w-0 overflow-hidden", index === shown.length - 1 ? "flex-[0_1_auto]" : "flex-[0_2_auto]")}>{crumb(heading.title, index === shown.length - 1 ? null : () => onHeading(heading.pos), titleHtml?.get(heading.pos), numbers?.get(heading.pos))}</BreadcrumbItem>
       </Fragment>)}
     </BreadcrumbList>
   </Breadcrumb>;
@@ -449,7 +453,10 @@ export function CommandPalette() {
   };
   const back = () => {
     if (!scope) return;
-    if (parent) setScope({ ...scope, parent: parent.ancestors[parent.ancestors.length - 1]?.pos ?? null });
+    if (parent) {
+      setQuery("");
+      setScope({ ...scope, parent: parent.ancestors[parent.ancestors.length - 1]?.pos ?? null });
+    }
     else { setQuery(scope.moduleQuery); setScope(null); }
     setActiveIndex(0);
   };
@@ -531,14 +538,16 @@ export function CommandPalette() {
       }}
     >
       <DialogContent
-        showCloseButton={false}
         initialFocus={inputRef}
         finalFocus={() => restoreFocus.current}
-        className={instantClose ? "top-[18vh] translate-y-0 gap-0 overflow-hidden p-0 shadow-2xl ring-0 sm:max-w-2xl data-open:zoom-in-100 data-closed:animate-none" : "top-[18vh] translate-y-0 gap-0 overflow-hidden p-0 shadow-2xl ring-0 sm:max-w-2xl data-open:zoom-in-100"}
+        className={cn("top-[18dvh] flex max-h-[80dvh] translate-y-0 flex-col gap-0 overflow-hidden p-0 shadow-2xl ring-0 sm:max-w-2xl data-open:zoom-in-100", instantClose && "data-closed:animate-none")}
       >
         <DialogTitle className="sr-only">Search modules and commands</DialogTitle>
-        <div className="flex items-center gap-2 border-b border-border px-3">
-          <Search className="size-4 shrink-0 text-muted-foreground" />
+        <div className="flex shrink-0 items-center gap-2 border-b border-border pl-3 pr-11">
+          {scope ? <ToolButton label={parent ? "Back to parent section" : "Back to modules"} className="-ml-1.5"
+            onMouseDown={event => event.preventDefault()} onClick={() => { back(); inputRef.current?.focus(); }}>
+            <ArrowLeft />
+          </ToolButton> : <Search className="size-4 shrink-0 text-muted-foreground" />}
           <input
             ref={inputRef}
             role="combobox"
@@ -566,7 +575,7 @@ export function CommandPalette() {
           id={listId}
           role="listbox"
           aria-label="Results"
-          className="max-h-[min(24rem,60vh)] overflow-y-auto p-1"
+          className="min-h-0 max-h-[min(24rem,60dvh)] overflow-y-auto p-1"
         >
           {groups.map((group) => (
             <div
@@ -578,10 +587,9 @@ export function CommandPalette() {
               <div
                 id={`${listId}-${group.id}`}
                 role="presentation"
-                className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground"
+                className={group.id === "headings" ? "sr-only" : "px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground"}
               >
-                {group.id === "headings" && parent && titleHtml?.has(parent.pos)
-                  ? <span dangerouslySetInnerHTML={{ __html: titleHtml.get(parent.pos)! }} /> : group.label}
+                {group.label}
               </div>
               {group.items.map((item) => (
                 <div
@@ -590,7 +598,7 @@ export function CommandPalette() {
                   role="option"
                   aria-selected={item === active}
                   className={cn(
-                    item.kind === "command" ? menuItemClass : "flex items-start gap-2 rounded-md px-2 py-1.5 text-sm",
+                    menuItemClass, item.kind !== "command" && "items-start",
                     "cursor-default aria-selected:bg-accent aria-selected:text-accent-foreground",
                   )}
                   // Keep focus, and so typing, in the input.
@@ -604,29 +612,32 @@ export function CommandPalette() {
                     <>
                       <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                       <div className="min-w-0 flex-1">
-                        <div className="truncate">
+                        <div className="truncate" title={item.name}>
                           <Marked text={item.nameMarked ?? item.name} />
                         </div>
                         {item.snippet && (
-                          <div className="line-clamp-2 text-xs text-muted-foreground">
+                          <div className="line-clamp-2 text-xs whitespace-normal text-muted-foreground">
                             <Marked text={item.snippet} />
                           </div>
                         )}
                       </div>
-                      {item === active && <Kbd>{formatKeys("Mod-Enter")}</Kbd>}
+                      <Kbd className={item === active ? undefined : "invisible"}>{formatKeys("Mod-Enter")}</Kbd>
                     </>
                   ) : item.kind === "heading" ? (
                     <>
                       {headingNumberMap?.get(item.heading.pos) && <span className="shrink-0 tabular-nums text-muted-foreground">{headingNumberMap.get(item.heading.pos)}</span>}
-                      <span className="min-w-0 flex-1 truncate">{titleHtml?.has(item.heading.pos) ? <span dangerouslySetInnerHTML={{ __html: titleHtml.get(item.heading.pos)! }} /> : item.heading.title}
-                        {trimmed && item.heading.ancestors.length > 0 && <span className="block truncate text-xs text-muted-foreground">{item.heading.ancestors.map(heading => heading.title).join(" › ")}</span>}
+                      <span className="min-w-0 flex-1 truncate" title={item.heading.title}>{titleHtml?.has(item.heading.pos) ? <span dangerouslySetInnerHTML={{ __html: titleHtml.get(item.heading.pos)! }} /> : item.heading.title}
+                        {trimmed && item.heading.ancestors.length > 0 && <span className="block truncate text-xs text-muted-foreground">{item.heading.ancestors.map(heading => {
+                          const number = headingNumberMap?.get(heading.pos);
+                          return number ? `${number} ${heading.title}` : heading.title;
+                        }).join(" / ")}</span>}
                       </span>
-                      {item.hasChildren && item === active && <Kbd>{formatKeys("Mod-Enter")}</Kbd>}
+                      {item.hasChildren && <Kbd className={item === active ? undefined : "invisible"}>{formatKeys("Mod-Enter")}</Kbd>}
                     </>
                   ) : (
                     <>
                       {item.command.icon ? <item.command.icon /> : <SquareChevronRight />}
-                      <span className="min-w-0 flex-1 truncate">
+                      <span className="min-w-0 flex-1 truncate" title={item.command.title}>
                         {item.command.title}
                       </span>
                       {item.command.shortcut && (
@@ -646,11 +657,11 @@ export function CommandPalette() {
             </div>
           )}
         </div>
-        <div className="relative flex items-center gap-3 px-3 py-1.5 text-xs text-muted-foreground">
-          {scope ? <PalettePath name={scope.name} trail={parent ? [...parent.ancestors, parent] : []} titleHtml={titleHtml} inputRef={inputRef}
+        <div className="relative flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 px-3 py-1.5 text-xs text-muted-foreground">
+          {scope ? <PalettePath name={scope.name} numbers={headingNumberMap} trail={parent ? [...parent.ancestors, parent] : []} titleHtml={titleHtml} inputRef={inputRef}
             onModule={() => { setScope({ ...scope, parent: null }); setQuery(""); setActiveIndex(0); }}
             onHeading={pos => { setScope({ ...scope, parent: pos }); setQuery(""); setActiveIndex(0); }} />
-            : <span className="mr-auto">Modules and commands</span>}
+            : null}
           {actions[0] && <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => runAction(0)}
             className="flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1 whitespace-nowrap text-foreground hover:bg-accent">
             {actions[0].label.split(" ")[0]} <Kbd>{formatKeys(actions[0].keys)}</Kbd>

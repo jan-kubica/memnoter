@@ -65,17 +65,17 @@ export function usePdfFind(pdf: PDFDocumentProxy | null, root: RefObject<HTMLDiv
     window.addEventListener(FIND_EVENT, nativeFind, true);
     return () => { window.removeEventListener("keydown", handle, true); window.removeEventListener(FIND_EVENT, nativeFind, true); };
   });
-  const button = <ToolButton label="Find in PDF" hint={formatKeys(action("find.open").keys)} pressed={open} onClick={() => open ? close() : show()}><Search /></ToolButton>;
-  const bar = open && <div role="search" aria-label="Find in PDF" className="flex shrink-0 items-center gap-1 bg-background p-1">
-    <input ref={input} aria-label="Find in PDF" placeholder="Find" className="h-7 min-w-0 flex-1 rounded-md bg-muted px-2 text-sm outline-none placeholder:text-muted-foreground" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={query} onChange={event => { setQuery(event.target.value); setCurrent(0); }} onKeyDown={event => {
+  const button = <ToolButton label="Find in PDF" hint={formatKeys(action("find.open").keys)} pressed={open} disabled={!pdf && !open} onClick={() => open ? close() : show()}><Search /></ToolButton>;
+  const bar = open && <div role="search" aria-label="Find in PDF" className="flex shrink-0 flex-wrap items-center gap-1 bg-background p-1">
+    <input ref={input} aria-label="Find in PDF" placeholder="Find" className="h-7 min-w-16 flex-1 rounded-md bg-muted px-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={query} onChange={event => { setQuery(event.target.value); setCurrent(0); }} onKeyDown={event => {
       if (["Enter", "ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); step(event.key === "ArrowUp" || event.shiftKey ? -1 : 1); }
     }} />
     <span role="status" className="shrink-0 text-xs text-muted-foreground tabular-nums">{!failed && query && cache.current?.pdf !== pdf ? "Searching…" : `${selected ? current + 1 : 0} / ${matches.length}`}</span>
-    {failed > 0 && <button className="text-xs underline" onClick={() => { setCurrent(0); setAttempt(value => value + 1); }}>
-      {failed} {failed === 1 ? "page" : "pages"} skipped. Retry
-    </button>}
     <ToolButton label="Previous PDF match" hint={formatKeys(action("find.previous").keys)} size="icon-xs" disabled={!matches.length} onClick={() => step(-1)}><ChevronUp /></ToolButton>
     <ToolButton label="Next PDF match" hint={formatKeys(action("find.next").keys)} size="icon-xs" disabled={!matches.length} onClick={() => step(1)}><ChevronDown /></ToolButton>
+    {failed > 0 && <button type="button" className="basis-full text-left text-xs text-destructive underline" onClick={() => { setCurrent(0); setAttempt(value => value + 1); }}>
+      {failed} {failed === 1 ? "page" : "pages"} skipped. Retry
+    </button>}
   </div>;
   return { button, bar, matches, selected, toggle: () => open ? close() : show() };
 }

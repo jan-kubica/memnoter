@@ -11,6 +11,7 @@ struct ReviewView: View {
     let preferences: UserDefaults
     let compactBreadcrumb: ((CGFloat) -> AnyView)?
     let editCard: (String, String) -> Void
+    let openNote: (String) -> Void
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var toolbarWidth: CGFloat = 0
@@ -74,6 +75,11 @@ struct ReviewView: View {
             let web = WebSession(client: client, directory: directory, entry: BridgeProtocol.reviewEntry, preferences: preferences)
             web.onReady = { command(.load, ["scope": moduleId as Any? ?? NSNull()], parameters: ["scope"]) }
             session = web
+        }
+        .onChange(of: session?.requestedModule) { _, destination in
+            guard let destination else { return }
+            session?.requestedModule = nil
+            openNote(destination)
         }
         .onChange(of: skipCardsCreatedToday) { _, _ in Task { await session?.updateCardPreference() } }
         .onChange(of: moduleId) { _, _ in command(.load, ["scope": moduleId as Any? ?? NSNull()], parameters: ["scope"]) }

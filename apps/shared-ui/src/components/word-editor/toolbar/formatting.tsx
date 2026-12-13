@@ -1,3 +1,4 @@
+import { selectedWordImage } from "../image-selection";
 import { WordZoom } from "./document-controls";
 import { toast } from "sonner";
 import { Suspense, useRef, useState, useLayoutEffect, type ReactNode } from "react";
@@ -148,9 +149,8 @@ export function WordToolbar(props: WordControlsProps & { history?: ReactNode; se
   // can still refer to the document before an undo or a switch to a header.
   const selectedImage = () => {
     const view = editor.current?.getEditorRef()?.getActiveView();
-    const selection = view?.state.selection;
-    const node = selection?.$from.nodeAfter;
-    return view && selection && node?.type.name === "image" ? { view, pos: selection.from, node } : null;
+    const selection = selectedWordImage(view?.state.selection);
+    return view && selection ? { view, pos: selection.from, node: selection.node } : null;
   };
   const replacingImage = useRef(false);
   const imageTarget = useRef<ReturnType<typeof selectedImage>>(null);
@@ -418,7 +418,7 @@ export function WordToolbar(props: WordControlsProps & { history?: ReactNode; se
               <WordZoom zoom={props.zoom} onZoom={props.onZoom} />
             </div>}
           </div>
-          <WordContextMenu onCaption={openCaption} editor={editor} selection={selection} disabled={readonly} run={run} onImage={openImage} onLink={openLink} onComment={onComment} onReplaceImage={replaceImage} onImageSize={imageSize} onImageProperties={imageProperties} />
+          <WordContextMenu applyStyle={applyStyle} onCaption={openCaption} editor={editor} selection={selection} disabled={readonly} run={run} onImage={openImage} onLink={openLink} onComment={onComment} onReplaceImage={replaceImage} onImageSize={imageSize} onImageProperties={imageProperties} />
           <WordLinkMenu editor={editor} selection={selection} editing={dialog === "link"} setEditing={open => setDialog(open ? "link" : null)} run={run} />
           <ContextTools
             onCaption={openCaption}

@@ -196,16 +196,16 @@ export function OcclusionEditor({ src, masks: initial, onCancel, onSave }: { src
     <DialogContent ref={dialog} className="occlusion-dialog block sm:max-w-none" showCloseButton={false} onKeyDown={onKeyDown}>
     <DialogTitle>Image occlusion</DialogTitle>
     <p>Drag over the parts to hide. Each number is one card: Shift-click masks (or tap them with the Select tool) and join them to ask them together. Drag a mask to move it, or its handles to resize it.</p>
-    <div className="occlusion-toolbar">
-      <div className="flex items-center gap-0.5" role="toolbar" aria-label="Mask tools">
+    <div className="occlusion-toolbar flex-wrap">
+      <div className="flex flex-wrap items-center gap-0.5" role="toolbar" aria-label="Mask tools">
         {TOOLS.map(({ tool: t, label, key, Icon }) => (
             <IconTooltip key={t} label={label} hint={key} container={dialog}><Button size="icon-sm" variant={tool === t ? "secondary" : "ghost"} aria-label={label} aria-pressed={tool === t} onClick={() => setTool(t)}>
               <Icon />
             </Button></IconTooltip>
         ))}
       </div>
-      <div className="flex items-center gap-0.5">
-        <span className="mr-2 text-xs text-muted-foreground tabular-nums">{cards.length} {cards.length === 1 ? "card" : "cards"}</span>
+      <div className="flex flex-wrap items-center gap-0.5">
+        <span className="mr-2 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{cards.length} {cards.length === 1 ? "card" : "cards"}</span>
           <Button size="sm" variant="ghost" title="Ask the selected masks as one card" disabled={!canJoin} onClick={join}><Combine />Join</Button>
           <Button size="sm" variant="ghost" title="Make each selected mask its own card" disabled={!canSeparate} onClick={separate}><Split />Separate</Button>
           <IconTooltip label="Undo" hint={formatKeys(action("history.undo").keys)} container={dialog}><Button size="icon-sm" variant="ghost" aria-label="Undo" disabled={!history.length} onClick={undo}><Undo2 /></Button></IconTooltip>

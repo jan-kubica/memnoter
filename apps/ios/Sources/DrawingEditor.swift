@@ -619,7 +619,7 @@ final class DrawingCanvas: PKCanvasView {
         }
         let captured = revision
         try await drafts.checkpoint(snapshot, baseSourceId: baseSourceId, revision: captured)
-        if captured == revision, hasLocalEdits { status = "Draft saved on this iPad" }
+        if captured == revision, hasLocalEdits { status = "Local draft only" }
     }
     @objc private func undoGesture() { guard loaded, !saving, !usingTool else { return }; undo() }
     @objc private func redoGesture() { guard loaded, !saving, !usingTool else { return }; redo() }
@@ -860,7 +860,7 @@ struct DrawingEditor: View {
                         Text(model.status)
                         if model.loadFailed { Button("Retry") { Task { await model.load() } } }
                         else { ProgressView() }
-                    }.padding(24).background(.white, in: RoundedRectangle(cornerRadius: 16))
+                    }.padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
                         .shadow(color: .black.opacity(0.08), radius: 20)
                 }
             }
@@ -909,21 +909,13 @@ struct DrawingEditor: View {
             .allowsHitTesting(!model.usingTool)
             Spacer()
             optionsMenu
-            Button { save(asCopy: model.requiresCopy) } label: {
-                Group {
-                    if model.saving { ProgressView().tint(.white) }
-                    else { Text("Done").font(.system(size: 15, weight: .semibold)) }
-                }.foregroundStyle(.white).frame(width: 76, height: 44)
-            }
-            .buttonStyle(.plain).background(DrawingStyle.accent, in: Capsule())
-            .accessibilityLabel("Done")
-            .disabled(!model.loaded || model.saving)
-            .allowsHitTesting(!model.usingTool)
+            DrawingDoneButton(model: model) { save(asCopy: model.requiresCopy) }
+                .allowsHitTesting(!model.usingTool)
         }.padding(.horizontal, 16).padding(.top, 12)
     }
     private var optionsMenu: some View {
         Menu {
-            Text(model.status)
+            if model.hasLocalEdits { Text(model.status) }
             Toggle("Draw with finger", isOn: $model.fingerDrawing)
             DrawingPaperPicker(model: model)
             Button("Save a copy", systemImage: "doc.on.doc") { save(asCopy: true) }
@@ -1085,4 +1077,24 @@ private func worksheetInkFingerprint(_ drawing: PKDrawing) throws -> Data {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
     return try encoder.encode(DrawingStrokeExport(drawing: drawing, page: CGSize(width: 1024, height: 1440)).strokes)
+}
+
+struct DrawingDoneButton: View {
+    let model: DrawingModel
+    let save: () -> Void
+
+    var body: some View {
+        Button(action: save) {
+            Group {
+                if model.saving { ProgressView().tint(.white) }
+                else { Text("Done").font(.subheadline.weight(.semibold)) }
+            }
+            .foregroundStyle(.white)
+            .frame(minWidth: 76, minHeight: 44)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain).background(DrawingStyle.accent, in: Capsule())
+        .accessibilityLabel("Done")
+        .disabled(!model.loaded || model.saving)
+    }
 }

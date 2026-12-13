@@ -199,6 +199,7 @@ private struct PdfViewStateRecord: Codable {
     // Retain the intended surface across WebKit/live-editor reloads.
     private var questionsRequested = false
     private var questionsScope: String?
+    private let isReviewHost: Bool
     var reviewState = ReviewState()
     var imagePreviewOpen = false
     var drawingToEdit: DrawingOpenEvent?
@@ -261,6 +262,7 @@ private struct PdfViewStateRecord: Codable {
     private var barrier: Task<Void, Error>?
     init(client: CoreClient, directory: URL, entry: String = BridgeProtocol.editorEntry, preferences: UserDefaults = .standard) {
         self.client = client
+        self.isReviewHost = entry == BridgeProtocol.reviewEntry
         self.preferences = preferences
         self.worksheetDrawing = WorksheetDrawingBridge(client: client, directory: directory, preferences: preferences)
         super.init()
@@ -727,7 +729,7 @@ private struct PdfViewStateRecord: Codable {
                     guard ready, let destination = payload["moduleId"] as? String, destination == moduleId else { return }
                     requestedPdfImport = destination
                 case .openModule:
-                    guard ready, moduleId != nil || questionsOpen, let destination = payload["moduleId"] as? String, !destination.isEmpty else { return }
+                    guard ready, moduleId != nil || questionsOpen || isReviewHost, let destination = payload["moduleId"] as? String, !destination.isEmpty else { return }
                     requestedModule = destination
                 case .pdfState:
                     guard ready, let currentModule = questionsOpen ? questionsModuleId : moduleId, payload["moduleId"] as? String == currentModule else { return }

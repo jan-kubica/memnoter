@@ -40,7 +40,7 @@ export function TableControls({ editor, notesShortcuts }: { editor: Editor; note
       const top = Math.max(rect.top, clip.top), bottom = Math.min(rect.bottom, clip.bottom);
       const limit = rect.bottom > clip.bottom ? clip.bottom : window.innerHeight;
       const caret = focused && table === active && selection.empty;
-      const caretBottom = caret && top < 80 && bottom + 100 > limit
+      const caretBottom = caret && top < 80 && bottom + 106 > limit
         ? editor.view.coordsAtPos(selection.from).bottom : undefined;
       setPlacement({ table, left, right, top, bottom, limit, caret, caretBottom });
     };
@@ -53,6 +53,7 @@ export function TableControls({ editor, notesShortcuts }: { editor: Editor; note
       if (!table && hovered?.isConnected) {
         const rect = hovered.getBoundingClientRect();
         // Keep the edge reachable while crossing the resize gutter.
+        if (event.clientY >= rect.bottom && event.clientY <= rect.bottom + 24 && event.clientX >= rect.left && event.clientX <= rect.right) return;
         if (event.clientX >= rect.right && event.clientX <= rect.right + 24 && event.clientY >= rect.top && event.clientY <= rect.bottom) return;
       }
       hovered = table;

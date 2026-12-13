@@ -616,6 +616,33 @@ test('resize lines clip to the note viewport and track scrolling without a drag 
 });
 
 
+test('right-aligned tables preview left and top drags and commit row height once', async () => {
+  await insert();
+  await dragBorder(2, -100, true);
+  await cell(0);
+  await page.getByRole('button', { name: 'Align right', exact: true }).click();
+  const table = page.locator('table');
+  const before = await table.boundingBox();
+  await page.mouse.move(before.x - 1, before.y + 18);
+  await page.mouse.down();
+  await page.mouse.move(before.x - 25, before.y + 18, { steps: 5 });
+  const preview = await table.boundingBox();
+  assert.ok(Math.abs(preview.width - before.width - 24) < 2);
+  assert.ok(Math.abs(preview.x + preview.width - before.x - before.width) < 2);
+  await page.mouse.up();
+  const saved = await page.evaluate(() => editor.getJSON());
+  const box = await table.boundingBox();
+  await page.mouse.move(box.x + 30, box.y + 1);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 30, box.y - 19, { steps: 5 });
+  assert.ok(Math.abs((await table.boundingBox()).height - box.height - 20) < 2);
+  assert.deepEqual(await page.evaluate(() => editor.getJSON()), saved);
+  await page.mouse.up();
+  assert.ok(Math.abs((await table.boundingBox()).height - box.height - 20) < 2);
+  await page.evaluate(() => editor.commands.undo());
+  assert.deepEqual(await page.evaluate(() => editor.getJSON()), saved);
+});
+
 test('alignment persists, undoes once, pins resizing and protects old-schema replicas', async () => {
   await insert();
   await cell(0);

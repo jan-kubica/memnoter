@@ -65,18 +65,18 @@ export function PdfAnnotationPopover({ position, body, required, disabled, savin
     {conflict && <div role="alert" className="grid gap-1 p-1">
       <p>This comment changed elsewhere. Latest version</p>
       <p className="max-h-24 overflow-auto whitespace-pre-wrap break-words">{body || "Empty comment"}</p>
-      <div className="flex gap-1">
+      <div className="flex flex-wrap gap-1">
         <Button size="xs" variant="outline" onClick={() => setDraft(null)}>Use latest</Button>
         <Button size="xs" variant="outline" onClick={() => setDraft({ base: body, value })}>Keep my draft</Button>
       </div>
     </div>}
     <div className="mt-2 flex items-center gap-1">
       {onDelete && <ToolButton size="icon-xs" label="Delete annotation" className="text-muted-foreground hover:text-destructive" disabled={disabled} onClick={() => attempt(onDelete)}><Trash2 /></ToolButton>}
-      {!showComment && <button type="button" className={menuRowClass} onClick={() => setCommenting(true)}><MessageSquare aria-hidden="true" />Add comment</button>}
+      {!showComment && <button type="button" className={menuRowClass} disabled={disabled} onClick={() => setCommenting(true)}><MessageSquare aria-hidden="true" />Add comment</button>}
       {showComment && <Button size="xs" className="ml-auto" variant={canSave ? "default" : "secondary"} disabled={disabled || !canSave} onClick={() => attempt(() => onSave(value, base))}>Save</Button>}
     </div>
     {saving && <p role="status">Saving annotations…</p>}
-    {(error || persistenceError) && <p role="alert" className="mt-2 text-destructive">{error || persistenceError}</p>}
+    {(error || persistenceError) && <p role="alert" className="mt-2 text-destructive [overflow-wrap:anywhere]">{error || persistenceError}</p>}
     {persistenceError && <button type="button" className={menuRowClass} disabled={disabled} onClick={() => attempt(onRetry)}>Retry saving</button>}
   </div>;
 }

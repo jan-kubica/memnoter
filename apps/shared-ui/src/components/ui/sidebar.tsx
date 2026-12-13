@@ -179,7 +179,7 @@ function Sidebar({
           data-mobile="true"
           // Match the desktop sidebar width; the sheet's own side variants
           // (w-3/4) would otherwise win over a plain width class.
-          className="bg-sidebar p-0 text-sidebar-foreground data-[side=left]:w-(--sidebar-width) data-[side=right]:w-(--sidebar-width) [&>button]:hidden"
+          className="bg-sidebar p-0 text-sidebar-foreground data-[side=left]:w-(--sidebar-width) data-[side=right]:w-(--sidebar-width) [&>[data-slot=sheet-close]]:top-1 [&>[data-slot=sheet-close]]:right-1"
           // The sheet is portalled out of the wrapper, so pass the width in.
           style={{ "--sidebar-width": SIDEBAR_WIDTH } as React.CSSProperties}
           side={side}

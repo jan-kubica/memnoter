@@ -8,11 +8,11 @@ const MAC_NAVIGATION_ACTIONS = ["navigation.back", "navigation.forward"].map(act
 export function ShortcutList() {
   const actions = capabilities.nativeMenu ? [...HOME_ACTIONS, ...MAC_NAVIGATION_ACTIONS] : HOME_ACTIONS;
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 px-2 text-sm">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 sm:gap-x-4 text-sm">
       {actions.map(({ keys, title }) => (
         <div key={title} className="contents">
           <dt><Kbd>{formatKeys(keys)}</Kbd></dt>
-          <dd>{title}</dd>
+          <dd className="[overflow-wrap:anywhere]">{title}</dd>
         </div>
       ))}
     </dl>

@@ -1,7 +1,7 @@
 import { isWriteAdmitted, registerFlusher } from "../lib/write-lifecycle";
 import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState } from "react";
-import { ReviewStatus } from "../components/review-status";
+import { ReviewStatus, UnindexedNotes } from "../components/review-status";
 import { CardFace } from "../components/card-face";
 import { Button } from "../components/ui/button";
 import { formatInterval, GRADES } from "../lib/fsrs";
@@ -69,7 +69,11 @@ function ReviewHost() {
   return <main key={card ? `${card.id}:${card.reps}` : 'waiting'} className="review-scroll-container p-8 [overflow-wrap:anywhere]">
     {state.error && <p role="alert" className="mb-2 text-center text-sm text-destructive">{state.error}</p>}
     {state.error && state.queue === null && <Button variant="secondary" onClick={session.refresh}>Retry</Button>}
-    {state.unindexed.length > 0 && <p className="mb-5 rounded-lg bg-muted/50 p-4 text-sm">Review is incomplete: {state.unindexed.length} {state.unindexed.length === 1 ? "note" : "notes"} could not be checked for cards. Open these notes to include their cards: {state.unindexed.map(note => note.name || 'Untitled note').join(', ')}.</p>}
+    {state.unindexed.length > 0 && (
+      <div className="mb-5">
+        <UnindexedNotes notes={state.unindexed} onOpen={moduleId => postNativeEvent("openModule", { moduleId })} />
+      </div>
+    )}
     {!card && state.skipped > 0 && <Button variant="secondary" onClick={session.retrySkipped}>Retry skipped cards ({state.skipped})</Button>}
     {card ? <>
       {source.length > 0 && <p className="mb-8 text-xs text-muted-foreground">{source.join(" / ")}</p>}

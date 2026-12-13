@@ -16,9 +16,10 @@
 .word-folio-dialog { font-family: var(--font-sans); }
 .word-folio-dialog .border-t, .word-folio-dialog .border-b { border: 0; }
 .word-folio-dialog .uppercase { text-transform: none; letter-spacing: normal; }
-.word-folio-dialog select, .word-folio-dialog input { border: 0; border-radius: 8px; background: var(--muted); }
+.word-folio-dialog select, .word-folio-dialog input { min-width: 0; max-width: 100%; border: 0; border-radius: 8px; background: var(--muted); }
 .word-folio-dialog { max-height: calc(100vh - 48px); overflow-y: auto; }
-.word-folio-dialog .grid-cols-10 { display: grid; grid-template-columns: repeat(10, 20px); gap: 4px; }
+.word-folio-dialog .grid-cols-10 { display: grid; max-width: 100%; grid-template-columns: repeat(10, minmax(0, 20px)); gap: 4px; }
+.word-folio-dialog .grid-cols-10 > * { max-width: 100%; }
 .word-folio-dialog > .flex-col { display: flex; flex-direction: column; gap: 14px; padding: 12px 0; }
 .word-folio-dialog .flex { gap: 12px; }
 .word-editor { position: relative; font-family: var(--font-sans); }
@@ -56,10 +57,8 @@
 .word-load-error { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; background: var(--muted); color: var(--muted-foreground); font-size: 14px; }
 .word-load-error form { display: flex; align-items: center; gap: 8px; }
 .word-load-error input { padding: 6px 10px; border-radius: 8px; background: var(--background); }
-.word-review-tools { position: absolute; top: 8px; right: 16px; z-index: 48; font-size: 13px; }
-.word-review-tools > .flex { background: var(--background); border-radius: 10px; }
-.word-review-history { width: 280px; max-height: min(600px, 70vh); overflow: auto; padding: 12px; background: var(--popover); color: var(--popover-foreground); border-radius: 12px; box-shadow: 0 8px 28px #0003; }
-.word-review-change { padding: 12px 0; }
+.word-review-history { width: min(280px, 100%); white-space: normal; max-height: min(600px, 70vh); overflow: auto; padding: 12px; background: var(--popover); color: var(--popover-foreground); border-radius: 12px; box-shadow: 0 8px 28px #0003; }
+.word-review-change { padding: 12px 0; overflow-wrap: anywhere; }
 .word-editor [role=status] { font-family: var(--font-sans); border-radius: 12px !important; }
 
 .word-editor { --word-workspace: #f1f1f2; --word-primary: var(--primary); --word-primary-foreground: var(--primary-foreground); background: var(--word-workspace); }
@@ -74,10 +73,10 @@
   border: 0 !important;
   border-radius: 12px !important;
   background: var(--popover) !important;
-  box-shadow: 0 2px 12px #0002 !important;
+  box-shadow: 0 2px 12px #0002;
 }
 .word-editor .docx-comment-card:has(> div[role="presentation"]) {
-  box-shadow: 0 4px 16px #0003 !important;
+  box-shadow: 0 4px 16px #0003;
 }
 .word-editor .word-comment-reply {
   margin: 8px 0 0 10px !important;
@@ -175,11 +174,24 @@
 .word-editor .folio-outline-item--active::before { display: none; }
 .word-editor .folio-outline-item--active { background: color-mix(in oklch, var(--word-primary) 22%, transparent); font-weight: 500; }
 .word-editor .folio-outline-item--active:is(:hover, :focus-visible) { background: color-mix(in oklch, var(--word-primary) 30%, transparent); }
-.word-review-tools { position: absolute; top: 8px; left: 0; right: auto; width: 100%; display: flex; align-items: center; gap: 4px; min-height: 36px; padding: 4px 0; background: var(--doc-canvas-surface); white-space: nowrap; z-index: 48; }
-.word-review-tools > .flex { display: contents; }
-.word-editor .docx-comments-sidebar > div:not(.word-review-tools) { padding-top: 36px; }
-.word-editor [data-folio-comments-surface="drawer"]:has(> .word-review-tools) > div:not(.word-review-tools) { padding-top: 48px !important; }
-.word-review-history { position: absolute; top: 40px; right: 0; }
+.word-review-tools {
+  position: absolute;
+  inset: 8px 0 auto;
+  z-index: 48;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 0;
+  pointer-events: auto;
+  background: var(--doc-canvas-surface);
+  color: var(--foreground);
+  font-size: 13px;
+}
+.word-review-tools > .flex { flex-wrap: wrap; }
+.word-editor .docx-comments-sidebar:has(> .word-review-tools) > div:not(.word-review-tools) {
+  padding-top: var(--word-review-offset, 48px) !important;
+}
+.word-review-history { position: absolute; top: calc(100% + 4px); right: 0; }
 
 .word-editor .layout-run-image {
   max-width: none;
@@ -195,7 +207,6 @@
 .word-editor .folio-root { --doc-image-selection: var(--control-accent); }
 .word-editor .image-selection-overlay [data-handle] { width: 12px !important; height: 12px !important; border: 2px solid var(--background) !important; border-radius: 3px !important; background: var(--control-accent) !important; box-shadow: none !important; transform: translate(-1px, -1px); }
 .word-editor .image-selection-overlay :is([data-handle="n"], [data-handle="s"], [data-handle="e"], [data-handle="w"]) { display: none; }
-.word-review-tools { pointer-events: auto; }
 
 /* Only the native input neighbourhood needs browser geometry. The complete
    ProseMirror document remains available to commands, clipboard and history. */
@@ -222,6 +233,52 @@
 }
 .word-reader-tools > span { flex: 1 1 auto; min-width: 0; }
 
+/* Folio's extra insertion buttons cover the preceding line and can linger
+   over a resized cell. Table actions already handles insertion at the cursor. */
+.word-editor .paged-editor__viewport > button:is([aria-label="Insert row below"], [aria-label="Insert column to the right"]) {
+  display: none !important;
+}
+
+/* Use the same thin hover guide as Notes, preserving the wider hit area. */
+.word-editor .layout-table > :is(.layout-table-resize-handle, .layout-table-edge-handle-right, .layout-table-row-resize-handle, .layout-table-edge-handle-bottom):hover {
+  background: transparent;
+}
+.word-editor .layout-table > :is(.layout-table-resize-handle, .layout-table-edge-handle-right):hover::after,
+.word-editor .layout-table > :is(.layout-table-row-resize-handle, .layout-table-edge-handle-bottom):hover::after {
+  content: "";
+  position: absolute;
+  inset: 0 2px;
+  background: var(--word-primary);
+}
+.word-editor .layout-table > :is(.layout-table-row-resize-handle, .layout-table-edge-handle-bottom):hover::after {
+  inset: 2px 0;
+}
+
+/* Match the painted resize handles on the opposite edges. */
+.word-editor .layout-table[data-from-row="0"]::before,
+.word-editor .layout-table::after {
+  content: "";
+  position: absolute;
+  z-index: 10;
+  top: 0;
+  left: 0;
+  width: 5px;
+  height: 100%;
+  cursor: col-resize;
+}
+.word-editor .layout-table[data-from-row="0"]::before {
+  width: 100%;
+  height: 5px;
+  cursor: row-resize;
+}
+.word-editor .layout-table[data-word-resize-edge="top"]::before {
+  box-shadow: inset 0 2px var(--word-primary);
+}
+.word-editor .layout-table[data-word-resize-edge="left"]::after {
+  box-shadow: inset 2px 0 var(--word-primary);
+}
+.word-editor .paged-editor--readonly .layout-table::before,
+.word-editor .paged-editor--readonly .layout-table::after { content: none; }
 .word-editor .layout-table-cell-selected { outline: none; }
 .word-editor:has(.layout-table-cell-selected) [data-folio-selection-rect] { visibility: hidden; }
 .word-editor .folio-root { --doc-find-highlight: #ffdf4d; --doc-find-current: #ff9933; }

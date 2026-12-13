@@ -8,9 +8,12 @@ import { importAnki, type AnkiSession } from "@/lib/import-anki";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { importCheckboxClass } from "./import-note-list";
 import { importToast } from "@/lib/import-toast";
 import { modulesCache } from "@/lib/modules";
 import { queryClient } from "@/lib/query-client";
+
+const countLabel = (count: number, noun: string) => `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
 
 export function ImportAnkiDialog({ onImported }: { onImported: (id: string) => Promise<void> }) {
   const [session, setSession] = useState<AnkiSession>();
@@ -114,14 +117,17 @@ export function ImportAnkiDialog({ onImported }: { onImported: (id: string) => P
     const nested = node.children.filter(child => child.total);
     const open = !collapsed.has(node.key);
     return <div key={node.key}>
-      <div className="flex items-center gap-2 py-1" style={{ paddingLeft: `${depth}rem` }}>
+      <div className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 py-1 sm:grid-cols-[1.25rem_minmax(0,1fr)_11rem]" style={{ paddingInlineStart: `min(${depth}rem, 20%)` }}>
         {nested.length
           ? <button type="button" aria-label={`${open ? "Collapse" : "Expand"} ${node.name}`} aria-expanded={open} onClick={() => toggle(node.key)} className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted">
               <ChevronRight className={cn("size-4 transition-transform", open && "rotate-90")} />
             </button>
           : <span className="size-5 shrink-0" aria-hidden />}
-        <span className="min-w-0 flex-1 truncate">{node.name} <span className="text-muted-foreground">{node.total.toLocaleString()} {node.total === 1 ? "card" : "cards"}</span></span>
-        <select aria-label={`Role for ${node.key}`} value={role} disabled={busy} onChange={e => changeRole(node, e.target.value as DeckRole)} className="form-menu-select w-44 shrink-0 rounded bg-muted px-2 py-1 text-foreground">
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="min-w-0 truncate" title={node.key}>{node.name}</span>
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{countLabel(node.total, "card")}</span>
+        </span>
+        <select aria-label={`Role for ${node.key}`} value={role} disabled={busy} onChange={e => changeRole(node, e.target.value as DeckRole)} className="form-menu-select col-start-2 h-8 w-full min-w-0 rounded-md bg-muted px-2 text-foreground sm:col-start-3">
           <option value="module">Module</option>
           {ancestor && <><option value="heading">Heading</option><option value="merge">Merge into parent</option></>}
           <option value="skip">Skip</option>
@@ -139,37 +145,50 @@ export function ImportAnkiDialog({ onImported }: { onImported: (id: string) => P
       const result = await importAnki(session, { ...plan, modules }, setProgress);
       await refresh();
       close();
-      importToast("success", `Imported ${result.modules.length} modules and ${result.cards} cards.`, result.warnings, result.warnings.length === 1 ? "warning" : "warnings");
+      importToast("success", `Imported ${countLabel(result.modules.length, "module")} and ${countLabel(result.cards, "card")}.`, result.warnings, result.warnings.length === 1 ? "warning" : "warnings");
       if (result.modules[0]) await onImported(result.modules[0].id);
     } catch (e) { setError(String(e)); void refresh(); }
     finally { setBusy(false); busyRef.current = false; }
   };
   return <>
     <Dialog open={!!session} onOpenChange={open => { if (!open && !busy) close(); }}>
-      <DialogContent className="sm:max-w-2xl max-h-[85dvh] flex flex-col overflow-hidden">
-        <DialogHeader><DialogTitle>Import Anki deck: {["Choose decks", "Name modules and folders", "Review"][step]}</DialogTitle></DialogHeader>
-        <div className="min-h-0 overflow-auto space-y-3 text-sm">
-          <p>{session?.fileName}</p>
-          {step === 0 && tree.map(node => renderNode(node, false))}
-          {step === 0 && hasLargeDeck && <label className="flex items-center gap-2">
-            <input type="checkbox" className="accent-[var(--primary)]" checked={splitLargeDecks} onChange={event => setSplitLargeDecks(event.target.checked)} />
+      <DialogContent showCloseButton={!busy} className="flex max-h-[85dvh] flex-col overflow-hidden sm:max-w-2xl">
+        <DialogHeader className="shrink-0">
+          <DialogTitle>Import Anki deck</DialogTitle>
+          <p className="text-muted-foreground">Step {step + 1} of 3, {["Choose decks", "Name modules and folders", "Review"][step]}</p>
+        </DialogHeader>
+        <div key={step} className="min-h-0 space-y-3 overflow-y-auto overscroll-contain text-sm">
+          {step === 0 && <>
+            <p className="truncate font-medium" title={session?.fileName}>{session?.fileName}</p>
+            {tree.some(node => node.total) ? <div>{tree.map(node => renderNode(node, false))}</div>
+              : <p className="text-muted-foreground">This package contains no cards.</p>}
+          </>}
+          {step === 0 && hasLargeDeck && <label className="flex items-start gap-2 leading-5">
+            <input type="checkbox" className={importCheckboxClass} checked={splitLargeDecks} onChange={event => setSplitLargeDecks(event.target.checked)} />
             Split large decks into modules of about 2,000 cards
           </label>}
           {session && !plan && !prepareError && <p role="status">Preparing decks…</p>}
           {prepareError && <p role="alert" className="text-destructive">{prepareError}</p>}
-          {step === 1 && modules.map(module => <section key={module.key} className="space-y-2">
-            <h3>{module.name} ({module.cards} cards)</h3>
-            <label className="block">Module name<Input value={namesByKey.get(module.key) ?? module.name} onChange={e => setNames(new Map(namesByKey).set(module.key, e.target.value))} /></label>
-            <label className="block">Folder<Input value={foldersByKey.get(module.key) ?? module.folder ?? ""} placeholder="No folder" onChange={e => setFolders(new Map(foldersByKey).set(module.key, e.target.value))} /></label>
+          {step === 1 && modules.map(module => <section key={module.key} className="grid grid-cols-1 gap-2 p-1 sm:grid-cols-2 sm:gap-x-3">
+            <label className="grid gap-2"><span className="font-medium">Module name <span aria-hidden className="ml-1 text-xs font-normal text-muted-foreground">{countLabel(module.cards, "card")}</span></span>
+              <Input value={namesByKey.get(module.key) ?? module.name} onChange={e => setNames(new Map(namesByKey).set(module.key, e.target.value))} /></label>
+            <label className="grid gap-2"><span className="font-medium">Folder</span>
+              <Input value={foldersByKey.get(module.key) ?? module.folder ?? ""} placeholder="No folder" onChange={e => setFolders(new Map(foldersByKey).set(module.key, e.target.value))} /></label>
           </section>)}
-          {step > 0 && <p>{plan?.modules.length} modules, {plan?.cards} cards, {plan?.images.length} images and {plan?.warnings.length} warnings.</p>}
-          {step === 2 && <ul>{modules.map(m => <li key={m.key}>{m.name}{m.folder ? ` in ${m.folder}` : ""}: {m.cards} cards</li>)}</ul>}
-          {!!plan?.warnings.length && <details><summary>Import warnings</summary><ul>{plan.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></details>}
-          {plan && invalid && step === 1 && <p role="alert">Choose at least one module and give each module a unique, non-empty name.</p>}
+          {step === 2 && plan && <>
+            <p className="text-muted-foreground">{countLabel(modules.length, "module")}, {countLabel(plan.cards, "card")} and {countLabel(plan.images.length, "image")}</p>
+            <ul>{modules.map(m => <li key={m.key} className="flex items-baseline justify-between gap-3 py-1">
+              <span className="min-w-0">{m.name}{m.folder && <span className="text-muted-foreground"> in {m.folder}</span>}</span>
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{countLabel(m.cards, "card")}</span>
+            </li>)}</ul>
+          </>}
+          {!!plan?.warnings.length && <details><summary className="cursor-pointer font-medium">{countLabel(plan.warnings.length, "warning")}</summary><ul className="mt-2 list-disc space-y-1 pl-5">{plan.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></details>}
+          {plan && invalid && step === 1 && <p role="alert" className="text-destructive">Choose at least one module and give each module a unique, non-empty name.</p>}
           {error && <p role="alert" className="text-destructive">{error}</p>}
         </div>
-        {step === 2 && <p role="status" className="min-h-5 text-sm">{busy ? progress : ""}</p>}
-        <DialogFooter><Button variant="outline" disabled={busy} onClick={close}>Cancel</Button>{step > 0 && <Button variant="outline" disabled={busy || attempted} onClick={() => setStep(step - 1)}>Back</Button>}
+        <DialogFooter className="shrink-0 sm:items-center">
+          {busy && <p role="status" className="min-w-0 flex-1 truncate text-sm text-muted-foreground" title={progress}>{progress || "Importing…"}</p>}
+          <Button variant="outline" disabled={busy} onClick={step > 0 && !attempted ? () => setStep(step - 1) : close}>{step > 0 && !attempted ? "Back" : "Cancel"}</Button>
           {step < 2 ? <Button disabled={step === 0 ? !plan?.modules.length : invalid} onClick={() => setStep(step + 1)}>Next</Button> : <Button disabled={busy || invalid || attempted} onClick={() => void save()}>Import</Button>}</DialogFooter>
       </DialogContent>
     </Dialog>

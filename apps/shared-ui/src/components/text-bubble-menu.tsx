@@ -2,7 +2,7 @@ import { groupCardActions, insertItemHint } from "./insert-menu";
 import { ToolButton } from "./ui/tool-button";
 import { surfaceClass } from "./ui/surface";
 import { action, formatKeys } from "@/lib/shortcuts";
-import { isImageNode } from "../lib/cards.ts";
+import { selectionContainsImage } from "../lib/editor-input.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { posToDOMRect, type Command } from "@tiptap/core";
@@ -97,16 +97,19 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false, not
     if (!editor) return;
     const dom = editor.view.dom;
     const focusToolbar = (event: KeyboardEvent) => {
-      const trigger = compact ? menu.current?.querySelector<HTMLButtonElement>("button:not(:disabled)") : blockTypeTrigger.current;
-      // Tab is reserved for indentation inside the editor.
-      if (event.altKey && event.key === "F10" && trigger?.checkVisibility({ visibilityProperty: true })) {
+      if (!event.altKey || event.key !== "F10") return;
+      // Cells and formulas have their own toolbar without a block picker.
+      const trigger = blockTypeTrigger.current ?? Array.from(menu.current?.querySelectorAll<HTMLButtonElement>(
+        'button:not(:disabled, [aria-disabled="true"])',
+      ) ?? []).find(button => button.checkVisibility({ visibilityProperty: true }));
+      if (trigger?.checkVisibility({ visibilityProperty: true })) {
         event.preventDefault();
         trigger.focus({ preventScroll: true });
       }
     };
     dom.addEventListener("keydown", focusToolbar);
     return () => dom.removeEventListener("keydown", focusToolbar);
-  }, [editor, compact]);
+  }, [editor]);
   const [menuContainer] = useState(() => document.createElement("div"));
   useEffect(() => {
     // TipTap uses the menu parent's containment to decide whether focus left it.
@@ -282,12 +285,7 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false, not
         if (!(selection instanceof TextSelection) || selection.empty) return false;
         if (!state.doc.textBetween(from, to).trim()) return false;
 
-        let containsImage = false;
-        state.doc.nodesBetween(from, to, (node) => {
-          if (isImageNode(node)) containsImage = true;
-          return !containsImage;
-        });
-        if (containsImage) return false;
+        if (selectionContainsImage(selection)) return false;
         const { $from, $to } = selection;
         // A selection in one formula offers only to make it a cloze.
         if ($from.sameParent($to) && $from.parent.type.name === "mathBlock") return flashcards;

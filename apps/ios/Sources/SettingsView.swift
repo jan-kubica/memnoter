@@ -88,7 +88,10 @@ struct SettingsView: View {
                     Link("Support", destination: URL(string: "https://memnoter.com/support")!)
                 }
             }.disabled(busy).navigationTitle("Settings")
-                .toolbar { Button("Done") { dismiss() }.disabled(busy) }
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.disabled(busy) }
+                }
                 .task { run { try await load() } }
                 .confirmationDialog("Replace current notes with the backup from \(selected?.timestamp ?? "")?",
                                     isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } }),
@@ -103,6 +106,7 @@ struct SettingsView: View {
                     } }
                 }
         }.interactiveDismissDisabled(busy)
+            .tint(Color("BrandAccent"))
             .alert("Memnoter", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK") { error = nil }
             } message: { Text(error ?? "") }

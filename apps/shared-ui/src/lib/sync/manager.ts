@@ -10,7 +10,7 @@ import { createStore } from "@tanstack/react-store";
 import * as Y from "yjs";
 import { exclusiveWrite, assertWritable } from "@/lib/write-lifecycle";
 import { saveQueue } from "@/lib/saves";
-import { getObject, getVaultCapabilities, isTokenValid, putObject, requestOwnershipFence, wipeCloudData, SyncApiError, type SyncAccount } from "./account";
+import { deleteSyncAccount, getObject, getVaultCapabilities, isTokenValid, putObject, requestOwnershipFence, wipeCloudData, SyncApiError, type SyncAccount } from "./account";
 import { queryClient } from "@/lib/query-client";
 import { documentOwnershipMovesKey } from "@/lib/use-documents";
 import { importKey } from "./crypto";
@@ -465,13 +465,28 @@ export function disableSync() {
   return serially(() => signedOut(null));
 }
 
-// Deletes everything stored in the cloud for this account and signs out every
-// device. Notes stay on each device; turning sync on again uploads them.
-export function deleteCloudData() {
+// Only delete the identity shown in the confirmation, even if another
+// transition ran while the dialog was open. Both actions keep local notes.
+export function deleteCloudData(confirmed: NonNullable<SyncUiStatus["account"]>, scope: "cloud" | "account") {
   return serially(async () => {
     const account = activeAccount;
-    if (!account) throw new Error("Sync is off");
-    await wipeCloudData(account.server, account.token, requestController?.signal);
+    if (!account || account.userId !== confirmed.userId || account.server !== confirmed.server) {
+      throw new Error("The signed-in account changed. Close this dialog and try again.");
+    }
+    const local = await invoke<SyncStatusResponse>("sync_status");
+    if (local.ownershipQuarantined || syncStatusStore.state.signOutFailed || activeAccount !== account) {
+      throw new Error("Sync is paused. Resolve the sync error before deleting data.");
+    }
+    // Deletion closes every socket. Stop ours first so its disconnect handler
+    // cannot clear credentials before the server finishes the request.
+    await stopEngine();
+    try {
+      if (scope === "account") await deleteSyncAccount(account.server, account.token);
+      else await wipeCloudData(account.server, account.token);
+    } catch (error) {
+      await loadAndRun();
+      throw error;
+    }
     await signedOut(null);
   });
 }

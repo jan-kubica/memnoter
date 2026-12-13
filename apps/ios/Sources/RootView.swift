@@ -103,7 +103,12 @@ struct RootView: View {
         guard module != nil || selected == "questions" else { return nil }
         if primaryFileContent { return session?.pdfReader?.activeId != nil ? session?.pdfReader?.title : nil }
         if selected == "questions" { return session?.worksheetChrome?.title }
-        return session?.state.focusedSectionPath.last?.title ?? module?.name
+        guard let session, let crumb = session.state.focusedSectionPath.last else { return module?.name }
+        // The full outline carries the same numbering as Contents, including folded ancestors.
+        if let number = session.allHeadings.first(where: { $0.id == crumb.id })?.number {
+            return "\(number) \(crumb.title)"
+        }
+        return crumb.title
     }
     private var sectionTitle: String {
         if selected == "questions" { return "Questions" }
@@ -276,6 +281,7 @@ struct RootView: View {
 
     var body: AnyView {
         navigationWithRequests
+        .tint(Color("BrandAccent"))
         .onChange(of: session?.imagePreviewOpen) { _, open in
             if open == true {
                 previewColumnVisibility = columnVisibility
@@ -299,8 +305,11 @@ struct RootView: View {
             find = ""
         }
         .onChange(of: image) { _, item in
-            guard let item, let id = session?.questionsOpen == true ? session?.worksheetAnswerModule : module?.id, let client = store.client else { return }
-            let answerTarget = session?.worksheetAnswerID
+            guard let item else { return }
+            guard let session, session.state.editable,
+                  let id = session.questionsOpen ? session.worksheetAnswerModule : module?.id,
+                  let client = store.client else { image = nil; return }
+            let answerTarget = session.worksheetAnswerID
             busy = true
             Task {
                 defer { busy = false; image = nil }
@@ -310,12 +319,16 @@ struct RootView: View {
                        capacity < Int64(data.count) {
                         throw CocoaError(.fileWriteOutOfSpace)
                     }
+                    @MainActor func canInsertPhoto() -> Bool {
+                        self.session === session && session.state.editable && answerTarget == session.worksheetAnswerID &&
+                            (answerTarget != nil ? session.worksheetAnswerModule == id && session.questionsOpen : !session.questionsOpen && module?.id == id)
+                    }
+                    guard canInsertPhoto() else { store.error = "The photo could not be inserted because the editor changed."; return }
                     let file: SavedFile = try await client.call("save_file", FileArgs(moduleId: id, bytes: Array(data), mimeType: item.supportedContentTypes.first?.preferredMIMEType ?? "image/jpeg"))
-                    guard answerTarget == session?.worksheetAnswerID,
-                          (answerTarget != nil ? session?.worksheetAnswerModule == id && session?.questionsOpen == true : module?.id == id) else { throw DrawingFailure.changed }
-                    let inserted = try await session?.execute(.insertImage, ["fileId": file.id, "alt": "Photo"]) as? Bool
+                    guard canInsertPhoto() else { store.error = "The photo could not be inserted because the editor changed."; return }
+                    let inserted = try await session.execute(.insertImage, ["fileId": file.id, "alt": "Photo"]) as? Bool
                     if inserted != true { throw URLError(.cannotCreateFile) }
-                    try await session?.flush()
+                    try await session.flush()
                 } catch { store.error = String(describing: error) }
             }
         }
@@ -519,7 +532,13 @@ struct RootView: View {
             if !search.isEmpty {
                 Section("Search results") {
                     ForEach(hits, id: \.module_id) { hit in
-                        destinationLink(hit.module_id) { VStack(alignment: .leading) { Text(hit.name); Text(hit.snippet.filter { !$0.isASCII || !$0.isNewline && !$0.unicodeScalars.contains(where: { $0.value < 32 }) }).font(.caption).lineLimit(2) } }
+                        destinationLink(hit.module_id) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(hit.name).lineLimit(isPhone ? 1 : 2).truncationMode(.middle)
+                                Text(hit.snippet.filter { !$0.isASCII || !$0.isNewline && !$0.unicodeScalars.contains(where: { $0.value < 32 }) })
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            }
+                        }
                     }
                 }
             }
@@ -529,8 +548,10 @@ struct RootView: View {
     @ViewBuilder private var sidebarBottomControls: some View {
         if let sync = store.sync, sync.account != nil {
             Button { Task { await manualSync() } } label: {
-                if sync.isSyncingNow { ProgressView().offset(x: phoneSplitLayout ? 0 : 6).accessibilityLabel("Syncing") }
-                else { Label("Sync now", systemImage: "arrow.triangle.2.circlepath").offset(x: phoneSplitLayout ? 0 : 6) }
+                Label("Sync now", systemImage: "arrow.triangle.2.circlepath")
+                    .opacity(sync.isSyncingNow ? 0 : 1)
+                    .overlay { if sync.isSyncingNow { ProgressView().controlSize(.small) } }
+                    .offset(x: phoneSplitLayout ? 0 : 6)
             }
             .disabled(sync.isSyncingNow)
             .accessibilityLabel("Sync now")
@@ -549,7 +570,14 @@ struct RootView: View {
                 ReviewView(client: client, directory: store.directory, moduleId: reviewModule,
                            preferences: store.preferences,
                            compactBreadcrumb: usesCompactReviewToolbar ? { width in AnyView(compactReviewBreadcrumb(width)) } : nil,
-                           editCard: editReviewCard)
+                           editCard: editReviewCard, openNote: { destination in
+                               guard selected == "review" else { return }
+                               guard store.modules.contains(where: { $0.id == destination }) else {
+                                   store.error = "This note is no longer available."
+                                   return
+                               }
+                               navigate(destination)
+                           })
                     .id(reviewModule ?? "all")
             } else if selected == "files", let client = store.client {
                 FilesView(client: client, modules: store.modules, moduleFilter: $filesModuleFilter, busy: busy, open: openLibraryDocument, addPdf: beginPdfImport)
@@ -632,7 +660,8 @@ struct RootView: View {
                 // An empty item still draws a blank glass circle, so add it only with content.
                 if tabletShowsSidebarButton || tabletBackAction != nil {
                 ToolbarItem(placement: .topBarLeading) {
-                    TabletBackControls(showSidebar: tabletShowsSidebarButton, back: tabletBackAction) {
+                    TabletBackControls(showSidebar: tabletShowsSidebarButton, back: tabletBackAction,
+                                       backLabel: selected == "questions" ? "Back to questions" : "Back to note") {
                         if columnVisibility == .detailOnly {
                             withAnimation { columnVisibility = .all }
                         } else {
@@ -685,10 +714,7 @@ struct RootView: View {
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         HStack(spacing: 4) {
-                            if chrome.finished == true {
-                                Button { session?.worksheetAction() } label: { Image(systemName: "xmark") }
-                                    .accessibilityLabel("Close worksheet")
-                            } else {
+                            if chrome.finished != true {
                                 Button("Finish") { session?.worksheetAction("worksheet-finish") }
                                     .buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                                     .padding(.horizontal, 14).frame(height: 34)
@@ -700,17 +726,17 @@ struct RootView: View {
 
                 }
             }
-            if isPhone && !usesCompactReviewToolbar && (selected != "questions" || session?.worksheetChrome == nil) {
+            // Compact Home already has a centered navigation title.
+            if isPhone && !usesCompactReviewToolbar && (selected != "home" || phoneSplitLayout)
+                && (selected != "questions" || session?.worksheetChrome == nil) {
                 ToolbarItem(placement: phoneSplitLayout || session?.pdfReader == nil ? .topBarLeading : .principal) {
-                    if isPhone, module != nil, let reader = session?.pdfReader {
+                    if module != nil || selected == "questions", let reader = session?.pdfReader {
                         Text(reader.title).lineLimit(1).truncationMode(.middle)
                             .accessibilityIdentifier("module.title")
-                    } else if isPhone, module != nil || ["files", "review", "questions"].contains(selected ?? "") {
+                    } else if module != nil || ["files", "review", "questions"].contains(selected ?? "") {
                         phoneBreadcrumb
                     } else {
-                        Text(module != nil && session?.state.focusedSectionId != nil
-                             ? session?.state.focusedSectionPath.last?.title ?? module?.name ?? "Section"
-                             : sectionTitle)
+                        Text(sectionTitle)
                             .lineLimit(1).truncationMode(.tail)
                             .accessibilityIdentifier("module.title")
                     }
@@ -733,12 +759,12 @@ struct RootView: View {
                 if isPhone, let reader = session.pdfReader {
                     ToolbarItem(placement: .topBarLeading) {
                         Button { session.pdfCommand(.backToNote) } label: {
-                            Label("Note", systemImage: "xmark")
+                            Label(selected == "questions" ? "Questions" : "Note", systemImage: "xmark")
                         }
                         .labelStyle(.titleAndIcon)
-                        .accessibilityLabel("Back to note")
+                        .accessibilityLabel(selected == "questions" ? "Back to questions" : "Back to note")
                     }
-                    if reader.activeId != nil {
+                    if reader.supportsReaderTools {
                         ToolbarItem(placement: .topBarTrailing) {
                             PdfPageButton(session: session, reader: reader)
                                 .font(.subheadline)
@@ -748,13 +774,12 @@ struct RootView: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             compactPdfActions(session, reader: reader)
-                        } label: { Label("PDF actions", systemImage: "ellipsis.circle") }
-                        .accessibilityLabel("PDF actions")
+                        } label: { Label(reader.supportsReaderTools ? "PDF actions" : "File actions", systemImage: "ellipsis.circle") }
                     }
                 } else if primaryFileContent, let reader = session.pdfReader {
                     ToolbarItem(placement: .primaryAction) {
                         TabletPdfTools(session: session, reader: reader, maximumWidth: tabletPdfToolsWidth, measuredWidth: { pdfToolsContentWidth = $0 }) {
-                            if let id = module?.id { beginPdfImport(id) }
+                            beginPdfImport(reader.moduleId)
                         }
                     }
 
@@ -798,10 +823,7 @@ struct RootView: View {
                                 if chrome.status == "Save failed" {
                                     Button { session.worksheetAction("worksheet-retry") } label: { Image(systemName: "exclamationmark.triangle") }
                                         .accessibilityLabel("Save failed. Retry")
-                                } else if chrome.finished == true {
-                                    Button { session.worksheetAction() } label: { Image(systemName: "xmark") }
-                                        .accessibilityLabel("Close worksheet")
-                                } else {
+                                } else if chrome.finished != true {
                                     Button("Finish") { session.worksheetAction("worksheet-finish") }
                                         .font(.subheadline.weight(.semibold))
                                 }
@@ -842,7 +864,7 @@ struct RootView: View {
             pdfTools: AnyView(Group {
                 if let reader = session.pdfReader {
                     TabletPdfTools(session: session, reader: reader, maximumWidth: tabletPdfToolsWidth, measuredWidth: { pdfToolsContentWidth = $0 }) {
-                        if let id = module?.id { beginPdfImport(id) }
+                        beginPdfImport(reader.moduleId)
                     }
                     .padding(.horizontal, 4)
                 }
@@ -867,8 +889,11 @@ struct RootView: View {
         canToggleSidebar && (columnVisibility == .detailOnly || !sidebarOnScreen)
     }
     private var tabletBackAction: (() -> Void)? {
+        if primaryFileContent, let reader = session?.pdfReader,
+           selected == "questions" || !reader.fullscreen || !reader.supportsReaderTools {
+            return { session?.pdfCommand(.backToNote) }
+        }
         guard selected == "questions" else { return nil }
-        if primaryFileContent { return { session?.pdfCommand(.backToNote) } }
         if session?.worksheetChrome != nil { return { session?.worksheetAction() } }
         return nil
     }
@@ -877,7 +902,7 @@ struct RootView: View {
             let leading: CGFloat = tabletShowsSidebarButton ? 130 : 80
             let history: CGFloat = session?.worksheetAnswerFocused == true && session?.worksheetDrawing.request == nil ? 88 : 0
             let navigation: CGFloat = worksheet.count <= 3 && detailWidth >= 650 ? 92 + CGFloat(worksheet.count) * 46 : 174
-            let finishAndOpenBeside: CGFloat = worksheet.status == "Save failed" ? 180 : 140
+            let finishAndOpenBeside: CGFloat = (worksheet.finished == true ? 60 : 140) + (worksheet.status == "Save failed" ? 40 : 0)
             TabletWorksheetTitle(title: worksheet.title ?? "Worksheet",
                                  maximumWidth: max(100, detailWidth - leading - history - navigation - finishAndOpenBeside))
         } else {
@@ -956,6 +981,7 @@ struct RootView: View {
         let scope = sectionScope
         switch section {
         case "notes":
+            if let showWholeNoteFromBreadcrumb { showWholeNoteFromBreadcrumb(); return }
             if let id = scope ?? store.recentModules.first?.id ?? store.modules.first?.id { navigate(id) }
             else { navigate("home") }
         case "questions": navigate("questions", questionScope: scope)
@@ -1006,9 +1032,9 @@ struct RootView: View {
 
     @ViewBuilder private func compactPdfActions(_ session: WebSession, reader: PdfReaderState) -> some View {
         Section("Document") {
-            PdfFileMenu(session: session, reader: reader) { if let id = module?.id { beginPdfImport(id) } }.actions
+            PdfFileMenu(session: session, reader: reader) { beginPdfImport(reader.moduleId) }.actions
         }
-        if reader.activeId != nil {
+        if reader.supportsReaderTools {
             Section("Tools") {
                 Button { session.pdfCommand(.toggleSelect) } label: {
                     Label("Quote region", image: "Pdf-square-dashed-mouse-pointer")
@@ -1064,7 +1090,7 @@ struct RootView: View {
                 Button { newDrawing(importPrototype: true) } label: { Label("Import scratchpad", systemImage: "square.and.arrow.down") }
                     .disabled(busy || !session.state.editable)
             }
-            PhotosPicker(selection: $image, matching: .images) { Label("Insert photo", systemImage: "photo.badge.plus") }.disabled(busy)
+            PhotosPicker(selection: $image, matching: .images) { Label("Insert photo", systemImage: "photo.badge.plus") }.disabled(busy || !session.state.editable)
             Button { if let id = module?.id { beginPdfImport(id) } } label: { Label("Add PDF", systemImage: "doc.badge.plus") }.disabled(busy || !session.ready)
         }
         Section {
@@ -1087,7 +1113,7 @@ struct RootView: View {
             Button { newDrawing(importPrototype: true) } label: { Label("Import scratchpad", systemImage: "square.and.arrow.down") }
                 .disabled(busy || !session.state.editable)
         }
-        PhotosPicker(selection: $image, matching: .images) { Label("Insert photo", systemImage: "photo.badge.plus") }.disabled(busy)
+        PhotosPicker(selection: $image, matching: .images) { Label("Insert photo", systemImage: "photo.badge.plus") }.disabled(busy || !session.state.editable)
         if includePdf {
             Button { if let id = module?.id { beginPdfImport(id) } } label: { Label("Add PDF", systemImage: "doc.badge.plus") }.disabled(busy || !session.ready)
         }
@@ -1276,7 +1302,7 @@ struct RootView: View {
     private func sidebarModuleWithDisclosure(_ module: NoteModule, inFolder: Bool) -> some View {
         let expanded = expandedSidebarModules.contains(module.id)
         let live = session?.sidebarSections(for: module.id)
-        let selected = sidebarDestination == module.id && (self.selected != module.id || live?.focusedKey == nil)
+        let selected = sidebarDestination == module.id && (!expanded || self.selected != module.id || live?.focusedKey == nil)
         let count = store.counts.first { $0.moduleId == module.id }?.count ?? 0
         let request = SidebarReadRequest(
             generation: session?.generation, ready: session?.ready == true,
@@ -1544,12 +1570,14 @@ private struct PdfFileMenu: View {
             .frame(maxWidth: iconOnly ? nil : 220)
             .accessibilityHidden(true)
         }
-        .accessibilityLabel("PDF file")
+        .accessibilityLabel(reader.supportsReaderTools ? "PDF file" : "Files")
         .accessibilityValue(reader.title)
     }
     @ViewBuilder var actions: some View {
             if reader.fullscreen {
-                Button { session.pdfCommand(.backToNote) } label: { Label("Back to note", systemImage: "chevron.backward") }
+                Button { session.pdfCommand(.backToNote) } label: {
+                    Label(session.questionsOpen ? "Back to questions" : "Back to note", systemImage: "chevron.backward")
+                }
             }
             Section {
                 ForEach(reader.files) { file in
@@ -1572,6 +1600,13 @@ private struct PdfPageButton: View {
     var compact = false
     @State private var asking = false
     @State private var text = ""
+
+    private var requestedPage: Int? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.allSatisfy({ $0.isASCII && $0.isNumber }), let page = Int(value),
+              page >= 1, page <= reader.pageCount else { return nil }
+        return page
+    }
 
     var body: some View {
         Button {
@@ -1598,9 +1633,10 @@ private struct PdfPageButton: View {
             TextField("Page", text: $text).keyboardType(.numberPad)
             Button("Cancel", role: .cancel) { }
             Button("Go") {
-                guard let page = Int(text) else { return }
-                session.pdfCommand(.goToPage, max(1, min(reader.pageCount, page)))
+                guard let page = requestedPage else { return }
+                session.pdfCommand(.goToPage, page)
             }
+            .disabled(requestedPage == nil)
             .keyboardShortcut(.defaultAction)
         } message: {
             Text("1 to \(reader.pageCount)")
@@ -1715,7 +1751,7 @@ private struct TabletPdfTools: View {
                     controls.fixedSize(horizontal: true, vertical: false)
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { controlsWidth = $0 }
                 }
-                    .frame(width: min(controlsWidth, max(0, maximumWidth - (reader.activeId != nil && reader.fullscreen ? 44 : 0))))
+                    .frame(width: min(controlsWidth, max(0, maximumWidth - (reader.supportsReaderTools && reader.fullscreen ? 44 : 0))))
                     .scrollIndicators(.hidden)
                     .onChange(of: reader.drawingTool) { _, tool in
                         if tool == "pen" || tool == "eraser" || tool == "text" {
@@ -1723,7 +1759,7 @@ private struct TabletPdfTools: View {
                         }
                     }
             }
-            if reader.activeId != nil && reader.fullscreen {
+            if reader.supportsReaderTools && reader.fullscreen {
                 PdfModeButton(title: "Exit full screen", image: "Pdf-open-beside", active: false, enabled: true) {
                     session.pdfCommand(.openBeside)
                 }
@@ -1772,7 +1808,7 @@ private struct TabletPdfTools: View {
         HStack(spacing: 4) {
             PdfFileMenu(session: session, reader: reader, iconOnly: true, addPdf: addPdf)
                 .frame(minWidth: 36, minHeight: 44)
-            if reader.activeId != nil {
+            if reader.supportsReaderTools {
                 if reader.pageCount > 1 {
                     PdfPageButton(session: session, reader: reader)
                         .frame(minWidth: 36, minHeight: 44)

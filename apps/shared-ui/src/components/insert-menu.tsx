@@ -402,7 +402,7 @@ export const InsertMenu = forwardRef<InsertMenuHandle, InsertMenuProps>(
                     else command(item);
                   }}
                 >
-                  <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                  <span className={cn("flex min-w-0 items-center gap-1.5", wide ? "flex-1" : "mr-auto shrink-0")}>
                     {item.icon && <item.icon aria-hidden="true" className="size-4 shrink-0" />}
                     <span className="truncate">
                       {item.label ?? item.title}
@@ -411,7 +411,7 @@ export const InsertMenu = forwardRef<InsertMenuHandle, InsertMenuProps>(
                   {item.detail && <span className={cn("min-w-0 truncate text-xs text-muted-foreground", wide && "max-w-[45%]")}>{item.detail}</span>}
                   {item.expandable && index === selected && <Kbd aria-hidden="true">Tab</Kbd>}
                   {insertItemHint(item, notesShortcuts) && (
-                    <Kbd>
+                    <Kbd className="min-w-0 shrink justify-start overflow-hidden">
                       {insertItemHint(item, notesShortcuts)}
                     </Kbd>
                   )}

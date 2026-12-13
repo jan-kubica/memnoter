@@ -63,9 +63,9 @@ export function UpdateNotice() {
     : unavailable ? "Check again" : status.state === "error" ? "Try again" : "Download update";
 
   return <Dialog open={open} onOpenChange={next => { if (!next) dismiss(); }}>
-    <DialogContent showCloseButton={false}>
+    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" showCloseButton={false}>
       <DialogHeader>
-        <DialogTitle>{ready ? "Update installed" : required ? "Memnoter needs an update to keep syncing" : unavailable ? "No update available" : "Update available"}</DialogTitle>
+        <DialogTitle className="leading-snug">{ready ? "Update installed" : required ? "Memnoter needs an update to keep syncing" : unavailable ? "No update available" : "Update available"}</DialogTitle>
         <DialogDescription>{ready
           ? `Restart Memnoter to use version ${status.version}.`
           : required ? "Your notes are still available on this device. Update Memnoter to resume syncing."
@@ -76,7 +76,7 @@ export function UpdateNotice() {
       </DialogHeader>
       <DialogFooter>
         <Button variant="ghost" onClick={dismiss}>{unavailable ? "Close" : "Later"}</Button>
-        <Button disabled={busy} onClick={update}>{action}</Button>
+        <Button className="h-auto min-h-8 max-w-full whitespace-normal tabular-nums disabled:opacity-80 sm:min-w-44" disabled={busy} onClick={update}>{action}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>;

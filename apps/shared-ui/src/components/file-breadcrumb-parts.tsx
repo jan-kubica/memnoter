@@ -81,11 +81,20 @@ export function useNoteBreadcrumb(editor: Editor | null) {
   return { sectionPath, onWholeNote };
 }
 
-export function NoteSectionBreadcrumbs({ editor, sectionPath, windowDragRegion }: {
+// A lone heading named after its module would read “Logic / Notes › Logic”.
+// Keep nested parents available for navigation and preserve numbered labels.
+export function repeatsNoteLabel(title: string, moduleName?: string) {
+  const label = title.trim().toLocaleLowerCase();
+  return label === "notes" || label === moduleName?.trim().toLocaleLowerCase();
+}
+
+export function NoteSectionBreadcrumbs({ editor, sectionPath, windowDragRegion, moduleName }: {
+  moduleName?: string;
   editor: Editor | null;
   sectionPath: ReturnType<typeof useNoteBreadcrumb>["sectionPath"];
   windowDragRegion?: boolean;
 }) {
+  if (sectionPath.length === 1 && !sectionPath[0].number && repeatsNoteLabel(sectionPath[0].title, moduleName)) return null;
   const hiddenSections = sectionPath.slice(0, -2);
   const visibleSections = sectionPath.slice(-2);
   const focusedSection = sectionPath[sectionPath.length - 1];

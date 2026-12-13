@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { isNativeHost, postNativeEvent } from "@/lib/backend";
 import { editorHost } from "@/lib/editor-host";
-import { useSyncedImageUrl } from "@/lib/synced-image";
+import { QuestionCropImage } from "./question-crop-image";
 import { partOutline, questionLabel, type Bank } from "@/lib/question-bank";
 import type { WorksheetRevision } from "@/lib/worksheets";
 import { answerKey, useWorksheetAnswers } from "@/lib/worksheet-session";
@@ -13,7 +13,7 @@ import { Button } from "./ui/button";
 import { IconTooltip } from "./ui/icon-tooltip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { WorksheetAnswerEditor } from "./worksheet-answer-editor";
-import { ownPartLabel, questionCropClass, questionCropSeams, questionHeadingClass, questionPartCountClass, questionReadingLayout, questionReadingWidth } from "./question-reading-layout";
+import { ownPartLabel, questionCropSeams, questionHeadingClass, questionPartCountClass, questionReadingLayout, questionReadingWidth } from "./question-reading-layout";
 import { cn } from "@/lib/utils";
 import { WORKSHEET_ACTIONS_SLOT, WORKSHEET_CRUMB_SLOT, worksheetView } from "@/lib/pdf-pane";
 
@@ -53,14 +53,6 @@ export function worksheetProgress(bank: Bank, attemptId: string, drafts: AnswerD
     }
   }
   return { total, answered };
-}
-function WorksheetCropImage({ assetId, label, seam }: { assetId: string; label: string; seam?: string }) {
-  const [failed, setFailed] = useState(false);
-  const image = useSyncedImageUrl("bank-image", assetId);
-  if (failed || image.isError) return <p role="alert" className="question-sheet-note">Question crop unavailable on this device.</p>;
-  return image.data
-    ? <figure className="question-sheet-crop w-fit max-w-full"><img src={image.data} alt={label} className={questionCropClass} style={{ marginTop: seam }} onError={() => setFailed(true)} /></figure>
-    : <p className="question-sheet-note">Loading question crop…</p>;
 }
 export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onBack }: { moduleId: string; attemptId: string; bank: Bank; nativeToolbar: boolean; onBack: () => void }) {
   const answers = useWorksheetAnswers(moduleId, attemptId);
@@ -114,9 +106,12 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
   });
   const labelsKey = questionLabels.join("\n");
   const currentIndex = Math.min(index, Math.max(0, questionCount - 1));
-  const describeQuestion = (questionId: string, position: number) => {
-    const title = bank.questions[questionId]?.title?.trim();
-    return title ? `Question ${position + 1}: ${title}` : `Question ${position + 1}`;
+  const labelCounts = new Map<string, number>();
+  for (const name of questionLabels) labelCounts.set(name, (labelCounts.get(name) ?? 0) + 1);
+  const describeQuestion = (position: number) => {
+    const label = questionLabels[position];
+    return labelCounts.get(label) === 1
+      ? `Question ${label}` : `Question ${label} (${position + 1}/${questionCount})`;
   };
   const page = useRef<HTMLElement>(null);
   const questionScroll = useRef(view.scroll);
@@ -230,16 +225,19 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
       <h2 className="min-w-0 truncate text-sm font-medium text-foreground" data-tauri-drag-region="deep">{attempt.title || "Worksheet"}</h2>
     </div>, slots.crumb)}
     {slots.actions && createPortal(<div className="flex items-center gap-1">
-      {answers.saving || pending ? <span role="status" className="mr-1 text-xs text-muted-foreground">Saving…</span> : null}
-      {answers.error && <IconTooltip label="Save failed. Retry"><Button size="icon-sm" variant="ghost" className="text-destructive" aria-label="Save failed. Retry" onClick={() => void answers.flush()}><AlertTriangle /></Button></IconTooltip>}
+      {!finished && <div className="flex w-14 shrink-0 justify-end">
+        {answers.error
+          ? <IconTooltip label="Save failed. Retry"><Button size="icon-sm" variant="ghost" className="text-destructive" aria-label="Save failed. Retry" onClick={() => void answers.flush()}><AlertTriangle /></Button></IconTooltip>
+          : <span role="status" className="text-xs text-muted-foreground">{answers.saving || pending ? "Saving…" : ""}</span>}
+      </div>}
       {questionCount > 0 && <nav aria-label="Worksheet questions" className="flex items-center gap-0.5">
         <IconTooltip label="Previous question"><Button size="icon-xs" variant="ghost" aria-label="Previous question" disabled={currentIndex === 0} onClick={() => goToQuestion(currentIndex - 1)}><ChevronLeft /></Button></IconTooltip>
-        {questionCount <= 3 ? attempt.questions.map((question, number) => <Button key={`${question.revisionId}:${number}`} size="xs" className="min-w-6 px-1.5 tabular-nums" variant={number === currentIndex ? "default" : "ghost"} aria-label={describeQuestion(question.questionId, number)} aria-current={number === currentIndex ? "step" : undefined} onClick={() => goToQuestion(number)}>{number + 1}</Button>)
+        {questionCount <= 3 ? attempt.questions.map((question, number) => <Button key={`${question.revisionId}:${number}`} size="xs" className="min-w-6 max-w-[min(10vw,10rem)] px-1.5 tabular-nums" title={describeQuestion(number)} variant={number === currentIndex ? "default" : "ghost"} aria-label={describeQuestion(number)} aria-current={number === currentIndex ? "step" : undefined} onClick={() => goToQuestion(number)}><span className="truncate">{questionLabels[number]}</span></Button>)
           : <DropdownMenu>
-            <DropdownMenuTrigger render={<Button size="xs" variant="ghost" className="gap-1 tabular-nums" aria-label={`Choose question, ${currentIndex + 1} of ${questionCount}`}>{currentIndex + 1}/{questionCount}<ChevronDown className="size-3" /></Button>} />
+            <DropdownMenuTrigger render={<Button size="xs" variant="ghost" className="gap-1 tabular-nums" aria-label={`Choose question, ${label}, ${currentIndex + 1} of ${questionCount}`}><span className="max-w-[min(15vw,10rem)] truncate">{label}</span><span>({currentIndex + 1}/{questionCount})</span><ChevronDown className="size-3" /></Button>} />
             <DropdownMenuContent align="end" className="max-h-[min(20rem,var(--available-height))]">
               <DropdownMenuRadioGroup value={String(currentIndex)} onValueChange={value => goToQuestion(Number(value))}>
-                {attempt.questions.map((question, number) => <DropdownMenuRadioItem key={`${question.revisionId}:${number}`} value={String(number)} showIndicator={false} closeOnClick><span className="min-w-0 truncate">{describeQuestion(question.questionId, number)}</span></DropdownMenuRadioItem>)}
+                {attempt.questions.map((question, number) => <DropdownMenuRadioItem key={`${question.revisionId}:${number}`} value={String(number)} showIndicator={false} closeOnClick><span className="min-w-0 truncate">{describeQuestion(number)}</span></DropdownMenuRadioItem>)}
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>}
@@ -289,7 +287,7 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
             {cropIds.map(cropId => {
               const crop = revision.crops[cropId];
               return crop
-                ? <WorksheetCropImage key={`${cropId}:${crop.assetId}`} assetId={crop.assetId} label={`Question ${part.label}`} seam={seams?.get(cropId)} />
+                ? <QuestionCropImage as="figure" key={`${cropId}:${crop.assetId}`} assetId={crop.assetId} alt={`Question ${part.label}`} seam={seams?.get(cropId)} />
                 : <p key={cropId} role="alert" className="question-sheet-note">A pinned question crop is unavailable.</p>;
             })}
             {!cropIds.length && !root && <p className="question-sheet-note">No crops yet</p>}

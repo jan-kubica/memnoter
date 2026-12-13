@@ -1,5 +1,6 @@
 import { CheckCircle2, Clock } from "lucide-react";
 import type { ReactNode } from "react";
+import { Button } from "./ui/button";
 import { formatInterval } from "@/lib/fsrs";
 
 export function ReviewStatus({ nextDueAt, now, reviewed, incomplete, children }: {
@@ -30,5 +31,23 @@ export function ReviewStatus({ nextDueAt, now, reviewed, incomplete, children }:
         </>
       )}
     </div>
+  );
+}
+
+export function UnindexedNotes({ notes, onOpen }: {
+  notes: { id: string; name: string }[];
+  onOpen: (moduleId: string) => void;
+}) {
+  return (
+    <section className="rounded-lg bg-muted/50 p-4 text-sm" aria-label="Notes awaiting card indexing">
+      <p>Review is incomplete: {notes.length} {notes.length === 1 ? "note" : "notes"} could not be checked for cards. Open each note below to include its cards, then return to review.</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {notes.map(note => (
+          <Button key={note.id} variant="outline" className="max-w-full pointer-coarse:min-h-11" onClick={() => onOpen(note.id)}>
+            <span className="truncate">Open {note.name || "Untitled note"}</span>
+          </Button>
+        ))}
+      </div>
+    </section>
   );
 }

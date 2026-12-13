@@ -82,7 +82,7 @@ export function SidebarModules({ modules, renderModule, onReorderSection }: {
       </SidebarMenuButton></SidebarMenuItem>
     : dragged && (dragged.name === null
       ? draggedModule && renderModule(draggedModule, true)
-      : <SidebarMenuItem><SidebarMenuButton><ChevronRight /><Folder /><span>{dragged.name}</span></SidebarMenuButton></SidebarMenuItem>);
+      : <SidebarMenuItem><SidebarMenuButton><ChevronRight className={dragged.collapsed ? "" : "rotate-90"} /><Folder /><MiddleTruncate text={dragged.name} /></SidebarMenuButton></SidebarMenuItem>);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const save = (next: SidebarItem[], onSuccess?: () => void) => {
     next = [...items.filter(item => !next.some(entry => entry.id === item.id)), ...next];

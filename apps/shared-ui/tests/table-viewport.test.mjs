@@ -10,6 +10,6 @@ test('tall tables keep the actions and Add row inside the visible pane', () => {
     assert.ok(rowTop + 18 <= bottom);
     assert.ok(above && toolbarTop <= rowTop && toolbarTop >= 80);
   }
-  assert.deepEqual(tableActionPlacement(40, 190, 720), { rowTop: 190, toolbarTop: 210, above: false });
-  assert.deepEqual(tableActionPlacement(120, 240, 720), { rowTop: 240, toolbarTop: 114, above: true });
+  assert.deepEqual(tableActionPlacement(40, 190, 720), { rowTop: 196, toolbarTop: 216, above: false });
+  assert.deepEqual(tableActionPlacement(120, 240, 720), { rowTop: 246, toolbarTop: 114, above: true });
 });

@@ -4,11 +4,14 @@ export type SettingCopy = {
   id: string;
   label: string;
   description?: string;
+  keywords?: string;
 };
 
-function setting(id: string, label: string, description?: string): SettingCopy {
-  return { id: `setting-${id}`, label, description };
+function setting(id: string, label: string, description?: string, keywords?: string): SettingCopy {
+  return { id: `setting-${id}`, label, description, keywords };
 }
+
+const syncActions = "Sign in Sign out Email Send code Send new code Forgot your passphrase Turn on sync Retry Delete cloud data Delete account Delete sync account Enable PDF moves between modules Resume PDF move upgrade";
 
 export const settingsCopy = {
   numbering: setting("numbering", "Chapter numbering",
@@ -30,15 +33,17 @@ export const settingsCopy = {
   skipToday: setting("skip-today", "Skip cards added to this device today",
     "Unreviewed cards first indexed on this device today become available after local midnight, including cards from older synced notes."),
   sync: setting("sync", "Sync",
-    "Keep your notes up to date across devices. Notes are end-to-end encrypted."),
-  mainSync: setting("main-sync", "Open sync and backups in main window"),
+    "Keep your notes up to date across devices. Notes are end-to-end encrypted.", syncActions),
+  mainSync: setting("main-sync", "Open sync and backups in main window", undefined, `${syncActions} Back up now Restore backup`),
   localBackup: setting("local-backup", "Local backup",
-    "Export Markdown, images and PDFs to a Memnoter Backup folder every 10 minutes while the app is open."),
+    "Export Markdown, images and PDFs to a Memnoter Backup folder every 10 minutes while the app is open.",
+    "Choose folder Change folder"),
   automaticBackup: setting("automatic-backup", "Automatic backup"),
   splitBackup: setting("split-backup", "Split notes into files at top-level (H1) headings"),
   checkBackup: setting("check-backup", "Check backup for edits"),
   backups: setting("backups", "Backups",
-    "A backup is made once a day when the app opens, and the newest 7 are kept."),
+    "Memnoter checks at startup and hourly while open. It keeps the newest seven backups and makes one if none exists or the latest is at least 24 hours old.",
+    "Restore backup"),
   backupNow: setting("backup-now", "Back up now"),
-  about: setting("about", "About", "Memnoter version and build"),
+  about: setting("about", "About", "Memnoter version and build", "Beta Send feedback Report GitHub issue Support Privacy Policy"),
 };

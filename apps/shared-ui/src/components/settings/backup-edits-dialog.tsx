@@ -153,8 +153,8 @@ function Review({ folder, files }: { folder: string; files: BackupReviewFile[] }
 
   return (
     <Dialog open onOpenChange={open => { if (!open && !busy) close(); }}>
-      <DialogContent className="sm:max-w-xl" showCloseButton={!busy} finalFocus={() => appliedEditor.current ?? true}>
-        <DialogHeader className="pr-8">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl" showCloseButton={!busy} finalFocus={() => appliedEditor.current ?? true}>
+        <DialogHeader>
           <DialogTitle>Backup edits</DialogTitle>
           <DialogDescription>
             {remaining.length ? "Apply safe edits to Memnoter or reset the backup file to match your notes." : "No edits found in the backup."}
@@ -183,7 +183,7 @@ function Review({ folder, files }: { folder: string; files: BackupReviewFile[] }
                     <div className="wrap-anywhere text-sm">{file.path}</div>
                     {status && <p className="text-xs text-muted-foreground">{status}</p>}
                   </div>
-                  <div className="flex gap-1">
+                  <div className="flex min-w-0 flex-wrap gap-1">
                     {alreadyApplied ? (
                       <Button size="sm" variant="outline" disabled={busy || confirming !== null}
                         onClick={() => void updateBackup([file], true)}>Retry backup update</Button>
@@ -203,7 +203,7 @@ function Review({ folder, files }: { folder: string; files: BackupReviewFile[] }
                   </div>
                   {confirming === file.path && (
                     <div className="flex w-full flex-wrap items-center justify-end gap-2 pt-1">
-                      <p className="min-w-48 flex-1 text-xs text-muted-foreground">
+                      <p className="min-w-0 flex-1 basis-48 text-xs text-muted-foreground">
                         Discard edits to this file? Memnoter will replace it or remove it if it no longer belongs in the backup.
                       </p>
                       <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirming(null)}>Cancel</Button>
