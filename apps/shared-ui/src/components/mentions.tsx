@@ -511,7 +511,7 @@ export function MentionedIn({ target, onOpenChange }: { target: Target; onOpenCh
         <Popover.Popup
           data-backlink-popover=""
           finalFocus={() => !navigating.current}
-          className={`${surfaceClass} max-h-[min(24rem,60vh)] w-max min-w-48 max-w-[min(24rem,calc(100vw-1rem))] overflow-y-auto p-1 outline-none`}
+          className={`${surfaceClass} max-h-[min(24rem,60vh,var(--available-height))] w-max min-w-[min(12rem,var(--available-width))] max-w-[min(24rem,var(--available-width))] overflow-y-auto overscroll-contain p-1 outline-none`}
         >
           <Popover.Title className="truncate px-2 pt-1 pb-1.5 text-xs text-muted-foreground">Linked to {fullLabel ?? "this reference"}</Popover.Title>
           {sources.map((source, index) => <button
@@ -529,7 +529,13 @@ export function MentionedIn({ target, onOpenChange }: { target: Target; onOpenCh
             }}
           >
             <FileText className="text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate">{source.moduleName}{source.heading && <span className="text-muted-foreground"> › {source.heading}</span>}</span>
+            <span className="flex min-w-0 flex-1 items-center gap-1">
+              <span className="truncate">{source.moduleName}</span>
+              {source.heading && <>
+                <span className="shrink-0 text-muted-foreground">›</span>
+                <span className="truncate text-muted-foreground">{source.heading}</span>
+              </>}
+            </span>
             <ArrowUpRight className="text-muted-foreground" />
           </button>)}
           {!sources.length && <p className="px-2 py-3 text-sm text-muted-foreground">No mentions</p>}

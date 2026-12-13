@@ -267,7 +267,7 @@ const AppSidebar = () => {
             {/* Sync runs only in the main window; another window would start a second engine. */}
             {isTauri() && !isSecondaryWindow() && <SyncNowButton />}
             <IconTooltip label="Settings" hint={formatKeys(action("settings.open").keys)} side="top">
-              <Button variant="ghost" size="icon-sm" className="text-muted-foreground aria-[current=page]:text-foreground" aria-label="Settings" render={<Link to="/settings" />}><Settings /></Button>
+              <Button variant="ghost" size="icon-sm" className="text-muted-foreground aria-[current=page]:text-foreground" aria-label="Settings" nativeButton={false} render={<Link to="/settings" />}><Settings /></Button>
             </IconTooltip>
           </UpdateStatus>
         </div>

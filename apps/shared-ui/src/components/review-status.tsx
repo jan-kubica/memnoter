@@ -43,7 +43,7 @@ export function UnindexedNotes({ notes, onOpen }: {
       <p>Review is incomplete: {notes.length} {notes.length === 1 ? "note" : "notes"} could not be checked for cards. Open each note below to include its cards, then return to review.</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {notes.map(note => (
-          <Button key={note.id} variant="outline" className="max-w-full pointer-coarse:min-h-11" onClick={() => onOpen(note.id)}>
+          <Button key={note.id} title={note.name || "Untitled note"} variant="outline" className="max-w-full pointer-coarse:min-h-11" onClick={() => onOpen(note.id)}>
             <span className="truncate">Open {note.name || "Untitled note"}</span>
           </Button>
         ))}

@@ -6,6 +6,7 @@ import { useSelector } from "@tanstack/react-store";
 import { useActiveEditor } from "@/lib/active-editor-context";
 import { pdfQuoteStore } from "@/lib/pending-pdf-quote";
 import { isWriteAdmitted, retryFailedImages } from "@/lib/write-lifecycle";
+import { headingNumberingKey, numberHeadings } from "@/lib/heading-numbering";
 import { outline } from "@/lib/outline";
 import { ChevronDown, X } from "lucide-react";
 import { ToolButton } from "./ui/tool-button";
@@ -34,7 +35,16 @@ export function PdfQuoteControls({ moduleId, onInserted, onOpenNote }: { moduleI
   }, []);
   const pickerTrigger = useRef<HTMLElement | null>(null);
   const active = activeEditor?.moduleId === moduleId && activeEditor.isReady && !activeEditor.editor.isDestroyed && activeEditor.editor.isEditable ? activeEditor : null;
-  const headings = useEditorState({ editor: active?.editor ?? null, selector: ({ editor }) => editor ? outline(editor.state.doc) : [] }) ?? [];
+  const headings = useEditorState({
+    editor: active?.editor ?? null,
+    selector: ({ editor }) => {
+      if (!editor || !choosing) return [];
+      const sections = outline(editor.state.doc);
+      if (!headingNumberingKey.getState(editor.state)) return sections;
+      const numbers = numberHeadings(sections);
+      return sections.map(section => ({ ...section, title: `${numbers.get(section.pos)} ${section.title}` }));
+    },
+  }) ?? [];
   useEffect(() => {
     setChoosing(false);
   }, [pending?.id, moduleId]);

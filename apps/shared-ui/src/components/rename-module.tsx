@@ -81,7 +81,10 @@ const RenameModule = ({
               <Input
                 id="name"
                 value={name}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => {
+                  if (mutation.isError) mutation.reset();
+                  setDraft(e.target.value);
+                }}
                 placeholder="Mathematics"
                 aria-invalid={!!error}
                 aria-describedby={error ? "module-name-error" : undefined}
@@ -93,7 +96,7 @@ const RenameModule = ({
           <DialogFooter>
             <DialogClose render={<Button variant="outline" disabled={mutation.isPending}>Cancel</Button>} />
             <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? "Renaming..." : "Rename"}
+              {mutation.isPending ? "Renaming…" : "Rename"}
             </Button>
           </DialogFooter>
         </form>

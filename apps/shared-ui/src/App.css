@@ -935,24 +935,8 @@ body {
     background: color-mix(in oklch, black 55%, transparent);
 }
 .image-crop-dialog {
-    width: min(44rem, 100%);
-    max-height: min(90vh, 52rem);
-    overflow: auto;
-    padding: 1.25rem;
-    border-radius: 0.75rem;
-    background: var(--background);
-    color: var(--foreground);
-    box-shadow: 0 12px 40px color-mix(in oklch, black 28%, transparent);
-}
-.image-crop-dialog h2 {
-    margin: 0;
-    font-size: 1.1rem;
-    font-weight: 600;
-}
-.image-crop-dialog > p {
-    margin: 0.35rem 0 1rem;
-    color: var(--muted-foreground);
-    font-size: 0.85rem;
+    max-width: min(44rem, calc(100vw - 2rem));
+    max-height: min(calc(100dvh - 2rem), 52rem);
 }
 .image-crop-preview {
     display: flex;
@@ -968,7 +952,7 @@ body {
 .image-crop-frame > img {
     display: block;
     max-width: 100%;
-    max-height: min(60vh, 32rem);
+    max-height: min(60dvh, 32rem);
     width: auto;
     height: auto;
     margin: 0;
@@ -989,6 +973,7 @@ body {
     position: absolute;
     box-sizing: border-box;
     border: 2px solid white;
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 45%);
     cursor: move;
     touch-action: none;
 }
@@ -1012,17 +997,6 @@ body {
 .image-crop-handle-ne { top: -7px; right: -7px; cursor: nesw-resize; }
 .image-crop-handle-se { bottom: -7px; right: -7px; cursor: nwse-resize; }
 .image-crop-handle-sw { bottom: -7px; left: -7px; cursor: nesw-resize; }
-.image-crop-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    margin-top: 1rem;
-}
-.image-crop-error {
-    color: var(--destructive);
-    font-size: 0.85rem;
-}
-
 /* Inline math, styled to match the app's theme tokens (shadcn / Tailwind vars).
    Light/dark is handled by the CSS variables, so no media queries are needed. */
 
@@ -1955,13 +1929,13 @@ body {
     content: "\2022";
 }
 
-.occlusion-dialog { margin: auto; width: min(960px, 95vw); max-height: 94vh; overflow: auto; padding: 24px; border: none; border-radius: 12px; background: var(--background); color: var(--foreground); box-shadow: 0 12px 40px color-mix(in oklch, black 28%, transparent); }
-.occlusion-dialog::backdrop { background: color-mix(in oklch, black 55%, transparent); }
-.occlusion-dialog h2 { margin: 0; font-size: 1.1rem; font-weight: 600; }
-.occlusion-dialog > p { margin: 0.35rem 0 0.75rem; color: var(--muted-foreground); font-size: 0.85rem; }
+.occlusion-dialog {
+    max-width: min(60rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+}
 .occlusion-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.75rem; }
 .occlusion-frame { position: relative; width: fit-content; max-width: 100%; margin: auto; line-height: 0; touch-action: none; user-select: none; }
-.occlusion-frame img { display: block; max-width: 100%; max-height: 60vh; pointer-events: none; }
+.occlusion-frame img { display: block; max-width: 100%; max-height: 60dvh; pointer-events: none; }
 .occlusion-frame svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .occlusion-mask { fill: var(--color-sky-500); fill-opacity: 0.6; stroke: white; stroke-width: 1.5px; cursor: move; }
 .occlusion-mask.is-selected { fill: var(--color-amber-500); fill-opacity: 0.7; }
@@ -1977,7 +1951,7 @@ body {
 .occlusion-number { position: absolute; margin: 3px; padding: 0 5px; border-radius: 4px; background: var(--color-sky-700); color: white; font-size: 11px; font-weight: 600; line-height: 16px; pointer-events: none; }
 .occlusion-number.is-selected { background: var(--color-amber-800); }
 /* The selected mask's box, with the crop dialog's handles. */
-.occlusion-selection { position: absolute; cursor: move; outline: 1.5px dashed white; outline-offset: 2px; }
+.occlusion-selection { position: absolute; cursor: move; outline: 1.5px dashed white; outline-offset: 2px; box-shadow: 0 0 0 4px rgb(0 0 0 / 45%); }
 
 .tiptap .heading-number {
   color: var(--muted-foreground);

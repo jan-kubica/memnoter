@@ -12,7 +12,7 @@ import { HistoryButtons } from "@/components/undo-redo";
 import { Bold, Italic, Sigma, List, Plus, MoreHorizontal, PanelRightOpen, FileCode2, Search, FolderOpen, ArrowLeft, Columns2, Code, FileText, ImageIcon, FilePlus2, Upload, Pencil, Star, Trash2, Download, FileArchive } from "lucide-react";
 import { Menu, WordFocus } from "@/components/word-editor/toolbar/shared";
 import { ToolButton } from "@/components/ui/tool-button";
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuGroup, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuGroup, DropdownMenuSeparator, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@/components/ui/dropdown-menu";
 import { PdfViewer } from "@/components/latex-pdf-viewer";
 import type { DocumentRecord } from "@/lib/documents";
 import { packProject, validateProject, validPath, markerName } from "@/lib/latex/archive";
@@ -298,11 +298,17 @@ export default function LatexEditor({ project, documentId, initialName = "Untitl
   ) : null;
   const headerControls = <div ref={header} className="latex-header-controls flex shrink-0 items-center gap-1">
       {visible !== "source" && <Menu label="Zoom" disabled={!pdfSource} chevron={!compact} className="w-auto px-1" icon={<span className="text-xs tabular-nums">{Math.round(zoom * 100)}%</span>}>
-        <DropdownMenuItem className={manualZoom === null ? "bg-accent text-accent-foreground" : ""} onClick={() => setManualZoom(null)}>Fit width</DropdownMenuItem>
-        <DropdownMenuSeparator />
-        {[0.75, 1, 1.25, 1.5].map(preset => <DropdownMenuItem key={preset} className={manualZoom === preset ? "bg-accent text-accent-foreground" : ""} onClick={() => setManualZoom(preset)}>{Math.round(preset * 100)}%</DropdownMenuItem>)}
+        <DropdownMenuRadioGroup value={manualZoom ?? "fit"} onValueChange={value => setManualZoom(value === "fit" ? null : Number(value))}>
+          <DropdownMenuRadioItem value="fit">Fit width</DropdownMenuRadioItem>
+          <DropdownMenuSeparator />
+          {[0.75, 1, 1.25, 1.5].map(preset => <DropdownMenuRadioItem key={preset} value={preset}>{Math.round(preset * 100)}%</DropdownMenuRadioItem>)}
+        </DropdownMenuRadioGroup>
       </Menu>}
-      <Menu label="View" chevron={!compact} hint={canPreview ? hint("latex.preview") : undefined} icon={visible === "both" ? <Columns2 /> : visible === "pdf" ? <FileText /> : <Code />} >{(["source", "both", "pdf"] satisfies Layout[]).filter(mode => !narrow || mode !== "both").map(mode => <DropdownMenuItem key={mode} className={visible === mode ? "bg-accent text-accent-foreground" : ""} onClick={() => setLayout(mode)}>{mode === "both" ? "Source and PDF" : mode === "source" ? "Source" : "PDF"}</DropdownMenuItem>)}<DropdownMenuSeparator /><DropdownMenuItem disabled={!recompile} onClick={recompile}>Recompile LaTeX<ShortcutHint id="latex.compile" /></DropdownMenuItem></Menu>
+      <Menu label="View" chevron={!compact} hint={canPreview ? hint("latex.preview") : undefined} icon={visible === "both" ? <Columns2 /> : visible === "pdf" ? <FileText /> : <Code />}>
+        <DropdownMenuRadioGroup value={visible} onValueChange={value => setLayout(value as Layout)}>
+          {(["source", "both", "pdf"] satisfies Layout[]).filter(mode => mode !== "both" || (!narrow && canPreview)).map(mode => <DropdownMenuRadioItem key={mode} value={mode}>{mode === "both" ? "Source and PDF" : mode === "source" ? "Source" : "PDF"}</DropdownMenuRadioItem>)}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator /><DropdownMenuItem disabled={!recompile} onClick={recompile}>Recompile LaTeX<ShortcutHint id="latex.compile" /></DropdownMenuItem></Menu>
       {!narrow && <ToolButton label="Open PDF beside source" disabled={!state.result.pdf || visible === "both"} onClick={() => { if (onOpenBeside) onOpenBeside(); else setLayout("both"); }}><PanelRightOpen /></ToolButton>}
       <ToolButton label="Find and replace" hint={hint("find.replace")} onClick={() => openFind(true)}><Search /></ToolButton>
       <Menu label="Project files" chevron={!compact} hint={hint("latex.files")} icon={<FolderOpen />}>
@@ -369,13 +375,13 @@ export default function LatexEditor({ project, documentId, initialName = "Untitl
       </DialogContent>
     </Dialog>
     {visible !== "pdf" && text && <LatexContextMenu showInPdf={canShowInPdf ? () => { void showInPdf(); } : undefined} view={view} host={root} insert={insert} inserts={inserts} />}
-    <div className="latex-toolbar flex min-h-10 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-3" role="toolbar" aria-label="LaTeX formatting">
+    {visible !== "pdf" && text && <div className="latex-toolbar flex min-h-10 shrink-0 items-center gap-x-4 overflow-x-auto px-3 [&>div]:shrink-0" role="toolbar" aria-label="LaTeX formatting">
       <HistoryButtons canUndo={canFormat && canUndo} canRedo={canFormat && canRedo}
         onUndo={() => { if (view.current) { undo(view.current); view.current.focus(); } }}
         onRedo={() => { if (view.current) { redo(view.current); view.current.focus(); } }} />
       <div className="flex gap-1"><Menu disabled={!canFormat} label="Heading">{headings.map((command, i) => <DropdownMenuItem key={command} onClick={() => { if (view.current) wrap(view.current, command); }}>Heading {i + 1}<ShortcutHint id={`heading.${i + 1}`} /></DropdownMenuItem>)}</Menu><ToolButton disabled={!canFormat} label="Bold" hint={hint("text.bold")} onClick={() => { if (view.current) wrap(view.current, "textbf"); }}><Bold /></ToolButton><ToolButton disabled={!canFormat} label="Italic" hint={hint("text.italic")} onClick={() => { if (view.current) wrap(view.current, "textit"); }}><Italic /></ToolButton></div>
-      <div className="flex gap-1">{width < 380 ? <Menu disabled={!canFormat} label="More formatting" chevron={false} icon={<MoreHorizontal />}><DropdownMenuItem onClick={() => insert(math)}>Math block<ShortcutHint id="math.block" /></DropdownMenuItem><DropdownMenuItem onClick={() => insert(list)}>Bullet list<ShortcutHint id="list.bullet" /></DropdownMenuItem>{inserts.map(([label, value]) => <DropdownMenuItem key={label} onClick={() => insert(value)}>{label}</DropdownMenuItem>)}</Menu> : <><ToolButton disabled={!canFormat} label="Math block" hint={hint("math.block")} onClick={() => insert(math)}><Sigma /></ToolButton><ToolButton disabled={!canFormat} label="Bullet list" hint={hint("list.bullet")} onClick={() => insert(list)}><List /></ToolButton><Menu disabled={!canFormat} label="Insert" icon={<Plus />}>{inserts.map(([label, value]) => <DropdownMenuItem key={label} onClick={() => insert(value)}>{label}</DropdownMenuItem>)}</Menu></>}</div>
-    </div>
+      <div className="flex gap-1"><ToolButton disabled={!canFormat} label="Math block" hint={hint("math.block")} onClick={() => insert(math)}><Sigma /></ToolButton><ToolButton disabled={!canFormat} label="Bullet list" hint={hint("list.bullet")} onClick={() => insert(list)}><List /></ToolButton><Menu disabled={!canFormat} label="Insert" chevron={!compact} icon={<Plus />}>{inserts.map(([label, value]) => <DropdownMenuItem key={label} onClick={() => insert(value)}>{label}</DropdownMenuItem>)}</Menu></div>
+    </div>}
     <div className="relative flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1">
         <section className="relative min-h-0 min-w-0" style={{ display: visible === "pdf" ? "none" : "block", width: visible === "both" ? `${split}%` : "100%" }} aria-label="LaTeX source">
@@ -384,7 +390,7 @@ export default function LatexEditor({ project, documentId, initialName = "Untitl
             scrollContainer={sourceScrollContainer} label={item => item.title} title={item => item.title}
             onNavigate={item => jump(item.line, "start")} />}
           {finding && text && visible !== "pdf" && <LatexFind key={path} ref={findHandle} view={view} request={finding} readOnly={blocked || !!project.textIssue(path)} close={() => { setFinding(null); view.current?.focus(); }} />}
-          {sourceNotice && <p role="status" className="absolute inset-x-4 bottom-3 rounded-lg bg-background/95 p-3 text-xs text-muted-foreground">{sourceNotice}</p>}
+          {sourceNotice && <p role="status" className="absolute inset-x-4 bottom-3 max-h-[80%] overflow-y-auto rounded-lg floating-surface p-3 text-xs text-muted-foreground [overflow-wrap:anywhere]">{sourceNotice}</p>}
         </section>
         {visible === "both" && <div role="separator" aria-label="Resize source and PDF" aria-orientation="vertical" aria-valuenow={split} aria-valuemin={25} aria-valuemax={75} tabIndex={0} className="latex-splitter w-1 shrink-0 cursor-col-resize touch-none focus-visible:bg-primary hover:bg-primary" onKeyDown={event => { if (["ArrowLeft", "ArrowRight"].includes(event.key)) { event.preventDefault(); setSplit(value => Math.max(25, Math.min(75, value + (event.key === "ArrowLeft" ? -2 : 2)))); } }} onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)} onPointerMove={event => { if (!event.currentTarget.hasPointerCapture(event.pointerId)) return; const bounds = event.currentTarget.parentElement?.getBoundingClientRect(); if (bounds) setSplit(Math.max(25, Math.min(75, (event.clientX - bounds.left) / bounds.width * 100))); }} onPointerUp={event => event.currentTarget.releasePointerCapture(event.pointerId)} />}
         <section ref={previewPane} className="latex-preview min-h-0 min-w-0 flex-1 bg-muted/40" style={{ display: visible === "source" ? "none" : "block" }} aria-label="Compiled PDF">
@@ -393,7 +399,7 @@ export default function LatexEditor({ project, documentId, initialName = "Untitl
               {errors.map((diagnostic, index) => <DiagnosticDetails key={index} diagnostic={diagnostic} />)}
             </div>
           ) : "Compiling…"}</div>}
-          {!pdfSource && availability.kind !== "ready" && <div className="mx-auto flex max-w-sm flex-col gap-3 p-8 text-sm text-muted-foreground" role="status">
+          {!pdfSource && availability.kind !== "ready" && <div className="mx-auto flex max-h-full max-w-sm flex-col gap-3 overflow-y-auto p-4 text-sm text-muted-foreground [overflow-wrap:anywhere]" role="status">
             {availability.kind === "installing" || availability.kind === "checking" ? <><span>Setting up LaTeX</span><progress className="latex-setup-progress h-1 w-full" max={availability.kind === "installing" && availability.progress ? availability.progress.total : undefined} value={availability.kind === "installing" && availability.progress ? availability.progress.bytes : undefined} />{availability.kind === "installing" && availability.progress && <span className="text-xs tabular-nums">{(availability.progress.bytes / 1048576).toFixed(1)} / {(availability.progress.total / 1048576).toFixed(1)} MB</span>}</> : <><span>{availability.message}</span>{availability.kind === "failed" && <Button size="sm" variant="ghost" onClick={retry}>Retry</Button>}</>}
           </div>}
           {pdfSource && <PdfViewer doc={sampleRecord} fullscreen nativeTools worksheetReference preview={{ source: pdfSource, provisional: state.compiling && state.result.finalPass !== true, onPresented: presented, zoom, onZoom: setManualZoom, onPageWidth: setPageWidth, onPoint: native ? point => { void showSource(point); } : undefined, highlight: pdfHighlight }} />}

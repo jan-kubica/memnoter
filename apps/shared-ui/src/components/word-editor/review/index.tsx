@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { DocxEditorRef } from "@stll/folio-react";
 import type { CanonicalCommentRequest } from "@stll/folio-core/types/canonicalComments";
 import { Button } from "@/components/ui/button";
+import { surfaceClass } from "@/components/ui/surface";
 import { CircleCheck, MoreHorizontal, Pencil, Send, Trash2 } from "lucide-react";
 import { IconTooltip } from "@/components/ui/icon-tooltip";
 import { ToolButton } from "@/components/ui/tool-button";
@@ -230,7 +231,7 @@ export function ReviewTools({ editor, source, author, disabled, onChange }: { au
       </div>
       {panel === "changes" && sidebar?.firstElementChild instanceof HTMLElement && createPortal(<ChangeCards editor={editor} sidebar={sidebar} changes={changes} disabled={disabled} resolve={resolveChange} />, sidebar.firstElementChild)}
       {panel === "changes" && <div className="flex justify-end gap-1"><Button size="sm" disabled={disabled} onClick={() => { changes.forEach(change => resolveChange(change.id, true)); setPanel(null); }}>Accept all</Button><Button variant="ghost" size="sm" disabled={disabled} onClick={() => { changes.forEach(change => resolveChange(change.id, false)); setPanel(null); }}>Reject all</Button></div>}
-      {panel === "resolved" && <aside className="word-review-history" aria-label="Resolved comments" onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); setPanel(null); } }}>
+      {panel === "resolved" && <aside className={`word-review-history ${surfaceClass}`} aria-label="Resolved comments" onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); setPanel(null); } }}>
         {resolved.length === 0 ? <p>No resolved comments</p> : resolved.map(comment => <article className="word-review-change" key={comment.id}><p className="font-medium">{comment.author}</p><p className="whitespace-pre-wrap">{wordText(comment.content)}</p><Button size="sm" variant="ghost" disabled={disabled} onClick={() => apply({type:"resolve",id:comment.id,status:"open"})}>Reopen</Button></article>)}
       </aside>}
     </div>, sidebar)}

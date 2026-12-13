@@ -24,12 +24,13 @@ const COLORS = [
   { label: "Purple", value: "#713AC7" },
   { label: "Orange", value: "#DA7817" },
 ];
-const toolButtonClass = "transition-none text-foreground active:bg-(--ghost-hover) active:opacity-75 aria-pressed:bg-primary/20 aria-expanded:aria-pressed:bg-primary/20";
+const toolButtonClass = "transition-none text-foreground active:bg-(--ghost-hover) active:opacity-75 aria-pressed:bg-control-accent/20 aria-expanded:aria-pressed:bg-control-accent/20";
 
 function InkDot({ color, diameter, checked }: { color: string; diameter: number; checked?: boolean }) {
-  const black = color === COLORS[0].value;
-  return <span aria-hidden="true" className={`inline-flex items-center justify-center rounded-full text-white ${black ? "bg-black dark:bg-white dark:text-black" : ""}`}
-    style={{ width: diameter, height: diameter, backgroundColor: black ? undefined : color }}>
+  // Paper is white in both themes. Keep black ink black and separate the
+  // swatch from the dark toolbar without changing the colour it represents.
+  return <span aria-hidden="true" className="inline-flex items-center justify-center rounded-full text-white dark:shadow-[inset_0_0_0_1px_rgb(255_255_255/35%)]"
+    style={{ width: diameter, height: diameter, backgroundColor: color }}>
     {checked && <Check className="size-3.5" />}
   </span>;
 }
@@ -287,14 +288,14 @@ function PortableDrawing({ draft, request, initial, base, recovered, finish }: {
         update({ ...ink, portable: { ...ink.portable, strokes: ink.portable.strokes.filter((_, i) => !selection.indices.has(i)) } });
         clearSelection();
       } }}>
-    <header className="flex h-12 shrink-0 items-center gap-2 px-3">
+    <header className={`min-h-12 shrink-0 items-center gap-x-2 gap-y-1 px-3 py-1 ${requiresCopy ? "grid grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:flex" : "flex"}`}>
       <Button variant="ghost" size="sm" disabled={saving} onClick={close}>Close</Button>
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">{request.displayLabel ? `Question ${request.displayLabel}` : "Drawing"}</span>
         {requiresCopy ? <span className="text-xs text-muted-foreground">This drawing changed elsewhere.</span>
           : recovered && <span className="text-xs text-muted-foreground">Recovered local draft</span>}
       </div>
-      {requiresCopy && <Button variant="ghost" size="sm" className="text-destructive" disabled={saving} onClick={() => setConfirmingDiscard(true)}>Discard local changes</Button>}
+      {requiresCopy && <Button variant="ghost" size="sm" className="col-span-full row-start-2 justify-self-end text-destructive hover:text-destructive" disabled={saving} onClick={() => setConfirmingDiscard(true)}>Discard local changes</Button>}
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" />} aria-label="Drawing options" disabled={saving}>
           <Ellipsis />
@@ -323,9 +324,9 @@ function PortableDrawing({ draft, request, initial, base, recovered, finish }: {
     <AlertDialog.Root open={confirmingDiscard} onOpenChange={setConfirmingDiscard}>
       <AlertDialog.Portal container={dialog}>
         <DialogOverlay />
-        <AlertDialog.Popup data-drawing-popup className={`fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 gap-4 ${surfaceClass} p-4 text-sm outline-none`}>
+        <AlertDialog.Popup data-drawing-popup className={`fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-y-auto -translate-x-1/2 -translate-y-1/2 gap-4 ${surfaceClass} p-4 text-sm outline-none`}>
           <DialogHeader>
-            <AlertDialog.Title className="text-base font-semibold">Discard local changes?</AlertDialog.Title>
+            <AlertDialog.Title className="text-base font-medium">Discard local changes?</AlertDialog.Title>
             <AlertDialog.Description className="text-muted-foreground">This removes the local draft and returns to the note. The drawing saved in the note is kept.</AlertDialog.Description>
           </DialogHeader>
           <DialogFooter>
@@ -336,7 +337,7 @@ function PortableDrawing({ draft, request, initial, base, recovered, finish }: {
       </AlertDialog.Portal>
     </AlertDialog.Root>
     <div className="relative flex-1 overflow-auto bg-muted p-4 pb-20">
-      {error && <p role="alert" className={`sticky top-0 z-10 mx-auto mb-3 w-fit max-w-full ${surfaceClass} px-3 py-1.5 text-sm text-destructive`}>{error}</p>}
+      {error && <p role="alert" className={`sticky top-0 z-10 mx-auto mb-3 w-fit max-w-full wrap-anywhere ${surfaceClass} px-3 py-1.5 text-sm text-destructive`}>{error}</p>}
       <canvas ref={canvas} aria-label="Drawing paper" className="mx-auto block bg-white" style={{ width: "min(100%, 1024px)", aspectRatio: `${ink.width} / ${ink.height}`, height: "auto", touchAction: touch ? "none" : "pan-y" }}
         onPointerEnter={e => { if (e.pointerType === "pen") e.currentTarget.style.touchAction = "none"; }}
         onPointerDown={e => {
@@ -378,7 +379,7 @@ function PortableDrawing({ draft, request, initial, base, recovered, finish }: {
         onPointerCancel={e => { if (gesture.current?.id === e.pointerId) cancel(); }} onLostPointerCapture={e => { if (gesture.current?.id === e.pointerId) cancel(); }} />
       <Button className="mx-auto mt-3 block" variant="ghost" disabled={ink.height >= 8192 || saving} onClick={() => { setUndo([...undo, ink]); setRedo([]); update({ ...ink, height: ink.height + 1440 }); }}>Add paper</Button>
     </div>
-    <div role="toolbar" aria-label="Ink" className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full floating-surface bg-popover/80 px-1.5 py-1 shadow-md backdrop-blur-md">
+    <div role="toolbar" aria-label="Ink" className="absolute bottom-4 left-1/2 z-10 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-full floating-surface bg-popover/80 px-1.5 py-1 shadow-md backdrop-blur-md">
       <Button variant="ghost" size="icon-lg" className={toolButtonClass} aria-label="Undo" title="Undo" disabled={!undo.length || saving} onClick={() => { clearSelection(); const previous = undo[undo.length-1]; setRedo([...redo, ink]); setUndo(undo.slice(0,-1)); update(previous); }}><Undo2 /></Button>
       <Button variant="ghost" size="icon-lg" className={toolButtonClass} aria-label="Redo" title="Redo" disabled={!redo.length || saving} onClick={() => { clearSelection(); const next = redo[redo.length-1]; setUndo([...undo, ink]); setRedo(redo.slice(0,-1)); update(next); }}><Redo2 /></Button>
       <Popover.Root open={penMenuOpen} onOpenChange={open => {
@@ -435,15 +436,15 @@ function PortableDrawing({ draft, request, initial, base, recovered, finish }: {
         </Popover.Trigger>
         <Popover.Portal container={dialog}>
           <Popover.Positioner side="top" sideOffset={8} className="z-20">
-            <Popover.Popup className={`${surfaceClass} space-y-2 p-3 outline-none`} data-drawing-popup>
+            <Popover.Popup className={`${surfaceClass} max-h-(--available-height) max-w-(--available-width) space-y-2 overflow-auto p-3 outline-none`} data-drawing-popup>
               {tool === "eraser" && eraser === "pixel" ? (
                 <label className="flex min-w-40 flex-col gap-1 text-sm font-medium">
                   Eraser size
-                  <input type="range" min={4} max={72} value={eraserSize} onChange={e => setEraserSize(e.currentTarget.valueAsNumber)} className="w-full accent-primary" />
+                  <input type="range" min={4} max={72} value={eraserSize} onChange={e => setEraserSize(e.currentTarget.valueAsNumber)} className="w-full accent-control-accent" />
                 </label>
               ) : <>
                 <Popover.Title className="text-sm font-medium">Ink colour</Popover.Title>
-                <div className="flex gap-0.5">
+                <div className="flex flex-wrap gap-0.5">
                   {COLORS.map(option => <Button key={option.value} variant="ghost" size="icon-lg" className={toolButtonClass}
                     aria-label={option.label} title={option.label} aria-pressed={color === option.value} onClick={() => {
                       setColor(option.value);
@@ -454,7 +455,7 @@ function PortableDrawing({ draft, request, initial, base, recovered, finish }: {
                 </div>
                 <label className="flex flex-col gap-1 text-sm font-medium">
                   Stroke width
-                  <input type="range" min={2} max={14} step={0.5} value={width} onChange={e => setWidth(e.currentTarget.valueAsNumber)} className="w-full accent-primary" />
+                  <input type="range" min={2} max={14} step={0.5} value={width} onChange={e => setWidth(e.currentTarget.valueAsNumber)} className="w-full accent-control-accent" />
                 </label>
               </>}
             </Popover.Popup>

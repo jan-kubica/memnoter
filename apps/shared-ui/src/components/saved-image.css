@@ -104,17 +104,18 @@
   align-items: baseline;
   gap: 0.35em;
   width: 100%;
-  min-width: 8rem;
+  min-width: 0;
+  flex-wrap: wrap;
   padding-inline: 0.25rem;
   border-radius: var(--radius-sm);
 }
 
 .note-image-caption-edit > span {
-  flex: none;
+  max-width: 100%;
 }
 
 .note-image-caption-edit > input {
-  flex: 1;
+  flex: 1 1 4rem;
   min-width: 0;
   color: var(--foreground);
   background: transparent;
@@ -124,5 +125,5 @@
 
 /* A quiet field outline instead of the browser's focus ring. */
 .note-image-caption-edit:focus-within {
-  box-shadow: 0 0 0 1px var(--border);
+  box-shadow: 0 0 0 1px var(--ring);
 }

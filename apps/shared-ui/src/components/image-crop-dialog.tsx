@@ -1,4 +1,4 @@
-import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { HANDLES, moveBox, resizeBox, type Box, type Handle } from "@/lib/box";
 import { Button } from "./ui/button";
@@ -58,8 +58,10 @@ export function CropDialog({ image, onCancel, onSave }: {
   return (
     <Dialog open onOpenChange={open => { if (!open && !saving) onCancel(); }}>
       <DialogContent className="image-crop-dialog block sm:max-w-none" showCloseButton={false}>
-        <DialogTitle>Crop image</DialogTitle>
-        <p>Drag any edge or corner to crop, or drag inside the area to reposition it.</p>
+        <DialogHeader className="mb-4">
+          <DialogTitle>Crop image</DialogTitle>
+          <DialogDescription>Drag any edge or corner to crop, or drag inside the area to reposition it.</DialogDescription>
+        </DialogHeader>
         <div className="image-crop-preview">
           <div ref={frame} className="image-crop-frame">
             <img src={image.src} alt="Crop preview" draggable={false} />
@@ -71,9 +73,12 @@ export function CropDialog({ image, onCancel, onSave }: {
             </div>
           </div>
         </div>
-        {confirmStill && <p role="alert">Cropping saves a still image. Any animation will be lost.</p>}
-        {error && <p className="image-crop-error" role="alert">{error}</p>}
-        <div className="image-crop-actions"><Button variant="ghost" onClick={onCancel} disabled={saving}>Cancel</Button><Button onClick={() => void save()} disabled={saving || uncropped}>{saving ? "Saving…" : confirmStill ? "Save still image" : "Apply crop"}</Button></div>
+        {confirmStill && <p role="alert" className="mt-4 text-sm">Cropping saves a still image. Any animation will be lost.</p>}
+        {error && <p className="image-crop-error mt-4 text-sm text-destructive" role="alert">{error}</p>}
+        <DialogFooter className="image-crop-actions">
+          <Button variant="ghost" onClick={onCancel} disabled={saving}>Cancel</Button>
+          <Button onClick={() => void save()} disabled={saving || uncropped}>{saving ? "Saving…" : confirmStill ? "Save still image" : "Apply crop"}</Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

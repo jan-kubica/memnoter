@@ -206,13 +206,13 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
       <DialogContent><DialogTitle>Finish worksheet?</DialogTitle>
         <p className="text-sm text-muted-foreground">Answers become read-only.</p>
         {finishError && <p role="alert" className="text-sm text-destructive">{finishError}</p>}
-        <div className="flex justify-end gap-2"><Button variant="ghost" disabled={finishing} onClick={() => setConfirmFinish(false)}>Cancel</Button><Button disabled={finishing} onClick={() => void finish()}>{finishing ? "Finishing…" : "Finish"}</Button></div>
+        <div className="flex flex-wrap justify-end gap-2"><Button variant="ghost" disabled={finishing} onClick={() => setConfirmFinish(false)}>Cancel</Button><Button disabled={finishing} onClick={() => void finish()}>{finishing ? "Finishing…" : "Finish"}</Button></div>
       </DialogContent>
     </Dialog>
     <Dialog open={replacement !== null} onOpenChange={open => { if (!open) setReplacement(null); }}>
       <DialogContent><DialogTitle>Replace the synced answer?</DialogTitle>
         <p className="text-sm text-muted-foreground">Your local draft will replace the text and drawings saved on the other device.</p>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="ghost" onClick={() => setReplacement(null)}>Cancel</Button>
           <Button variant="destructive" disabled={answers.saving} onClick={() => {
             if (replacement) void retryAnswer(replacement.revisionId, replacement.partId, replacement.expected);
@@ -222,7 +222,7 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
     </Dialog>
     {slots.crumb && createPortal(<div className="flex min-w-0 items-center gap-0.5">
       <IconTooltip label="Back to questions"><Button size="icon-sm" variant="ghost" aria-label="Back to questions" onClick={close}><ChevronLeft /></Button></IconTooltip>
-      <h2 className="min-w-0 truncate text-sm font-medium text-foreground" data-tauri-drag-region="deep">{attempt.title || "Worksheet"}</h2>
+      <h2 title={attempt.title || "Worksheet"} className="min-w-0 truncate text-sm font-medium text-foreground" data-tauri-drag-region="deep">{attempt.title || "Worksheet"}</h2>
     </div>, slots.crumb)}
     {slots.actions && createPortal(<div className="flex items-center gap-1">
       {!finished && <div className="flex w-14 shrink-0 justify-end">
@@ -281,7 +281,7 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
             <span className="bank-disclosure flex h-7 w-4 shrink-0 items-center justify-center"><button type="button" className="text-muted-foreground hover:text-foreground" aria-expanded={!collapsed} aria-label={`${collapsed ? "Expand" : "Fold"} ${part.label}`} onClick={toggle}><ChevronRight size={14} className={collapsed ? "" : "rotate-90"} /></button></span>
             <button type="button" className={cn(layout.labelClass, "worksheet-question-label")} aria-expanded={!collapsed} onClick={toggle}>{root ? label : ownPartLabel(revision.parts[part.id].label)}</button>
             {parts > 0 && collapsed && <button type="button" aria-label={`Show parts of ${part.label}`} aria-expanded={false} className={questionPartCountClass} onClick={toggle}>{parts} {parts === 1 ? "part" : "parts"}</button>}
-            {answered && <span className="relative ml-2 shrink-0 text-xs leading-7 font-normal text-muted-foreground">Answered</span>}
+            {answered && <span className="worksheet-answered relative ml-2 shrink-0 text-xs leading-7 font-normal text-muted-foreground">Answered</span>}
           </h3>
           <div hidden={collapsed} className={layout.contentClass}>
             {cropIds.map(cropId => {

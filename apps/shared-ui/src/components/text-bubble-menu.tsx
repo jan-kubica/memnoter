@@ -448,9 +448,9 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false, not
         </MarkButton>}
       </div>
       {flashcards && <span aria-hidden="true" className="h-4 w-px bg-border" />}
-      {flashcards && <div role="group" aria-label="Flashcards" className="flex items-center gap-0.5">
+      {flashcards && <div role="group" aria-label="Flashcards" className="flex min-w-0 flex-wrap items-center gap-0.5">
         {clozeButton}
-        {groupCardActions.filter(item => active.groupActions.includes(item.title)).map(item => <button key={item.title} type="button" className="rounded-md px-2 py-1 text-xs hover:bg-accent" title={notesShortcuts ? `${item.hint} (${insertItemHint(item, true)})` : item.hint} onClick={() => item.run(editor, editor.state.selection, { insertImages: () => {} })}>{item.title}</button>)}
+        {groupCardActions.filter(item => active.groupActions.includes(item.title)).map(item => <button key={item.title} type="button" className="max-w-full truncate rounded-md px-2 py-1 text-xs hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground" title={notesShortcuts ? `${item.hint} (${insertItemHint(item, true)})` : item.hint} onClick={() => item.run(editor, editor.state.selection, { insertImages: () => {} })}>{item.title}</button>)}
         {!compact && active.canJoinClozes && (
           <MarkButton
             label="Join clozes"

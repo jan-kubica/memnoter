@@ -67,7 +67,7 @@ export function usePdfFind(pdf: PDFDocumentProxy | null, root: RefObject<HTMLDiv
   });
   const button = <ToolButton label="Find in PDF" hint={formatKeys(action("find.open").keys)} pressed={open} disabled={!pdf && !open} onClick={() => open ? close() : show()}><Search /></ToolButton>;
   const bar = open && <div role="search" aria-label="Find in PDF" className="flex shrink-0 flex-wrap items-center gap-1 bg-background p-1">
-    <input ref={input} aria-label="Find in PDF" placeholder="Find" className="h-7 min-w-16 flex-1 rounded-md bg-muted px-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={query} onChange={event => { setQuery(event.target.value); setCurrent(0); }} onKeyDown={event => {
+    <input ref={input} aria-label="Find in PDF" placeholder="Find" className="h-7 min-w-16 flex-1 rounded-md bg-muted px-2 text-sm pointer-coarse:h-11 pointer-coarse:text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={query} onChange={event => { setQuery(event.target.value); setCurrent(0); }} onKeyDown={event => {
       if (["Enter", "ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); step(event.key === "ArrowUp" || event.shiftKey ? -1 : 1); }
     }} />
     <span role="status" className="shrink-0 text-xs text-muted-foreground tabular-nums">{!failed && query && cache.current?.pdf !== pdf ? "Searching…" : `${selected ? current + 1 : 0} / ${matches.length}`}</span>

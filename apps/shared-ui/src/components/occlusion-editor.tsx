@@ -1,4 +1,4 @@
-import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { action, formatKeys } from "@/lib/shortcuts";
 import { IconTooltip } from "@/components/icon-tooltip";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
@@ -194,12 +194,14 @@ export function OcclusionEditor({ src, masks: initial, onCancel, onSave }: { src
     } else onCancel();
   }}>
     <DialogContent ref={dialog} className="occlusion-dialog block sm:max-w-none" showCloseButton={false} onKeyDown={onKeyDown}>
-    <DialogTitle>Image occlusion</DialogTitle>
-    <p>Drag over the parts to hide. Each number is one card: Shift-click masks (or tap them with the Select tool) and join them to ask them together. Drag a mask to move it, or its handles to resize it.</p>
+    <DialogHeader className="mb-3">
+      <DialogTitle>Image occlusion</DialogTitle>
+      <DialogDescription>Drag over the parts to hide. Each number is one card: Shift-click masks (or tap them with the Select tool) and join them to ask them together. Drag a mask to move it, or its handles to resize it.</DialogDescription>
+    </DialogHeader>
     <div className="occlusion-toolbar flex-wrap">
       <div className="flex flex-wrap items-center gap-0.5" role="toolbar" aria-label="Mask tools">
         {TOOLS.map(({ tool: t, label, key, Icon }) => (
-            <IconTooltip key={t} label={label} hint={key} container={dialog}><Button size="icon-sm" variant={tool === t ? "secondary" : "ghost"} aria-label={label} aria-pressed={tool === t} onClick={() => setTool(t)}>
+            <IconTooltip key={t} label={label} hint={key} container={dialog}><Button size="icon-sm" variant="ghost" className="aria-pressed:bg-control-accent/20 aria-pressed:text-link" aria-label={label} aria-pressed={tool === t} onClick={() => setTool(t)}>
               <Icon />
             </Button></IconTooltip>
         ))}
@@ -253,10 +255,10 @@ export function OcclusionEditor({ src, masks: initial, onCancel, onSave }: { src
         </div>
       )}
     </div>
-    <div className="flex justify-end gap-2 mt-4">
+    <DialogFooter>
       <Button variant="ghost" onClick={onCancel}>Cancel</Button>
       <Button onClick={() => onSave(masks)}>Save masks</Button>
-    </div>
+    </DialogFooter>
     </DialogContent>
   </Dialog>;
 }

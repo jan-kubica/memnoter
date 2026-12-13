@@ -98,10 +98,10 @@ export function TableControls({ editor, notesShortcuts }: { editor: Editor; note
   };
   return createPortal(<div ref={overlay} data-table-controls onMouseDown={event => event.preventDefault()}>
     <IconTooltip label="Add column">
-      <button type="button" className="table-edge table-edge-column bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground" aria-label="Add column" style={{ left: right + 6, top, height: bottom - top }} onClick={() => append(true)}><Plus size={14} /></button>
+      <button type="button" className="table-edge table-edge-column bg-muted text-muted-foreground hover:bg-control-accent/15 hover:text-link focus-visible:bg-control-accent/15 focus-visible:text-link" aria-label="Add column" style={{ left: right + 6, top, height: bottom - top }} onClick={() => append(true)}><Plus size={14} /></button>
     </IconTooltip>
-    <IconTooltip label="Add row" hint="Tab in the last cell also adds a row">
-      <button type="button" className="table-edge table-edge-row bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground" aria-label="Add row" style={{ left, top: rowTop, width: right - left }} onClick={() => append(false)}><Plus size={14} /></button>
+    <IconTooltip label="Add row" hint="Tab in last cell">
+      <button type="button" className="table-edge table-edge-row bg-muted text-muted-foreground hover:bg-control-accent/15 hover:text-link focus-visible:bg-control-accent/15 focus-visible:text-link" aria-label="Add row" style={{ left, top: rowTop, width: right - left }} onClick={() => append(false)}><Plus size={14} /></button>
     </IconTooltip>
     {caret && <div role="toolbar" aria-label="Table actions" className="table-caret-toolbar floating-surface bg-popover text-popover-foreground shadow-md" style={{ left: Math.max(8, Math.min(left, window.innerWidth - 464)), top: toolbarTop, transform: above ? "translateY(-100%)" : undefined }}>
       <TableBubbleActions editor={editor} notesShortcuts={notesShortcuts} />

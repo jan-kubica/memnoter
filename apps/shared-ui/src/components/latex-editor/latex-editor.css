@@ -1,12 +1,11 @@
 .latex-editor { container-type: inline-size; }
 .latex-toolbar > div { display: flex; align-items: center; }
 .latex-preview .pdf-reader-tools { display: none; }
-.latex-preview .pdf-page { box-shadow: 0 2px 12px #0000000d; }
 .latex-splitter { background: color-mix(in srgb, var(--muted) 65%, var(--background)); }
 .latex-source .cm-tooltip-autocomplete { padding: 4px; border-radius: 12px; }
 .latex-source .cm-tooltip-autocomplete > ul { max-height: 256px; font: 13px/24px var(--font-sans); }
-.latex-source .cm-tooltip-autocomplete > ul > li { height: 32px; box-sizing: border-box; display: flex; align-items: center; gap: 24px; padding: 4px 8px; border-radius: 8px; }
-.latex-source .cm-completionDetail { flex: none; margin-left: auto; font-style: normal; font-size: 11px; color: var(--muted-foreground); }
+.latex-source .cm-tooltip-autocomplete > ul > li { height: 28px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; }
+.latex-source .cm-completionDetail { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: auto; font-style: normal; font-size: 11px; color: var(--muted-foreground); }
 .latex-source .cm-lint-marker-error { background-image: none; position: relative; }
 .latex-source .cm-lint-marker-error::after { content: ''; display: block; width: 4px; height: 10px; margin: 5px auto; border-radius: 2px; background: var(--destructive); }
 .latex-source .cm-matchingEnvironment { border-radius: 2px; outline: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent); }
@@ -30,6 +29,8 @@
 }
 
 @container (max-width: 420px) {
+  .latex-editor .latex-toolbar { column-gap: .5rem; padding-inline: .375rem; }
+  .latex-editor .latex-toolbar > div { gap: .125rem; }
   .latex-source { padding-right: 2.5rem; }
   .latex-editor .toc-popup { --toc-panel-width: calc(100cqw - 3rem); }
   .latex-editor [aria-label="LaTeX source"] > .toc { right: .5rem; }

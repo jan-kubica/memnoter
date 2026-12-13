@@ -17,7 +17,7 @@
   color: var(--foreground);
   container-type: inline-size;
 }
-.presentation-header { display:flex; align-items:center; gap:8px; min-height:40px; padding:4px 12px; }
+.presentation-header { display:flex; flex:none; align-items:center; gap:8px; min-height:40px; padding:4px 12px; overflow-x:auto; scrollbar-width:none; }
 .presentation-toolbar { display:flex; flex-shrink:0; align-items:center; gap:16px; height:36px; padding:4px 8px; overflow-x:auto; scrollbar-width:none; white-space:nowrap; }
 .presentation-tools-group { display:flex; flex-shrink:0; align-items:center; gap:4px; }
 .presentation-context-tools:empty { display:none; }

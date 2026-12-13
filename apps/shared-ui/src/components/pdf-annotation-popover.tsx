@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { MessageSquare, Trash2 } from "lucide-react";
+import { MessageSquare, Trash2, X } from "lucide-react";
 import { mergePdfComment, type PdfAnnotationColor } from "@/lib/pdf-annotations";
 import { PdfHighlightColors } from "./pdf-highlight-colors";
 import { Button } from "./ui/button";
@@ -61,7 +61,7 @@ export function PdfAnnotationPopover({ position, body, required, disabled, savin
     }
   }}>
     {onColorChange && <div className="mb-2"><PdfHighlightColors color={color} disabled={disabled} onChange={color => attempt(() => onColorChange(color))} /></div>}
-    {showComment && <textarea autoFocus aria-label={required ? "Comment" : "Comment (optional)"} placeholder={required ? "Add a comment" : "Add a comment (optional)"} className="min-h-20 w-full resize-y rounded bg-background p-2 text-foreground focus-visible:outline-2 focus-visible:outline-primary" value={value} onChange={event => setDraft(event.target.value === body || event.target.value === base ? null : { base, value: event.target.value })} />}
+    {showComment && <textarea autoFocus aria-label={required ? "Comment" : "Comment (optional)"} placeholder={required ? "Add a comment" : "Add a comment (optional)"} className="min-h-20 w-full resize-y rounded bg-background p-2 text-sm text-foreground placeholder:text-muted-foreground pointer-coarse:text-base focus-visible:outline-2 focus-visible:outline-primary" value={value} onChange={event => setDraft(event.target.value === body || event.target.value === base ? null : { base, value: event.target.value })} />}
     {conflict && <div role="alert" className="grid gap-1 p-1">
       <p>This comment changed elsewhere. Latest version</p>
       <p className="max-h-24 overflow-auto whitespace-pre-wrap break-words">{body || "Empty comment"}</p>
@@ -70,10 +70,11 @@ export function PdfAnnotationPopover({ position, body, required, disabled, savin
         <Button size="xs" variant="outline" onClick={() => setDraft({ base: body, value })}>Keep my draft</Button>
       </div>
     </div>}
-    <div className="mt-2 flex items-center gap-1">
+    <div className="mt-2 flex flex-wrap items-center gap-1">
       {onDelete && <ToolButton size="icon-xs" label="Delete annotation" className="text-muted-foreground hover:text-destructive" disabled={disabled} onClick={() => attempt(onDelete)}><Trash2 /></ToolButton>}
-      {!showComment && <button type="button" className={menuRowClass} disabled={disabled} onClick={() => setCommenting(true)}><MessageSquare aria-hidden="true" />Add comment</button>}
+      {!showComment && <button type="button" className={`${menuRowClass} flex-1`} disabled={disabled} onClick={() => setCommenting(true)}><MessageSquare aria-hidden="true" />Add comment</button>}
       {showComment && <Button size="xs" className="ml-auto" variant={canSave ? "default" : "secondary"} disabled={disabled || !canSave} onClick={() => attempt(() => onSave(value, base))}>Save</Button>}
+      <ToolButton size="icon-xs" className="pdf-menu-close shrink-0" label="Close annotation" onClick={onClose}><X /></ToolButton>
     </div>
     {saving && <p role="status">Saving annotations…</p>}
     {(error || persistenceError) && <p role="alert" className="mt-2 text-destructive [overflow-wrap:anywhere]">{error || persistenceError}</p>}

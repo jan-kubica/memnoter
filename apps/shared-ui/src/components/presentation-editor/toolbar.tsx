@@ -87,6 +87,36 @@ export function LayoutMenu({ editor, insert = false, anchor }: { editor: PptxEdi
   const activeLayout = insert ? undefined : snapshot.current;
   return <Picker anchor={anchor} label={insert ? "New slide layouts" : "Layout"} disabled={snapshot.mode === "view"} icon={insert ? <ChevronDown /> : <LayoutTemplate className="size-4" />}>{close => <div className="grid max-h-[min(20rem,calc(var(--available-height,100dvh)-8px))] w-96 max-w-[80vw] grid-cols-2 gap-2 overflow-auto p-1">{snapshot.layouts?.map(layout => <button type="button" key={layout.id} aria-current={activeLayout === layout.id ? "true" : undefined} title={layout.name} className="presentation-layout" onClick={() => { editor.exec({ type: insert ? "addSlide" : "applyLayout", layoutId: layout.id }); close(); editor.focus(); }}><LayoutPreview editor={editor} id={layout.id} /><span>{layout.name}</span></button>)}</div>}</Picker>;
 }
+function PresentationFontItems({ families, theme, current, source, choose }: {
+  families: readonly string[];
+  theme: ReturnType<typeof slideThemeFonts>;
+  current?: string;
+  source?: "major" | "minor";
+  choose: (family: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const matches = (label: string) => label.toLowerCase().includes(query.trim().toLowerCase());
+  const themes = [
+    { label: `Headings (${theme.headings})`, family: "+mj-lt", icon: Heading, active: source === "major", available: theme.headings },
+    { label: `Body (${theme.body})`, family: "+mn-lt", icon: Pilcrow, active: source === "minor", available: theme.body },
+  ].filter(item => item.available && matches(item.label));
+  const fonts = families.filter(matches);
+  return <>
+    <div className="sticky top-0 z-10 bg-popover p-1">
+      <input autoFocus aria-label="Search fonts" placeholder="Search fonts"
+        className="h-7 w-44 max-w-full rounded bg-muted px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        value={query} onKeyDown={event => { if (event.key !== "Escape") event.stopPropagation(); }}
+        onChange={event => setQuery(event.target.value)} />
+    </div>
+    {themes.map(item => <DropdownMenuItem key={item.family} className={item.active ? "bg-accent text-accent-foreground" : undefined}
+      onClick={() => choose(item.family)}><MenuIcon icon={item.icon} /><span className="truncate" title={item.label}>{item.label}</span></DropdownMenuItem>)}
+    {themes.length > 0 && fonts.length > 0 && <DropdownMenuSeparator />}
+    {themes.length === 0 && fonts.length === 0 && <p role="status" className="px-2 py-1 text-sm text-muted-foreground">No matching fonts</p>}
+    {fonts.map(family => <DropdownMenuItem key={family} className={!source && current === family ? "bg-accent text-accent-foreground" : undefined}
+      onClick={() => choose(family)}><MenuIcon icon={Type} /><span className="truncate" title={family}>{family}</span></DropdownMenuItem>)}
+  </>;
+}
+
 const chromeValue = (s: EditorSnapshot) => ({ mode: s.mode, status: s.status, selection: s.selection.kind, geometry: s.geometry?.kind, fill: s.geometry?.fill, lineColor: s.geometry?.lineColor, format: s.format, image: !!s.image, cropping: s.image?.cropping, cropShape: s.image?.shape, transparency: s.image?.transparency, table: !!s.table });
 export function PresentationToolbar({ editor }: { editor: PptxEditorInstance }) {
   const state = usePresentationValue(editor, chromeValue);
@@ -122,7 +152,12 @@ export function PresentationToolbar({ editor }: { editor: PptxEditorInstance }) 
   const text = state.format && !state.image;
   const themeFonts = slideThemeFonts(editor.session, editor.snapshot().currentSlide);
   const fontFamilies = text ? editor.fontFamilies() : [];
-  const fontTools = text && <><Menu label={state.format?.fontFamily ?? "Font"} ariaLabel="Font" disabled={disabled}>{themeFonts.headings && <DropdownMenuItem onClick={() => run({ type: "setFontFamily", family: "+mj-lt" })}><MenuIcon icon={Heading} />Headings ({themeFonts.headings})</DropdownMenuItem>}{themeFonts.body && <DropdownMenuItem onClick={() => run({ type: "setFontFamily", family: "+mn-lt" })}><MenuIcon icon={Pilcrow} />Body ({themeFonts.body})</DropdownMenuItem>}{(themeFonts.headings || themeFonts.body) && fontFamilies.length > 0 && <DropdownMenuSeparator />}{fontFamilies.map(family => <DropdownMenuItem key={family} className={state.format?.fontFamily === family ? "bg-accent text-accent-foreground" : undefined} onClick={() => run({ type: "setFontFamily", family })}><MenuIcon icon={Type} />{family}</DropdownMenuItem>)}</Menu><Menu label={String(state.format?.fontSize ?? 18)} ariaLabel="Font size" hint={[presentationHint("shrinkFont"), presentationHint("growFont")].join(" / ")} disabled={disabled}>{[8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 44, 48, 60, 72, 96].map(points => <DropdownMenuItem key={points} className={state.format?.fontSize === points ? "bg-accent text-accent-foreground" : undefined} onClick={() => run({ type: "setFontSize", points })}><MenuIcon icon={CaseSensitive} />{points}</DropdownMenuItem>)}</Menu></>;
+  const fontTools = text && <>
+    <Menu label={state.format?.fontFamily ?? "Font"} ariaLabel="Font" disabled={disabled}>
+      <PresentationFontItems families={fontFamilies} theme={themeFonts} current={state.format?.fontFamily}
+        source={state.format?.fontFamilyTheme} choose={family => run({ type: "setFontFamily", family })} />
+    </Menu>
+    <Menu label={String(state.format?.fontSize ?? 18)} ariaLabel="Font size" hint={[presentationHint("shrinkFont"), presentationHint("growFont")].join(" / ")} disabled={disabled}>{[8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 44, 48, 60, 72, 96].map(points => <DropdownMenuItem key={points} className={state.format?.fontSize === points ? "bg-accent text-accent-foreground" : undefined} onClick={() => run({ type: "setFontSize", points })}><MenuIcon icon={CaseSensitive} />{points}</DropdownMenuItem>)}</Menu></>;
   const secondaryTools = <>
     {text && <><PresentationTextColour editor={editor} disabled={disabled} colour={state.format?.color?.replace("#", "")} />
     <PresentationLink editor={editor} /><Menu label="Align" icon={<AlignLeft />} disabled={disabled}><TextAlignItems editor={editor} /></Menu><Menu label="Spacing" icon={<AlignVerticalSpaceAround />} disabled={disabled}><TextSpacingItems editor={editor} /></Menu>

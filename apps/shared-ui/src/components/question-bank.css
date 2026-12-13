@@ -122,6 +122,7 @@
 
 /* Native touch actions stay in the gutter with their existing hit targets. */
 .native-questions .question-bank-page { --question-sheet-gutter: 5rem; }
+.native-questions .worksheet-answered { padding-block: 8px; }
 .native-questions .question-sheet-row > .bank-drag-row {
   display: grid;
   grid-template-columns: 1rem minmax(0, 1fr);
@@ -160,6 +161,7 @@
 }
 
 /* All modules: hide modules without questions; one hint only when every module is empty. */
+.questions-module > h2 { overflow-wrap: anywhere; }
 .questions-module:has(> [data-bank-state]) { display: none; }
 /* :has() cannot nest, so key off the rendered bank rather than the empty marker. */
 .questions-all:has(> .questions-module > .question-bank-page) > .questions-all-empty { display: none; }

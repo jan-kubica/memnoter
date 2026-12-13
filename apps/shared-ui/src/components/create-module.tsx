@@ -42,7 +42,7 @@ export function CreateModuleButton({ onNewFolder }: { onNewFolder?: () => void }
 const CreateModule = () => {
   const [name, setName] = useState("");
   const [open, setOpen] = useState(false);
-  const [sumbitted, setSubmitted] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
 
   const openDialog = useCallback(() => setOpen(true), []);
 
@@ -76,17 +76,17 @@ const CreateModule = () => {
   const trimmedName = name.trim();
 
   const nameError =
-    sumbitted && !trimmedName ? "Module name is required" : undefined;
+    submitted && !trimmedName ? "Module name is required" : undefined;
 
-  const sumbitError = mutation.isError ? mutation.error.message : undefined;
+  const submitError = mutation.isError ? mutation.error.message : undefined;
 
-  const error = nameError ?? sumbitError;
+  const error = nameError ?? submitError;
 
   const handleSubmit = (event: React.SubmitEvent) => {
     event.preventDefault();
     setSubmitted(true);
 
-    if (!trimmedName) return;
+    if (!trimmedName || mutation.isPending) return;
 
     mutation.mutate(trimmedName);
   };
@@ -98,11 +98,18 @@ const CreateModule = () => {
       await modulesCache.invalidate();
       void navigate({ to: "/$moduleId", params: { moduleId } });
     }} />}
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent>
+    <Dialog open={open} onOpenChange={next => {
+      if (mutation.isPending) return;
+      if (!next) {
+        setSubmitted(false);
+        mutation.reset();
+      }
+      setOpen(next);
+    }}>
+      <DialogContent showCloseButton={!mutation.isPending}>
         <form onSubmit={handleSubmit}>
           <DialogHeader>
-            <DialogTitle>Create new module</DialogTitle>
+            <DialogTitle>New module</DialogTitle>
           </DialogHeader>
           <FieldGroup className="pb-2 pt-4">
             <Field data-invalid={!!error}>
@@ -110,7 +117,10 @@ const CreateModule = () => {
               <Input
                 id="name"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  if (mutation.isError) mutation.reset();
+                  setName(e.target.value);
+                }}
                 placeholder="Mathematics"
                 aria-invalid={!!error}
                 aria-describedby={error ? "module-name-error" : undefined}
@@ -120,9 +130,9 @@ const CreateModule = () => {
             </Field>
           </FieldGroup>
           <DialogFooter>
-            <DialogClose render={<Button variant="outline">Cancel</Button>} />
+            <DialogClose render={<Button variant="outline" disabled={mutation.isPending}>Cancel</Button>} />
             <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? "Creating..." : "Create"}
+              {mutation.isPending ? "Creating…" : "Create"}
             </Button>
           </DialogFooter>
         </form>

@@ -33,7 +33,7 @@ export function Picker({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={4} align="start" anchor={anchor ?? undefined} className="z-50">
-          <Popover.Popup finalFocus={focus} className={`${surfaceClass} p-1 outline-none`}>
+          <Popover.Popup finalFocus={focus} className={`${surfaceClass} max-h-(--available-height) max-w-(--available-width) overflow-auto p-1 outline-none`}>
             {children(() => changeOpen(false))}
           </Popover.Popup>
         </Popover.Positioner>
@@ -41,6 +41,8 @@ export function Picker({
     </Popover.Root>
   );
 }
+export const colourSwatchClass = "size-5 max-w-full rounded-sm shadow-sm inset-ring inset-ring-foreground/15 outline-none hover:ring-2 hover:ring-primary focus-visible:ring-2 focus-visible:ring-primary aria-pressed:ring-2 aria-pressed:ring-foreground aria-pressed:ring-offset-1 aria-pressed:ring-offset-popover";
+
 const palette = [
   "000000",
   "434343",
@@ -150,7 +152,7 @@ export function ColourPicker({
 }) {
   const [open, setOpen] = useState(false);
   const content = (close: () => void) => (
-        <div className={`w-60 ${className ?? ""}`}>
+        <div className={`w-60 max-w-full ${className ?? ""}`}>
           {beforePalette?.(close)}
           <button
             type="button"
@@ -169,7 +171,7 @@ export function ColourPicker({
                 type="button"
                 aria-label={`#${value}`}
                 aria-pressed={colour?.toUpperCase() === value}
-                className="size-5 rounded-sm shadow-sm hover:ring-2 hover:ring-primary outline-none focus-visible:bg-accent focus-visible:opacity-60"
+                className={colourSwatchClass}
                 style={{ backgroundColor: `#${value}` }}
                 onClick={() => {
                   onChange(value);
@@ -195,7 +197,16 @@ export function ColourPicker({
         </div>
   );
   if (submenu) return <DropdownMenuSub open={open} onOpenChange={setOpen}><DropdownMenuSubTrigger disabled={disabled}>{icon}{label}</DropdownMenuSubTrigger><DropdownMenuSubContent>{content(() => setOpen(false))}</DropdownMenuSubContent></DropdownMenuSub>;
-  return <Picker label={label} disabled={disabled} onOpenChange={onOpenChange} icon={<span className="relative flex size-5 items-center justify-center">{icon}<span className="absolute inset-x-0 bottom-0 h-0.5 rounded" style={{ background: colour ? `#${colour}` : "currentColor" }} /></span>}>{content}</Picker>;
+  const indicator = (
+    <span className="relative flex size-5 items-center justify-center">
+      {icon}
+      <span
+        className="absolute inset-x-0 bottom-0 h-0.5 rounded ring-1 ring-foreground/15" // lint-allow: surface-outline, white and black swatch contrast
+        style={{ background: colour ? `#${colour}` : "currentColor" }}
+      />
+    </span>
+  );
+  return <Picker label={label} disabled={disabled} onOpenChange={onOpenChange} icon={indicator}>{content}</Picker>;
 }
 export function TablePicker({
   disabled,
@@ -226,7 +237,7 @@ export function TableGrid({insert}: {insert:(rows:number,columns:number)=>void})
                   type="button"
                   key={index}
                   aria-label={`Insert ${columns} by ${rows} table`}
-                  className={`size-5 rounded-sm ${rows <= size.rows && columns <= size.columns ? "bg-primary/40" : "bg-muted"}`}
+                  className={`size-5 max-w-full rounded-sm inset-ring inset-ring-foreground/10 ${rows <= size.rows && columns <= size.columns ? "bg-primary/40" : "bg-muted"}`}
                   onMouseEnter={() => setSize({ rows, columns })}
                   onFocus={() => setSize({ rows, columns })}
                   onClick={() => {

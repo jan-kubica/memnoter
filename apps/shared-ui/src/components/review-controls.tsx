@@ -19,11 +19,11 @@ export function ReviewControls({ revealed, preview, now, onReveal, onRate }: {
         {!revealed ? (
           <button
             type="button"
-            className={cn(REVIEW_BUTTON, "col-span-full bg-foreground text-background hover:bg-foreground/90")}
+            className={cn(REVIEW_BUTTON, "col-span-full bg-primary text-primary-foreground hover:bg-primary/80")}
             onClick={onReveal}
           >
             Show answer
-            <Kbd>Space</Kbd>
+            <Kbd className="hidden @min-[12rem]:inline-flex">Space</Kbd>
           </button>
         ) : (
           GRADES.map(({ rating, label, key }) => (

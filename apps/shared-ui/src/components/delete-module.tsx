@@ -86,7 +86,7 @@ const DeleteModule = ({
             disabled={mutation.isPending}
             onClick={() => mutation.mutate()}
           >
-            {mutation.isPending ? "Deleting..." : "Delete module"}
+            {mutation.isPending ? "Deleting…" : "Delete module"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -164,7 +164,7 @@ export function LinkField({
       <input
         ref={input}
         aria-label="Link URL"
-        className="h-7 w-60 min-w-0 rounded-md bg-muted px-2 text-sm outline-none placeholder:text-muted-foreground dark:bg-muted"
+        className="h-7 w-60 min-w-0 rounded-md bg-muted px-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:inset-ring-2 focus-visible:inset-ring-ring"
         placeholder="Paste or type a link"
         value={value}
         spellCheck={false}

@@ -104,7 +104,7 @@ export function WordDocumentControls(props: WordControlsProps & { beside?: React
             <WordZoom zoom={zoom} onZoom={onZoom} />
           </div>}
           {item("Fit width", MoveHorizontal, onFitWidth, fitWidth)}
-          {item("Actual size", Scan, () => onZoom(1), !fitWidth && zoom === 100)}
+          {item("Actual size", Scan, () => onZoom(1), !fitWidth && zoom === 100, "Mod-0")}
           <DropdownMenuSeparator />
           {item("Word count", TextCursorInput, () => {
             const state = editor.current?.getEditor()?.getState();
@@ -155,7 +155,7 @@ export function WordDocumentControls(props: WordControlsProps & { beside?: React
 
 export function WordZoom({ zoom, onZoom }: Pick<WordControlsProps, "zoom" | "onZoom">) {
   return <>
-    <ToolButton label="Zoom out" hint={formatKeys("Mod--")} disabled={zoom <= ZOOM_MIN * 100} onClick={() => onZoom(stepZoom(zoom, -1))}><ZoomOut /></ToolButton>
+    <ToolButton label="Zoom out" hint={formatKeys("Mod-−")} disabled={zoom <= ZOOM_MIN * 100} onClick={() => onZoom(stepZoom(zoom, -1))}><ZoomOut /></ToolButton>
     <span className="min-w-8 text-center text-[11px] tabular-nums text-muted-foreground" aria-label="Zoom level">{zoom}%</span>
     <ToolButton label="Zoom in" hint={formatKeys("Mod-=")} disabled={zoom >= ZOOM_MAX * 100} onClick={() => onZoom(stepZoom(zoom, 1))}><ZoomIn /></ToolButton>
   </>;
