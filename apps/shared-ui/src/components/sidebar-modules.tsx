@@ -16,7 +16,7 @@ import type { Module } from '@/lib/types';
 import { CreateModuleButton } from './create-module';
 import { SidebarMenu, SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from './ui/sidebar';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from './ui/dropdown-menu';
-import { FolderNameDialog } from './folder-name-dialog';
+import { NameDialog } from './name-dialog';
 
 export const sidebarKey = ['sidebar-items'] as const;
 
@@ -230,7 +230,7 @@ export function SidebarModules({ modules, renderModule, onReorderSection }: {
           </div>}
       </DragOverlay>, document.body)}
     </DndContext>
-    <FolderNameDialog open={editing !== null} renaming={renaming} name={name} onNameChange={value => {
+    <NameDialog subject="folder" open={editing !== null} renaming={renaming} name={name} onNameChange={value => {
       if (mutation.isError) mutation.reset();
       setName(value);
     }} onClose={() => {

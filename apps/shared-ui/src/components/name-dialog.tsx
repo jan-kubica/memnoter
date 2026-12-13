@@ -5,7 +5,8 @@ import { Field, FieldError, FieldGroup } from "./ui/field";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
-export function FolderNameDialog({ open, renaming, name, onNameChange, onClose, onSave, pending, error, placeholder }: {
+export function NameDialog({ subject, open, renaming, name, onNameChange, onClose, onSave, pending, error, placeholder }: {
+  subject: "folder" | "module";
   open: boolean;
   renaming: boolean;
   name: string;
@@ -22,11 +23,12 @@ export function FolderNameDialog({ open, renaming, name, onNameChange, onClose, 
       event.preventDefault();
       if (name.trim() && !pending) onSave();
     }}>
-      <DialogHeader><DialogTitle>{renaming ? "Rename folder" : "New folder"}</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>{renaming ? "Rename" : "New"} {subject}</DialogTitle></DialogHeader>
       <FieldGroup className="pb-2 pt-4">
         <Field data-invalid={!!error}>
           <Label htmlFor={id}>Name</Label>
           <Input id={id} value={name} onChange={event => onNameChange(event.target.value)} placeholder={placeholder} autoFocus disabled={pending}
+            onFocus={event => { if (renaming) event.currentTarget.select(); }}
             aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined} />
           <FieldError id={`${id}-error`}>{error}</FieldError>
         </Field>

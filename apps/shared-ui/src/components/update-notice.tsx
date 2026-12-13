@@ -71,7 +71,7 @@ export function UpdateNotice() {
           : required ? "Your notes are still available on this device. Update Memnoter to resume syncing."
           : unavailable ? "You can keep using this version of Memnoter."
           : "A newer version of Memnoter is available."}</DialogDescription>
-        {status.state === "error" && <p role="alert" className="text-sm text-destructive">{status.message}</p>}
+        {status.state === "error" && <p role="alert" className="max-h-[25dvh] overflow-y-auto overscroll-contain text-sm wrap-anywhere text-destructive">{status.message}</p>}
         {required && unavailable && <p role="status" className="text-sm">There’s no newer version available for this installation.</p>}
       </DialogHeader>
       <DialogFooter>

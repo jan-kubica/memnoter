@@ -560,7 +560,7 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
     onDoubleClickCapture={event => { if (performance.now() < suppressClickUntil.current) { event.preventDefault(); event.stopPropagation(); } }}>
     {toolbar && (toolbarSlot
       ? createPortal(<div className="flex items-center gap-1">{toolbar}</div>, toolbarSlot)
-      : <div className="bank-toolbar mb-3 flex h-7 min-w-0 items-center justify-end">{toolbar}</div>)}
+      : <div className="bank-toolbar mb-3 flex h-7 min-w-0 items-center justify-end gap-1">{toolbar}</div>)}
     {picking && (() => {
       const count = questions.filter(([id]) => selectedQuestions.has(id)).length;
       const allSelected = count === questions.length;
@@ -579,10 +579,10 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
           event.preventDefault();
           void startWorksheet(worksheetTitle, shownQuestions.filter(([id]) => selectedQuestions.has(id)).map(([id]) => id));
         }}>
-          <div className="grid gap-1">
+          <DialogHeader>
             <DialogTitle>New worksheet</DialogTitle>
             <p className="text-sm text-muted-foreground">{(() => { const n = questions.filter(([id]) => selectedQuestions.has(id)).length; return `${n} ${n === 1 ? "question" : "questions"}`; })()}</p>
-          </div>
+          </DialogHeader>
           <Input autoFocus disabled={busy} aria-label="Worksheet title" placeholder="Worksheet" maxLength={120} value={worksheetTitle} onChange={event => setWorksheetTitle(event.target.value)} className="h-9" />
           {failure && namingWorksheet && <p role="alert" className="text-sm text-destructive">{failure}</p>}
           <DialogFooter>
@@ -592,11 +592,11 @@ export function QuestionBank({ moduleId, onOpenSource, nativeToolbar = false, na
         </form>
       </DialogContent>
     </Dialog>
-    {!picking && worksheets.length > 0 && <section aria-label="Worksheets" className="bank-worksheet-list mb-3">
-      {(showAllWorksheets ? worksheets : worksheets.slice(0, 3)).map(([id, attempt]) => <div key={id} className="flex min-h-8 items-center gap-2 text-sm">
+    {!picking && worksheets.length > 0 && <section aria-label="Worksheets" className="bank-worksheet-list @container/worksheets mb-3">
+      {(showAllWorksheets ? worksheets : worksheets.slice(0, 3)).map(([id, attempt]) => <div key={id} className="flex min-h-8 items-center gap-2 text-sm @max-[20rem]/worksheets:grid @max-[20rem]/worksheets:grid-cols-[minmax(0,1fr)_auto] @max-[20rem]/worksheets:gap-y-0 @max-[20rem]/worksheets:py-1">
         <p className="min-w-0 truncate font-medium" title={attempt.title || "Worksheet"}>{attempt.title || "Worksheet"}</p>
-        <p className="shrink-0 text-xs tabular-nums text-muted-foreground">{attempt.questions.length} {attempt.questions.length === 1 ? "question" : "questions"}</p>
-        <button type="button" className="ml-auto shrink-0 rounded-sm px-1 py-1 font-medium text-control-accent hover:underline" onClick={() => setActiveAttempt({ moduleId, id })}>{attempt.finished ? "Review" : "Resume"}<span className="sr-only"> {attempt.title || "worksheet"}</span></button>
+        <p className="shrink-0 text-xs tabular-nums text-muted-foreground @max-[20rem]/worksheets:col-start-1 @max-[20rem]/worksheets:row-start-2">{attempt.questions.length} {attempt.questions.length === 1 ? "question" : "questions"}</p>
+        <button type="button" className="ml-auto shrink-0 rounded-sm px-1 py-1 font-medium text-control-accent hover:underline @max-[20rem]/worksheets:col-start-2 @max-[20rem]/worksheets:row-start-1 @max-[20rem]/worksheets:row-span-2" onClick={() => setActiveAttempt({ moduleId, id })}>{attempt.finished ? "Review" : "Resume"}<span className="sr-only"> {attempt.title || "worksheet"}</span></button>
       </div>)}
       {worksheets.length > 3 && <button type="button" className="min-h-7 rounded-sm text-xs text-muted-foreground hover:text-foreground hover:underline" aria-expanded={showAllWorksheets} onClick={() => setShowAllWorksheets(open => !open)}>{showAllWorksheets ? "Show fewer" : `Show all ${worksheets.length} worksheets`}</button>}
     </section>}

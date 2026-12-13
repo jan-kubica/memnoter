@@ -70,6 +70,19 @@
 .question-part-folded:not(.bank-reorder-outline *) .bank-part-count { position: relative; }
 .question-sheet-row[hidden] { display: none; }
 .question-sheet-row > :is(.bank-drag-row, .worksheet-question-heading) { padding-inline-end: 6px; }
+/* Keep the selection box in the gutter without squeezing the question number. */
+.question-sheet-row:not(.native-questions *) > .bank-drag-row:has(> input[type="checkbox"]) {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+}
+.question-sheet-row:not(.native-questions *) > .bank-drag-row > input[type="checkbox"] {
+  grid-column: 2;
+  grid-row: 2;
+  margin-top: 0;
+}
+.question-sheet-row > :is(.bank-drag-row, .worksheet-question-heading) > :is([data-bank-drag-label], .worksheet-question-label) {
+  max-width: 100%;
+}
 .question-sheet-body {
   grid-column: 2;
   align-self: stretch;

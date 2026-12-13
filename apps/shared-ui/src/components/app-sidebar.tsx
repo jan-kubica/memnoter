@@ -51,7 +51,7 @@ import { SyncNowButton } from "./sync-now-button";
 import { BetaBadge } from "./beta-notice";
 import { SidebarHelp, ShortcutsDialog, useReleaseNotice } from "./sidebar-help";
 import { useAppVersion } from "@/lib/app-version";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { IconTooltip } from "@/components/icon-tooltip";
 import { useCallback, useEffect, useState, useRef, type ReactNode } from "react";
 import { useDueCounts } from "@/lib/card-sync";
@@ -268,7 +268,7 @@ const AppSidebar = () => {
             {/* Sync runs only in the main window; another window would start a second engine. */}
             {isTauri() && !isSecondaryWindow() && <SyncNowButton />}
             <IconTooltip label="Settings" hint={formatKeys(action("settings.open").keys)} side="top">
-              <Button variant="ghost" size="icon-sm" className="text-muted-foreground aria-[current=page]:text-foreground" aria-label="Settings" nativeButton={false} render={<Link to="/settings" />}><Settings /></Button>
+              <Link to="/settings" aria-label="Settings" className={buttonVariants({ variant: "ghost", size: "icon-sm", className: "text-muted-foreground aria-[current=page]:text-foreground" })}><Settings /></Link>
             </IconTooltip>
           </UpdateStatus>
         </div>

@@ -10,19 +10,8 @@ import { call as invoke } from "../lib/backend.ts";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { NEW_MODULE_EVENT } from "@/lib/app-events";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { FolderPlus, FolderUp, Layers, Plus } from "lucide-react";
-import { Field, FieldError, FieldGroup } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Button } from "./ui/button";
+import { NameDialog } from "./name-dialog";
 import { SidebarGroupAction } from "./ui/sidebar";
 import { useCommand, registerCommand } from "@/lib/commands";
 import { IconTooltip } from "./icon-tooltip";
@@ -42,7 +31,6 @@ export function CreateModuleButton({ onNewFolder, folderPending }: { onNewFolder
 const CreateModule = () => {
   const [name, setName] = useState("");
   const [open, setOpen] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
 
   const openDialog = useCallback(() => setOpen(true), []);
 
@@ -60,7 +48,6 @@ const CreateModule = () => {
     onSuccess: (moduleId) => {
       modulesCache.invalidate();
       setName("");
-      setSubmitted(false);
       setOpen(false);
       void navigate({ to: "/$moduleId", params: { moduleId } });
     },
@@ -73,24 +60,6 @@ const CreateModule = () => {
 
   useEffect(() => capabilities.folderImport ? registerCommand({ id: "module.importAnki", icon: Layers, title: "Import Anki deck…", keywords: ["apkg", "flashcards"], run: () => { window.dispatchEvent(new Event(IMPORT_ANKI_EVENT)); } }) : undefined, []);
 
-  const trimmedName = name.trim();
-
-  const nameError =
-    submitted && !trimmedName ? "Module name is required" : undefined;
-
-  const submitError = mutation.isError ? mutation.error.message : undefined;
-
-  const error = nameError ?? submitError;
-
-  const handleSubmit = (event: React.SubmitEvent) => {
-    event.preventDefault();
-    setSubmitted(true);
-
-    if (!trimmedName || mutation.isPending) return;
-
-    mutation.mutate(trimmedName);
-  };
-
   return (
     <>
     {capabilities.folderImport && <ImportAnkiDialog onImported={async moduleId => { await modulesCache.invalidate(); void navigate({ to: "/$moduleId", params: { moduleId } }); }} />}
@@ -98,46 +67,18 @@ const CreateModule = () => {
       await modulesCache.invalidate();
       void navigate({ to: "/$moduleId", params: { moduleId } });
     }} />}
-    <Dialog open={open} onOpenChange={next => {
-      if (mutation.isPending) return;
-      if (!next) {
-        setSubmitted(false);
+    <NameDialog subject="module" open={open} renaming={false} name={name} placeholder="Mathematics"
+      pending={mutation.isPending} error={mutation.error?.message}
+      onNameChange={value => {
+        if (mutation.isError) mutation.reset();
+        setName(value);
+      }}
+      onSave={() => mutation.mutate(name.trim())}
+      onClose={() => {
+        setName("");
         mutation.reset();
-      }
-      setOpen(next);
-    }}>
-      <DialogContent showCloseButton={!mutation.isPending}>
-        <form onSubmit={handleSubmit}>
-          <DialogHeader>
-            <DialogTitle>New module</DialogTitle>
-          </DialogHeader>
-          <FieldGroup className="pb-2 pt-4">
-            <Field data-invalid={!!error}>
-              <Label htmlFor="name">Name</Label>
-              <Input
-                id="name"
-                value={name}
-                onChange={(e) => {
-                  if (mutation.isError) mutation.reset();
-                  setName(e.target.value);
-                }}
-                placeholder="Mathematics"
-                aria-invalid={!!error}
-                aria-describedby={error ? "module-name-error" : undefined}
-                disabled={mutation.isPending}
-              />
-              <FieldError id="module-name-error">{error}</FieldError>
-            </Field>
-          </FieldGroup>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline" disabled={mutation.isPending}>Cancel</Button>} />
-            <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? "Creating…" : "Create"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+        setOpen(false);
+      }} />
     </>
   );
 };

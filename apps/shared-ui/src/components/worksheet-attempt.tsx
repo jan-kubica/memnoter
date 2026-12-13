@@ -235,18 +235,18 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
           ? <IconTooltip label="Save failed. Retry"><Button size="icon-sm" variant="ghost" className="text-destructive" aria-label="Save failed. Retry" onClick={() => void answers.flush()}><AlertTriangle /></Button></IconTooltip>
           : <span role="status" className="text-xs text-muted-foreground">{answers.saving || pending ? "Saving…" : ""}</span>}
       </div>}
-      {questionCount > 0 && <nav aria-label="Worksheet questions" className="flex items-center gap-0.5">
-        <IconTooltip label="Previous question"><Button size="icon-xs" variant="ghost" aria-label="Previous question" disabled={currentIndex === 0} onClick={() => goToQuestion(currentIndex - 1)}><ChevronLeft /></Button></IconTooltip>
+      {questionCount > 0 && <nav aria-label="Worksheet questions" className="flex shrink-0 items-center gap-0.5">
+        {questionCount > 1 && <IconTooltip label="Previous question"><Button size="icon-xs" variant="ghost" aria-label="Previous question" disabled={currentIndex === 0} onClick={() => goToQuestion(currentIndex - 1)}><ChevronLeft /></Button></IconTooltip>}
         {questionCount <= 3 ? attempt.questions.map((question, number) => <Button key={`${question.revisionId}:${number}`} size="xs" className="min-w-6 max-w-[min(10vw,10rem)] px-1.5 tabular-nums" title={describeQuestion(number)} variant={number === currentIndex ? "default" : "ghost"} aria-label={describeQuestion(number)} aria-current={number === currentIndex ? "step" : undefined} onClick={() => goToQuestion(number)}><span className="truncate">{questionLabels[number]}</span></Button>)
           : <DropdownMenu>
-            <DropdownMenuTrigger render={<Button size="xs" variant="ghost" className="gap-1 tabular-nums" aria-label={`Choose question, ${label}, ${currentIndex + 1} of ${questionCount}`}><span className="max-w-[min(15vw,10rem)] truncate">{label}</span><span>({currentIndex + 1}/{questionCount})</span><ChevronDown className="size-3" /></Button>} />
+            <DropdownMenuTrigger render={<Button size="xs" variant="ghost" className="gap-1 tabular-nums" title={describeQuestion(currentIndex)} aria-label={`Choose question, ${label}, ${currentIndex + 1} of ${questionCount}`}><span className="max-w-[min(15vw,10rem)] truncate">{label}</span><span>({currentIndex + 1}/{questionCount})</span><ChevronDown className="size-3" /></Button>} />
             <DropdownMenuContent align="end" className="max-h-[min(20rem,var(--available-height))] max-w-[min(24rem,var(--available-width))]">
               <DropdownMenuRadioGroup value={String(currentIndex)} onValueChange={value => goToQuestion(Number(value))}>
                 {attempt.questions.map((question, number) => <DropdownMenuRadioItem key={`${question.revisionId}:${number}`} value={String(number)} showIndicator={false} title={describeQuestion(number)} closeOnClick><span className="min-w-0 truncate">{describeQuestion(number)}</span></DropdownMenuRadioItem>)}
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>}
-        <IconTooltip label="Next question"><Button size="icon-xs" variant="ghost" aria-label="Next question" disabled={currentIndex + 1 >= questionCount} onClick={() => goToQuestion(currentIndex + 1)}><ChevronRight /></Button></IconTooltip>
+        {questionCount > 1 && <IconTooltip label="Next question"><Button size="icon-xs" variant="ghost" aria-label="Next question" disabled={currentIndex + 1 >= questionCount} onClick={() => goToQuestion(currentIndex + 1)}><ChevronRight /></Button></IconTooltip>}
       </nav>}
       {!finished && <Button size="xs" className="ml-1 rounded-full px-3" disabled={finishing} onClick={requestFinish}>Finish</Button>}
     </div>, slots.actions)}

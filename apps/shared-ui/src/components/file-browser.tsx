@@ -13,7 +13,7 @@ import { writeOperation } from "@/lib/write-lifecycle";
 import { DocumentActions, FileRowActions } from "@/components/document-actions";
 import { FileCreateMenuItems } from "@/components/file-create-menu";
 import { MiddleTruncate } from "./middle-truncate";
-import { FolderNameDialog } from "@/components/folder-name-dialog";
+import { NameDialog } from "@/components/name-dialog";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -381,6 +381,7 @@ export function FileBrowser({
   }, []);
   const [dialog, setDialog] = useState<FolderDialog | null>(null);
   const [name, setName] = useState("");
+  const [renamingFolder, setRenamingFolder] = useState(false);
 
   const [collapsed, setCollapsed] = useState(readCollapsedFolders);
   const updateFold = useCallback((id: string, open: boolean) => {
@@ -470,6 +471,7 @@ export function FileBrowser({
     documentMove.reset();
     folderPlaceMutation.reset();
     deleteMutation.reset();
+    setRenamingFolder(next.kind === "rename");
     setName(next.kind === "rename" ? next.folder.name : "");
     setDialog(next);
   };
@@ -905,8 +907,14 @@ export function FileBrowser({
       <ContextMenuItem disabled={createDisabled} onClick={() => createFolder(null)}><FolderPlus />New folder</ContextMenuItem>
       <FileCreateMenuItems item={ContextMenuItem} moduleId={moduleId} />
     </ContextMenuContent>}
-    <FolderNameDialog open={dialog?.kind === "create" || dialog?.kind === "rename"} renaming={dialog?.kind === "rename"}
-      name={name} onNameChange={setName} onClose={() => setDialog(null)} pending={folderMutation.isPending} error={folderMutation.error?.message}
+    <NameDialog subject="folder" open={dialog?.kind === "create" || dialog?.kind === "rename"} renaming={renamingFolder}
+      name={name} onNameChange={value => {
+        if (folderMutation.isError) folderMutation.reset();
+        setName(value);
+      }} onClose={() => {
+        if (folderMutation.isError) folderMutation.reset();
+        setDialog(null);
+      }} pending={folderMutation.isPending} error={folderMutation.error?.message}
       onSave={() => {
         if (dialog?.kind === "create") {
           const { folderId } = dialog;
