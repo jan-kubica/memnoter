@@ -217,3 +217,55 @@ test("deck names shared with Object.prototype use only explicit overrides", () =
     ["__proto__", "Renamed", null], ["constructor", "constructor", null], ["toString", "toString", "Course"],
   ]);
 });
+
+test("images in Notes, Header and Back Extra survive even without accompanying text", () => {
+  const source = {
+    decks: [{ id: 1, name: "Course", cardCount: 2 }], media: ["notes.png", "scan.jpg", "header.png", "extra.png"], warnings: [],
+    items: [
+      { noteId: 1, deckId: 1, kind: "basic", front: "Q", back: "A", extra: '<img src="notes.png">', reversed: false },
+      { noteId: 2, deckId: 1, kind: "occlusion", image: "scan.jpg", masks: [mask("a", 0.1)],
+        header: '<img src="header.png">', extra: '<img src="extra.png">', cards: [{ ord: 0, mask: "a" }] },
+    ],
+  };
+  const plan = prepareAnkiImport(source, defaultSelection(source.decks));
+  const module = plan.modules[0];
+  assert.deepEqual(plan.images, source.media);
+  assert.deepEqual(module.document.content.filter(node => node.type === "image").map(node => node.attrs.fileId), source.media);
+  const editor = editorFor(module.document);
+  try {
+    const cards = extractCards(editor.state.doc);
+    assert.equal(cards.length, 2);
+    assert.equal(cards[1].id, module.histories[0].cardId);
+  } finally { editor.destroy(); }
+});
+
+test("a selected deck imports only its own directions, blanks and masks with their schedules", () => {
+  const cards = [{ ord: 0, deckId: 1 }, { ord: 1, deckId: 2 }];
+  const source = {
+    decks: [{ id: 1, name: "A", cardCount: 3 }, { id: 2, name: "B", cardCount: 3 }], media: ["scan.jpg"], warnings: [],
+    items: [
+      { noteId: 1, deckId: 1, kind: "basic", front: "Q", back: "A", extra: "", reversed: true, cards },
+      { noteId: 2, deckId: 1, kind: "cloze", text: "{{c1::one}} then {{c2::two}}", extra: "", cards },
+      { noteId: 3, deckId: 1, kind: "occlusion", image: "scan.jpg", header: "", extra: "",
+        masks: [mask("a", 0.1), mask("b", 0.4), { ...mask("c", 0.7), group: "b" }],
+        cards: [{ ...cards[0], mask: "a" }, { ...cards[1], mask: "b" }] },
+    ],
+  };
+  for (const target of source.decks) {
+    const plan = prepareAnkiImport(source, { roles: { [target.name]: "module" } });
+    assert.equal(plan.modules.length, 1);
+    const module = plan.modules[0];
+    assert.equal(module.cards, 3);
+    assert.equal(module.name, target.name);
+    assert.ok(module.histories.every(history => history.anki.deckId === target.id));
+    const editor = editorFor(module.document);
+    try {
+      const extracted = extractCards(editor.state.doc);
+      assert.equal(extracted.length, 3);
+      assert.deepEqual(extracted.map(c => c.id), module.histories.map(h => h.cardId));
+      assert.equal(extracted[0].front[0].text, target.id === 1 ? "Q" : "A");
+      assert.equal(extracted[1].back.find(s => s.type === "cloze").children[0].text, target.id === 1 ? "one" : "two");
+      assert.equal(module.document.content.at(-1).attrs.masks.length, target.id);
+    } finally { editor.destroy(); }
+  }
+});

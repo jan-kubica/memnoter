@@ -100,7 +100,7 @@ test("the desktop note creates, indents, highlights, copies and reloads code blo
     await page.waitForFunction(() => document.querySelector(".tiptap").editor.state.selection.$from.parent.type.name === "codeBlock");
     await page.waitForFunction(() => {
       const { $from, empty } = document.querySelector(".tiptap").editor.state.selection;
-      return empty && $from.parentOffset === $from.parent.textContent.length;
+      return document.querySelector(".tiptap").editor.view.hasFocus() && empty && $from.parentOffset === $from.parent.textContent.length;
     });
     await page.keyboard.press("Enter");
     await page.keyboard.press("Enter");

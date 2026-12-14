@@ -65,9 +65,18 @@ test('PDF crops create nested revisioned questions through the gated real core a
     await crop();await page.getByRole('button',{name:/^Sub-part 1\(a\)\(i\)/}).click();
     await page.locator('[aria-label="Add next crops to 1(a)(i)"][aria-pressed=true]').waitFor();
     await page.waitForFunction(()=>document.querySelectorAll('article img').length===4);
-    await page.getByRole('button',{name:'Crop actions',exact:true}).first().click();
+    const firstImage = page.locator('article img').first();
+    const cropMenu = page.getByRole('button', { name: 'Crop actions', exact: true }).first();
+    await firstImage.hover();
+    assert.equal(await cropMenu.evaluate(button => getComputedStyle(button.parentElement).opacity), '0');
+    await firstImage.click();
+    const imageBox = await firstImage.boundingBox(), menuBox = await cropMenu.boundingBox();
+    assert.ok(Math.abs(imageBox.x + imageBox.width - menuBox.x - menuBox.width - 8) < 1);
+    assert.ok(Math.abs(menuBox.y - imageBox.y - 8) < 1);
+    await cropMenu.click();
     await page.getByRole('menuitem',{name:'Move down',exact:true}).click();
     await page.getByRole('menu').waitFor({state:'detached'});
+    await page.locator('article img').last().click();
     await page.getByRole('button',{name:'Crop actions',exact:true}).last().click();
     await page.getByRole('menuitem',{name:'Remove crop',exact:true}).click();
     await page.waitForFunction(()=>document.querySelectorAll('article img').length===3);
@@ -123,6 +132,8 @@ test('PDF crops create nested revisioned questions through the gated real core a
     await dialog.getByRole('button', { name: /^Question 1\b/ }).waitFor();
     assert.equal(await dialog.getByRole('button', { name: /^(Add to |Part |Sub-part )/ }).count(), 0);
     await chooseTarget.click();
+    await destinations.waitFor();
+    assert.equal(await destinations.locator('[aria-current="true"]').count(), 0, "another PDF has no suggested destination");
     await destinations.getByRole('menuitem', { name: 'Quantum mechanics Motion', exact: true }).click();
     await dialog.getByRole('button', { name: /^Add to Quantum mechanics\b/ }).waitFor();
     await dialog.getByRole('button', { name: /^Discard/ }).click();

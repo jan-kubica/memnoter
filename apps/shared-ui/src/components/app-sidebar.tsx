@@ -51,9 +51,9 @@ import { SyncNowButton } from "./sync-now-button";
 import { BetaBadge } from "./beta-notice";
 import { SidebarHelp, ShortcutsDialog, useReleaseNotice } from "./sidebar-help";
 import { useAppVersion } from "@/lib/app-version";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { IconTooltip } from "@/components/icon-tooltip";
-import { useEffect, useState, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useState, useRef, type ReactNode } from "react";
 import { useDueCounts } from "@/lib/card-sync";
 import { CardCounts } from "@/components/card-counts";
 
@@ -102,7 +102,8 @@ const ModuleMenu = ({ name, moduleId, children }: { name: string; moduleId: stri
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger
             render={
-              <SidebarMenuAction ref={trigger} showOnHover aria-label={`Actions for ${name}`} />
+              <SidebarMenuAction ref={trigger} aria-label={`Actions for ${name || "Untitled module"}`}
+                className="pointer-fine:opacity-0 peer-hover/module-row:opacity-100 peer-focus-visible/module-row:opacity-100 peer-has-[:focus-visible]/module-row:opacity-100 hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 any-pointer-coarse:opacity-100" />
             }
           >
             <Ellipsis />
@@ -124,7 +125,7 @@ const ModuleMenu = ({ name, moduleId, children }: { name: string; moduleId: stri
       onOpenChange={setRenameOpen}
     />
     <DeleteModule
-      moduleName={name}
+      moduleName={name || "Untitled module"}
       moduleId={moduleId}
       open={deleteOpen}
       onOpenChange={setDeleteOpen}
@@ -141,29 +142,29 @@ function ModuleEntry({ module, isActive }: { module: Module; isActive: boolean }
   useEffect(() => { if (isActive) setExpanded(true); }, [isActive]);
 
   return <ModuleMenu moduleId={module.id} name={module.name}>
-    <div className="relative">
-    <button type="button" aria-label={`${expanded ? "Collapse" : "Expand"} sections of ${module.name}`}
+    <div className="peer/module-row relative">
+    <button type="button" aria-label={`${expanded ? "Collapse" : "Expand"} sections of ${module.name || "Untitled module"}`}
       aria-expanded={expanded} aria-controls={expanded ? sectionsId : undefined}
       className="absolute top-1 left-0 z-10 flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:outline-ring"
       onPointerDown={event => event.stopPropagation()}
       onClick={() => setExpanded(value => !value)}>
       <ChevronRight className={`size-3.5 ${expanded ? "rotate-90" : ""}`} />
     </button>
-    <SidebarMenuButton className="pl-7" isActive={isActive && !focusedKey}
+    <SidebarMenuButton className="pl-7 pr-8" isActive={isActive && (!expanded || !focusedKey)}
       render={<Link to="/$moduleId" params={{ moduleId: module.id }} />}
       onClick={event => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         openSidebarSection(module.id, { kind: "document" }, router);
       }}>
-      <MiddleTruncate text={module.name} />
+      <MiddleTruncate text={module.name || "Untitled module"} />
     </SidebarMenuButton>
     </div>
-    {expanded && <ul id={sectionsId} aria-label={`Sections of ${module.name}`} className="mt-0.5 space-y-0.5 pl-5"
+    {expanded && <ul id={sectionsId} aria-label={`Sections of ${module.name || "Untitled module"}`} className="mt-0.5 space-y-0.5 pl-5"
       onPointerDown={event => event.stopPropagation()}>
       {loading && <li className="px-2 py-1 text-xs text-muted-foreground" role="status">Loading sections…</li>}
       {error && <li className="px-2 py-1 text-xs text-muted-foreground" role="alert">Could not load sections.</li>}
-      {!loading && !error && !sections.length && <li className="px-2 py-1 text-xs text-muted-foreground">No H1 sections</li>}
+      {!loading && !error && !sections.length && <li className="px-2 py-1 text-xs text-muted-foreground">No level 1 headings</li>}
       {sections.map(section => <SidebarSectionRow key={section.key}
           moduleId={module.id} headingId={section.key}
           title={section.title}
@@ -186,12 +187,19 @@ const AppSidebar = () => {
   const moduleId = useModuleSectionScope();
   const navigateSection = useModuleSectionNavigation();
   const sections: { id: ModuleSection; label: string; icon: typeof FileText; active: boolean }[] = [
-    { id: "files", label: "Files", icon: Files, active: !moduleId && !!matchRoute({ to: "/files" }) },
+    { id: "files", label: "Files", icon: Files, active: !moduleId && !!matchRoute({ to: "/files", fuzzy: true }) },
     ...(bankEnabled ? [{ id: "questions" as const, label: "Questions", icon: CircleHelp, active: !moduleId && !!matchRoute({ to: "/questions" }) }] : []),
     { id: "review", label: "Review", icon: Layers, active: !moduleId && !!matchRoute({ to: "/review" }) },
   ];
 
-  const { toggleSidebar } = useSidebar();
+  const router = useRouter();
+  const { toggleSidebar, openMobile, setOpenMobile } = useSidebar();
+  const closeSheet = useCallback(() => setOpenMobile(false), [setOpenMobile]);
+  useEffect(() => {
+    if (!openMobile) return;
+    // Wait for navigation to commit so a blocked save leaves the sheet usable.
+    return router.subscribe("onResolved", closeSheet);
+  }, [openMobile, router, closeSheet]);
   const version = useAppVersion();
   const { hasUpdate, acknowledge } = useReleaseNotice(version);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -203,8 +211,9 @@ const AppSidebar = () => {
 
   return (
     <>
+    {/* A section can open within the current route, or finish loading after the sheet closes. */}
+    <SidebarSectionNavigation onNavigate={closeSheet} />
     <Sidebar>
-      <SidebarSectionNavigation />
       <div data-tauri-drag-region="deep" className="h-8 shrink-0" />
       <SidebarContent>
         <SidebarGroup>
@@ -229,8 +238,8 @@ const AppSidebar = () => {
         <SidebarGroup>
           <SidebarGroupLabel>Modules</SidebarGroupLabel>
 
-          {isPending && <div>Loading...</div>}
-          {error && <div>Error: {error.message}</div>}
+          {isPending && <p role="status" className="px-2 py-1 text-sm text-muted-foreground">Loading modules…</p>}
+          {error && <p role="alert" className="wrap-anywhere px-2 py-1 text-sm text-destructive">{error.message}</p>}
 
           {data && (
             <SidebarGroupContent>
@@ -240,8 +249,8 @@ const AppSidebar = () => {
                   return showSections && !preview
                     ? <ModuleEntry key={module.id} module={module} isActive={isActive} />
                     : <ModuleMenu key={module.id} moduleId={module.id} name={module.name}>
-                      <SidebarMenuButton isActive={isActive} render={<Link to="/$moduleId" params={{ moduleId: module.id }} />}>
-                        <MiddleTruncate text={module.name} />
+                      <SidebarMenuButton className="peer/module-row" isActive={isActive} render={<Link to="/$moduleId" params={{ moduleId: module.id }} />}>
+                        <MiddleTruncate text={module.name || "Untitled module"} />
                       </SidebarMenuButton>
                     </ModuleMenu>;
                 }} />
@@ -259,7 +268,7 @@ const AppSidebar = () => {
             {/* Sync runs only in the main window; another window would start a second engine. */}
             {isTauri() && !isSecondaryWindow() && <SyncNowButton />}
             <IconTooltip label="Settings" hint={formatKeys(action("settings.open").keys)} side="top">
-              <Button variant="ghost" size="icon-sm" className="text-muted-foreground aria-[current=page]:text-foreground" aria-label="Settings" render={<Link to="/settings" />}><Settings /></Button>
+              <Link to="/settings" aria-label="Settings" className={buttonVariants({ variant: "ghost", size: "icon-sm", className: "text-muted-foreground aria-[current=page]:text-foreground" })}><Settings /></Link>
             </IconTooltip>
           </UpdateStatus>
         </div>

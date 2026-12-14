@@ -8,7 +8,7 @@ import { NodeViewWrapper, ReactNodeViewRenderer, ReactRenderer, useEditorState, 
 import { Extension, type Editor, type Range } from "@tiptap/core";
 import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { shift, size } from "@floating-ui/dom";
+import { suggestionLayout } from "./suggestion-layout";
 import Suggestion, { exitSuggestion, type SuggestionProps } from "@tiptap/suggestion";
 import { useNavigate } from "@tanstack/react-router";
 import { useSelector } from "@tanstack/react-store";
@@ -133,7 +133,7 @@ function useOpenReference() {
     }
     if (target.kind !== "module" && target.kind !== "heading" && target.kind !== "image") return;
     const kind = target.kind === "image" ? "image" : "heading";
-    if (kind === "image") setModulePage(target.id, "notes");
+    if (target.kind !== "module") setModulePage(target.id, "notes");
     jump.setState(() => target.nodeId ? { moduleId: target.id, kind, id: target.nodeId } : null);
     void navigate({ to: "/$moduleId", params: { moduleId: target.id } });
   };
@@ -179,13 +179,13 @@ function MentionChip({ node }: NodeViewProps) {
   const open = useOpenReference();
   const target = mentionTarget(node.attrs.target);
   const label = target ? mentionLabel(catalog.notes, catalog.files, target, catalog.bankItems) : undefined;
-  return <NodeViewWrapper as="span" className="mention-chip" contentEditable={false}><button type="button" onMouseDown={event => event.preventDefault()} onClick={event => {
+  return <NodeViewWrapper as="span" className="mention-chip" contentEditable={false}><button type="button" disabled={!label} onMouseDown={event => event.preventDefault()} onClick={event => {
     if (!target || !label) return;
     const fullScreen = IS_MAC ? event.metaKey : event.ctrlKey;
     const moduleId = event.currentTarget.closest<HTMLElement>("[data-pdf-note]")?.dataset.pdfNote;
     const assigned = catalog.files.some(file => file.id === target.id && file.moduleId !== null);
     open(target, fullScreen || !assigned ? undefined : moduleId);
-  }} title={label ?? "Reference unavailable"}>@{label ?? (catalog.loading ? "Loading…" : "Reference unavailable")}</button></NodeViewWrapper>;
+  }} title={label ?? (catalog.loading ? "Loading…" : "Reference unavailable")}>@{label ?? (catalog.loading ? "Loading…" : "Reference unavailable")}</button></NodeViewWrapper>;
 }
 export const MentionView = Mention.extend({ addNodeView: () => ReactNodeViewRenderer(MentionChip) });
 
@@ -240,7 +240,7 @@ const MentionMenu = forwardRef<InsertMenuHandle, SuggestionProps<InsertItem, Ins
       candidates.push({ id: `whole:${pdf.id}`, title: wholeDocumentTitle, group: "",
         label: <span className="flex items-center gap-1.5 font-medium">
           <documentKinds.pdf.icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          {wholeDocumentTitle}
+          <span className="truncate">{wholeDocumentTitle}</span>
         </span>,
         target: { kind: "file", id: pdf.id, nodeId: null, locator: null } });
       for (let page = 1; page <= pageCount && candidates.length < maxResults; page++) {
@@ -453,12 +453,8 @@ export const MentionSuggest = Extension.create({
       handleKeyDown: (_view, event) => event.key === "Escape" && (renderer?.ref?.onKeyDown({ event }) ?? false),
     } });
     return [previewKeys, Suggestion<InsertItem, InsertItem>({ editor: this.editor, pluginKey: mentionSuggestKey, char: "@", allowSpaces: true,
-      floatingUi: { middleware: [
-        shift({ padding: 8 }),
-        size({ padding: 8, apply({ availableHeight, elements }) {
-          elements.floating.style.setProperty("--suggestion-max-height", `${Math.max(96, availableHeight - 32)}px`);
-        } }),
-      ] },
+      // Reserve the outer menu and the PDF preview's own padding.
+      ...suggestionLayout(this.editor, 16),
       // MentionMenu filters the warm catalog. Skip Suggestion’s async items lifecycle.
       minQueryLength: Infinity,
       allow: ({ state, range }) => {
@@ -511,7 +507,7 @@ export function MentionedIn({ target, onOpenChange }: { target: Target; onOpenCh
         <Popover.Popup
           data-backlink-popover=""
           finalFocus={() => !navigating.current}
-          className={`${surfaceClass} max-h-[min(24rem,60vh)] w-max min-w-48 max-w-[min(24rem,calc(100vw-1rem))] overflow-y-auto p-1 outline-none`}
+          className={`${surfaceClass} max-h-[min(24rem,60vh,var(--available-height))] w-max min-w-[min(12rem,var(--available-width))] max-w-[min(24rem,var(--available-width))] overflow-y-auto overscroll-contain p-1 outline-none`}
         >
           <Popover.Title className="truncate px-2 pt-1 pb-1.5 text-xs text-muted-foreground">Linked to {fullLabel ?? "this reference"}</Popover.Title>
           {sources.map((source, index) => <button
@@ -523,12 +519,19 @@ export function MentionedIn({ target, onOpenChange }: { target: Target; onOpenCh
               navigating.current = true;
               setOpen(false);
               onOpenChange?.(false);
+              setModulePage(source.moduleId, "notes");
               jump.setState(() => ({ moduleId: source.moduleId, kind: "mention", id: source.mentionId }));
               void navigate({ to: "/$moduleId", params: { moduleId: source.moduleId } });
             }}
           >
             <FileText className="text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate">{source.moduleName}{source.heading && <span className="text-muted-foreground"> › {source.heading}</span>}</span>
+            <span className="flex min-w-0 flex-1 items-center gap-1">
+              <span className="truncate">{source.moduleName}</span>
+              {source.heading && <>
+                <span className="shrink-0 text-muted-foreground">›</span>
+                <span className="truncate text-muted-foreground">{source.heading}</span>
+              </>}
+            </span>
             <ArrowUpRight className="text-muted-foreground" />
           </button>)}
           {!sources.length && <p className="px-2 py-3 text-sm text-muted-foreground">No mentions</p>}

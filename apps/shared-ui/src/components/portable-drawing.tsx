@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { call } from "@/lib/backend";
+import { openDraft, withDrawingLock } from "@/lib/portable-draft";
+import { watchWindowClose } from "@/lib/write-lifecycle";
 import type { FileType } from "@/lib/content";
 import { parseInk, paintInk, hitInk, inkCanvasSize, eraseInkPixels, insideLasso, lassoInk, translateInk, type InkPosition, type InkDocument, type InkStroke, type PaperStyle } from "@/lib/portable-ink";
 import { AlertDialog } from "@base-ui/react/alert-dialog";
@@ -22,20 +24,19 @@ const COLORS = [
   { label: "Purple", value: "#713AC7" },
   { label: "Orange", value: "#DA7817" },
 ];
-const toolButtonClass = "transition-none text-foreground active:bg-(--ghost-hover) active:opacity-75 aria-pressed:bg-primary/20 aria-expanded:aria-pressed:bg-primary/20";
+const toolButtonClass = "transition-none text-foreground active:bg-(--ghost-hover) active:opacity-75 aria-pressed:bg-control-accent/20 aria-expanded:aria-pressed:bg-control-accent/20";
 
 function InkDot({ color, diameter, checked }: { color: string; diameter: number; checked?: boolean }) {
-  const black = color === COLORS[0].value;
-  return <span aria-hidden="true" className={`inline-flex items-center justify-center rounded-full text-white ${black ? "bg-black dark:bg-white dark:text-black" : ""}`}
-    style={{ width: diameter, height: diameter, backgroundColor: black ? undefined : color }}>
+  // Paper is white in both themes. Keep black ink black and separate the
+  // swatch from the dark toolbar without changing the colour it represents.
+  return <span aria-hidden="true" className="inline-flex items-center justify-center rounded-full text-white dark:shadow-[inset_0_0_0_1px_rgb(255_255_255/35%)]"
+    style={{ width: diameter, height: diameter, backgroundColor: color }}>
     {checked && <Check className="size-3.5" />}
   </span>;
 }
 
 type Request = { moduleId: string; imageId: string; sourceId?: string | null; displayLabel?: string };
-export type DrawingResult = { status: "save" | "cancel" | "discarded"; source?: FileType; preview?: FileType; width?: number; height?: number; expectedSourceId: string | null; asCopy: boolean; hasChanges: boolean };
-const key = (r: Request) => `portable-ink:${JSON.stringify([r.moduleId, r.imageId])}`;
-export function acknowledgePortableDrawing(r: Request) { localStorage.removeItem(key(r)); }
+export type DrawingResult = { draftId?: string | null; status: "save" | "cancel" | "discarded"; source?: FileType; preview?: FileType; width?: number; height?: number; expectedSourceId: string | null; asCopy: boolean; hasChanges: boolean };
 // Like the Mac editor: keep the page width, crop the height to the ink plus a
 // 24pt margin (240pt when empty). The source keeps the whole paper.
 function previewCanvas(doc: InkDocument) {
@@ -64,25 +65,29 @@ export async function openPortableDrawing(request: Request): Promise<DrawingResu
   if (active) throw new Error("Close the current drawing first.");
   active = true;
   try {
-    const retained = localStorage.getItem(key(request));
-    let initial: InkDocument = { version: 2, nativeData: "", paperStyle: "blank", width: 1024, height: 1440, portable: { version: 1, strokes: [] } };
-    let base = request.sourceId ?? null;
-    if (retained) {
-      const draft: unknown = JSON.parse(retained);
-      if (!draft || typeof draft !== "object" || !("document" in draft) || !("base" in draft) || (draft.base !== null && typeof draft.base !== "string")) throw new Error("The local drawing draft cannot be read. Its data has been retained.");
-      initial = parseInk(draft.document); base = draft.base;
-    } else if (request.sourceId) {
-      const file = await call<{ bytes: number[] }>("read_file", { moduleId: request.moduleId, fileId: request.sourceId });
-      initial = parseInk(JSON.parse(new TextDecoder().decode(new Uint8Array(file.bytes))));
-    }
-    return await new Promise<DrawingResult>(resolve => {
-      const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
-      const finish = (result: DrawingResult) => { root.unmount(); host.remove(); resolve(result); };
-      root.render(<PortableDrawing request={request} initial={initial} base={base} recovered={!!retained} finish={finish} />);
-    });
+    return await withDrawingLock(request, () => editPortableDrawing(request));
   } finally { active = false; }
 }
-function PortableDrawing({ request, initial, base, recovered, finish }: { request: Request; initial: InkDocument; base: string | null; recovered: boolean; finish: (r: DrawingResult) => void }) {
+async function editPortableDrawing(request: Request) {
+  const session = openDraft(request);
+  const retained = session.retained;
+  let initial: InkDocument = { version: 2, nativeData: "", paperStyle: "blank", width: 1024, height: 1440, portable: { version: 1, strokes: [] } };
+  let base = request.sourceId ?? null;
+  if (retained) {
+    const draft: unknown = JSON.parse(retained);
+    if (!draft || typeof draft !== "object" || !("document" in draft) || !("base" in draft) || (draft.base !== null && typeof draft.base !== "string")) throw new Error("The local drawing draft cannot be read. Its data has been retained.");
+    initial = parseInk(draft.document); base = draft.base;
+  } else if (request.sourceId) {
+    const file = await call<{ bytes: number[] }>("read_file", { moduleId: request.moduleId, fileId: request.sourceId });
+    initial = parseInk(JSON.parse(new TextDecoder().decode(new Uint8Array(file.bytes))));
+  }
+  return await new Promise<DrawingResult>(resolve => {
+    const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+    const finish = (result: DrawingResult) => { root.unmount(); host.remove(); resolve(result); };
+    root.render(<PortableDrawing draft={session} request={request} initial={initial} base={base} recovered={!!retained} finish={finish} />);
+  });
+}
+function PortableDrawing({ draft, request, initial, base, recovered, finish }: { draft: ReturnType<typeof openDraft>; request: Request; initial: InkDocument; base: string | null; recovered: boolean; finish: (r: DrawingResult) => void }) {
   const [ink, setInk] = useState(initial);
   const current = useRef(ink); current.current = ink;
   const [undo, setUndo] = useState<InkDocument[]>([]), [redo, setRedo] = useState<InkDocument[]>([]);
@@ -167,7 +172,14 @@ function PortableDrawing({ request, initial, base, recovered, finish }: { reques
     };
   }, []);
   const checkpoint = (next: InkDocument) => {
-    try { localStorage.setItem(key(request), JSON.stringify({ document: next, base })); setError(""); return true; }
+    try {
+      if (!draft.checkpoint(next, base)) {
+        setError("Another window changed the local draft. Use Done to save your work.");
+        return false;
+      }
+      setError("");
+      return true;
+    }
     catch { setError("Local draft storage is full. Keep this window open and use Done to save."); return false; }
   };
   const update = (next: InkDocument) => { current.current = next; setInk(next); changed.current = true; checkpoint(next); };
@@ -229,8 +241,17 @@ function PortableDrawing({ request, initial, base, recovered, finish }: { reques
     }
   };
   const close = () => { cancel(); if (changed.current && !checkpoint(current.current)) return; finish({ status: "cancel", hasChanges: changed.current, expectedSourceId: base, asCopy: false }); };
+  // A close request can arrive while this canvas is still loading. Preserve
+  // the latest sample, including a stroke in progress, before draining writes.
+  useLayoutEffect(() => {
+    if (saving) return;
+    return watchWindowClose(() => {
+      if (changed.current && !checkpoint(current.current)) return;
+      finish({ status: "cancel", hasChanges: changed.current, expectedSourceId: base, asCopy: false });
+    });
+  }, [saving]);
   const discard = () => {
-    acknowledgePortableDrawing(request);
+    draft.discard();
     finish({ status: "discarded", hasChanges: false, expectedSourceId: base, asCopy: false });
   };
   const save = async (copy: boolean) => {
@@ -241,7 +262,7 @@ function PortableDrawing({ request, initial, base, recovered, finish }: { reques
       const source = await call<FileType>("save_file", { moduleId: request.moduleId, bytes: Array.from(new TextEncoder().encode(JSON.stringify(doc))), mimeType: "application/vnd.memnoter.drawing+json" });
       const png = await new Promise<Blob>((resolve, reject) => previewCanvas(doc).toBlob(b => b ? resolve(b) : reject(new Error("Preview failed")), "image/png"));
       const preview = await call<FileType>("save_file", { moduleId: request.moduleId, bytes: Array.from(new Uint8Array(await png.arrayBuffer())), mimeType: "image/png" });
-      finish({ status: "save", source, preview, width: doc.width, height: doc.height, expectedSourceId: base, asCopy: copy && (request.sourceId != null || requiresCopy), hasChanges: changed.current });
+      finish({ status: "save", draftId: draft.receipt(), source, preview, width: doc.width, height: doc.height, expectedSourceId: base, asCopy: copy && (request.sourceId != null || requiresCopy), hasChanges: changed.current });
     } catch (e) { setError(String(e)); setSaving(false); }
   };
   return <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Drawing editor" className="fixed inset-0 z-[100] flex flex-col bg-background text-foreground" onPointerDownCapture={e => {
@@ -267,14 +288,14 @@ function PortableDrawing({ request, initial, base, recovered, finish }: { reques
         update({ ...ink, portable: { ...ink.portable, strokes: ink.portable.strokes.filter((_, i) => !selection.indices.has(i)) } });
         clearSelection();
       } }}>
-    <header className="flex h-12 shrink-0 items-center gap-2 px-3">
+    <header className={`min-h-12 shrink-0 items-center gap-x-2 gap-y-1 px-3 py-1 ${requiresCopy ? "grid grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:flex" : "flex"}`}>
       <Button variant="ghost" size="sm" disabled={saving} onClick={close}>Close</Button>
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">{request.displayLabel ? `Question ${request.displayLabel}` : "Drawing"}</span>
         {requiresCopy ? <span className="text-xs text-muted-foreground">This drawing changed elsewhere.</span>
           : recovered && <span className="text-xs text-muted-foreground">Recovered local draft</span>}
       </div>
-      {requiresCopy && <Button variant="ghost" size="sm" className="text-destructive" disabled={saving} onClick={() => setConfirmingDiscard(true)}>Discard local changes</Button>}
+      {requiresCopy && <Button variant="ghost" size="sm" className="col-span-full row-start-2 justify-self-end text-destructive hover:text-destructive" disabled={saving} onClick={() => setConfirmingDiscard(true)}>Discard local changes</Button>}
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" />} aria-label="Drawing options" disabled={saving}>
           <Ellipsis />
@@ -303,9 +324,9 @@ function PortableDrawing({ request, initial, base, recovered, finish }: { reques
     <AlertDialog.Root open={confirmingDiscard} onOpenChange={setConfirmingDiscard}>
       <AlertDialog.Portal container={dialog}>
         <DialogOverlay />
-        <AlertDialog.Popup data-drawing-popup className={`fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 gap-4 ${surfaceClass} p-4 text-sm outline-none`}>
+        <AlertDialog.Popup data-drawing-popup className={`fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-y-auto -translate-x-1/2 -translate-y-1/2 gap-4 ${surfaceClass} p-4 text-sm outline-none`}>
           <DialogHeader>
-            <AlertDialog.Title className="text-base font-semibold">Discard local changes?</AlertDialog.Title>
+            <AlertDialog.Title className="text-base font-medium">Discard local changes?</AlertDialog.Title>
             <AlertDialog.Description className="text-muted-foreground">This removes the local draft and returns to the note. The drawing saved in the note is kept.</AlertDialog.Description>
           </DialogHeader>
           <DialogFooter>
@@ -316,7 +337,7 @@ function PortableDrawing({ request, initial, base, recovered, finish }: { reques
       </AlertDialog.Portal>
     </AlertDialog.Root>
     <div className="relative flex-1 overflow-auto bg-muted p-4 pb-20">
-      {error && <p role="alert" className={`sticky top-0 z-10 mx-auto mb-3 w-fit max-w-full ${surfaceClass} px-3 py-1.5 text-sm text-destructive`}>{error}</p>}
+      {error && <p role="alert" className={`sticky top-0 z-10 mx-auto mb-3 w-fit max-w-full wrap-anywhere ${surfaceClass} px-3 py-1.5 text-sm text-destructive`}>{error}</p>}
       <canvas ref={canvas} aria-label="Drawing paper" className="mx-auto block bg-white" style={{ width: "min(100%, 1024px)", aspectRatio: `${ink.width} / ${ink.height}`, height: "auto", touchAction: touch ? "none" : "pan-y" }}
         onPointerEnter={e => { if (e.pointerType === "pen") e.currentTarget.style.touchAction = "none"; }}
         onPointerDown={e => {
@@ -358,7 +379,7 @@ function PortableDrawing({ request, initial, base, recovered, finish }: { reques
         onPointerCancel={e => { if (gesture.current?.id === e.pointerId) cancel(); }} onLostPointerCapture={e => { if (gesture.current?.id === e.pointerId) cancel(); }} />
       <Button className="mx-auto mt-3 block" variant="ghost" disabled={ink.height >= 8192 || saving} onClick={() => { setUndo([...undo, ink]); setRedo([]); update({ ...ink, height: ink.height + 1440 }); }}>Add paper</Button>
     </div>
-    <div role="toolbar" aria-label="Ink" className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full floating-surface bg-popover/80 px-1.5 py-1 shadow-md backdrop-blur-md">
+    <div role="toolbar" aria-label="Ink" className="absolute bottom-4 left-1/2 z-10 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-full floating-surface bg-popover/80 px-1.5 py-1 shadow-md backdrop-blur-md">
       <Button variant="ghost" size="icon-lg" className={toolButtonClass} aria-label="Undo" title="Undo" disabled={!undo.length || saving} onClick={() => { clearSelection(); const previous = undo[undo.length-1]; setRedo([...redo, ink]); setUndo(undo.slice(0,-1)); update(previous); }}><Undo2 /></Button>
       <Button variant="ghost" size="icon-lg" className={toolButtonClass} aria-label="Redo" title="Redo" disabled={!redo.length || saving} onClick={() => { clearSelection(); const next = redo[redo.length-1]; setUndo([...undo, ink]); setRedo(redo.slice(0,-1)); update(next); }}><Redo2 /></Button>
       <Popover.Root open={penMenuOpen} onOpenChange={open => {
@@ -415,15 +436,15 @@ function PortableDrawing({ request, initial, base, recovered, finish }: { reques
         </Popover.Trigger>
         <Popover.Portal container={dialog}>
           <Popover.Positioner side="top" sideOffset={8} className="z-20">
-            <Popover.Popup className={`${surfaceClass} space-y-2 p-3 outline-none`} data-drawing-popup>
+            <Popover.Popup className={`${surfaceClass} max-h-(--available-height) max-w-(--available-width) space-y-2 overflow-auto p-3 outline-none`} data-drawing-popup>
               {tool === "eraser" && eraser === "pixel" ? (
                 <label className="flex min-w-40 flex-col gap-1 text-sm font-medium">
                   Eraser size
-                  <input type="range" min={4} max={72} value={eraserSize} onChange={e => setEraserSize(e.currentTarget.valueAsNumber)} className="w-full accent-primary" />
+                  <input type="range" min={4} max={72} value={eraserSize} onChange={e => setEraserSize(e.currentTarget.valueAsNumber)} className="w-full accent-control-accent" />
                 </label>
               ) : <>
                 <Popover.Title className="text-sm font-medium">Ink colour</Popover.Title>
-                <div className="flex gap-0.5">
+                <div className="flex flex-wrap gap-0.5">
                   {COLORS.map(option => <Button key={option.value} variant="ghost" size="icon-lg" className={toolButtonClass}
                     aria-label={option.label} title={option.label} aria-pressed={color === option.value} onClick={() => {
                       setColor(option.value);
@@ -434,7 +455,7 @@ function PortableDrawing({ request, initial, base, recovered, finish }: { reques
                 </div>
                 <label className="flex flex-col gap-1 text-sm font-medium">
                   Stroke width
-                  <input type="range" min={2} max={14} step={0.5} value={width} onChange={e => setWidth(e.currentTarget.valueAsNumber)} className="w-full accent-primary" />
+                  <input type="range" min={2} max={14} step={0.5} value={width} onChange={e => setWidth(e.currentTarget.valueAsNumber)} className="w-full accent-control-accent" />
                 </label>
               </>}
             </Popover.Popup>

@@ -24,6 +24,7 @@ export const EXEC_COMMANDS = {
   deleteRow: false,
   deleteColumn: false,
   toggleHeaderRow: false,
+  alignTable: false,
   mergeCells: false,
   splitCell: false,
   deleteTable: false,
@@ -114,6 +115,7 @@ export interface PdfReaderState {
   title: string;
   fullscreen: boolean;
   files: PdfReaderFile[];
+  supportsReaderTools: boolean;
   page: number;
   pageCount: number;
   zoom: number;
@@ -141,10 +143,12 @@ export interface EditorState {
   focusedSectionId: string | null;
   headingId: string | null;
   highlightColor: string | null;
+  linkHref: string | null;
   marks: string[];
   blockType: string;
   headingLevel: number | null;
   bulletList: boolean; orderedList: boolean; blockquote: boolean;
+  tableAlignment: string; canAlignTable: boolean;
   inTable: boolean; canMergeCells: boolean; canSplitCell: boolean;
   canAddRowBefore: boolean; canAddRowAfter: boolean;
   canAddColumnBefore: boolean; canAddColumnAfter: boolean;
@@ -157,7 +161,7 @@ export interface EditorState {
   inListCard: boolean; inBlockCard: boolean;
   folded: boolean; canFold: boolean;
   canUndo: boolean; canRedo: boolean;
-  hasSelection: boolean; editable: boolean; suppressKeyboard: boolean;
+  hasSelection: boolean; hasFocus: boolean; editable: boolean; suppressKeyboard: boolean;
 }
 export interface NativeViewState {
   openedModuleId: string | null;
@@ -233,6 +237,7 @@ export interface ReviewState {
   revealed: boolean;
   busy: boolean;
   hasCard: boolean;
+  cardReady: boolean;
   canShowNow: boolean;
   loading: boolean;
   reviewed: number;
@@ -241,6 +246,7 @@ export interface ReviewState {
   error: string | null;
 }
 export interface ReviewApi {
+  fileArrived(): void;
   load(scope: string | null): Promise<void>;
   reveal(): void;
   showNow(): void;

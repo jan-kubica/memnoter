@@ -30,6 +30,7 @@
   },
   "pnpm": {
     "patchedDependencies": {
+      "@stll/docx-core@0.55.2": "patches/@stll__docx-core@0.55.2.patch",
       "@pptx-editor.dev/core@0.9.1": "patches/@pptx-editor.dev__core@0.9.1.patch",
       "@tanstack/history@1.162.0": "patches/@tanstack__history@1.162.0.patch",
       "@tiptap/y-tiptap@3.0.6": "patches/@tiptap__y-tiptap@3.0.6.patch",

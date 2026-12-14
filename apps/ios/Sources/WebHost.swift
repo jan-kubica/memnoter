@@ -141,8 +141,6 @@ private struct PdfViewStateRecord: Codable {
     private var liveURL: URL?
     private var bundledURL: URL!
     private var liveWatchdog: Task<Void, Never>?
-    private var reviewScope: Any = NSNull()
-    private var reviewLoaded = false
     private var restoringLiveSession = false
     private func fallbackToBundle() {
         guard liveURL != nil else { return }
@@ -160,6 +158,8 @@ private struct PdfViewStateRecord: Codable {
     }
     private var scrollObservations: [NSKeyValueObservation] = []
     #endif
+    private var reviewScope: Any = NSNull()
+    private var reviewLoaded = false
     var web: WKWebView!
     var bottomInset: CGFloat = 0 {
         didSet { if ready { reportBottomInset() } }
@@ -199,6 +199,7 @@ private struct PdfViewStateRecord: Codable {
     // Retain the intended surface across WebKit/live-editor reloads.
     private var questionsRequested = false
     private var questionsScope: String?
+    private let isReviewHost: Bool
     var reviewState = ReviewState()
     var imagePreviewOpen = false
     var drawingToEdit: DrawingOpenEvent?
@@ -261,6 +262,7 @@ private struct PdfViewStateRecord: Codable {
     private var barrier: Task<Void, Error>?
     init(client: CoreClient, directory: URL, entry: String = BridgeProtocol.editorEntry, preferences: UserDefaults = .standard) {
         self.client = client
+        self.isReviewHost = entry == BridgeProtocol.reviewEntry
         self.preferences = preferences
         self.worksheetDrawing = WorksheetDrawingBridge(client: client, directory: directory, preferences: preferences)
         super.init()
@@ -428,9 +430,7 @@ private struct PdfViewStateRecord: Codable {
         try await run("return (await window.memnoterEditor.\(method.rawValue)(\(parameters.joined(separator: ",")))) ?? null", arguments)
     }
     func callReview(_ method: ReviewApiMethod, _ arguments: [String: Any] = [:], parameters: [String] = []) async throws -> Any? {
-        #if DEBUG
         if method == .load { reviewScope = arguments["scope"] ?? NSNull(); reviewLoaded = true }
-        #endif
         return try await run("return (await window.memnoterReview.\(method.rawValue)(\(parameters.joined(separator: ",")))) ?? null", arguments)
     }
     func execute(_ command: ExecCommand, _ args: [String: Any] = [:]) async throws -> Any? {
@@ -491,6 +491,7 @@ private struct PdfViewStateRecord: Codable {
         if method == .open { NSLog("[editor startup] Open queued") }
         #endif
         let previous = barrier
+        let token = generation
         let next = Task { @MainActor in
             // A failed flush can be retried; open itself also drains pending writes.
             do { _ = try await previous?.value }
@@ -498,6 +499,7 @@ private struct PdfViewStateRecord: Codable {
             #if DEBUG
             if method == .open { NSLog("[editor startup] Open JavaScript dispatch") }
             #endif
+            guard token == generation else { throw CancellationError() }
             _ = try await callEditor(method, arguments, parameters: parameters)
             #if DEBUG
             if method == .open { NSLog("[editor startup] Open JavaScript completed") }
@@ -507,6 +509,12 @@ private struct PdfViewStateRecord: Codable {
         try await next.value
     }
     func flush() async throws { guard ready else { return }; try await serialized(.flush) }
+    func flushForBackup() async throws {
+        let token = generation
+        guard ready else { throw URLError(.resourceUnavailable) }
+        try await serialized(.flush)
+        guard ready, generation == token else { throw URLError(.resourceUnavailable) }
+    }
     func openQuestions(_ scope: String?) async throws {
         guard ready else { throw URLError(.resourceUnavailable) }
         try await worksheetDrawing.cancel()
@@ -657,13 +665,7 @@ private struct PdfViewStateRecord: Codable {
                     liveWatchdog?.cancel()
                     if restoringLiveSession {
                         restoringLiveSession = false
-                        Task {
-                            do {
-                                if reviewLoaded { _ = try await callReview(.load, ["scope": reviewScope], parameters: ["scope"]) }
-                                else if questionsRequested { try await openQuestions(questionsScope) }
-                                else if let moduleId { try await open(moduleId) }
-                            } catch { self.error = String(describing: error) }
-                        }
+                        if onReady == nil { onReady = { [weak self] in self?.restoreSurface() } }
                     }
                     #endif
                     ready = true
@@ -727,7 +729,7 @@ private struct PdfViewStateRecord: Codable {
                     guard ready, let destination = payload["moduleId"] as? String, destination == moduleId else { return }
                     requestedPdfImport = destination
                 case .openModule:
-                    guard ready, moduleId != nil || questionsOpen, let destination = payload["moduleId"] as? String, !destination.isEmpty else { return }
+                    guard ready, moduleId != nil || questionsOpen || isReviewHost, let destination = payload["moduleId"] as? String, !destination.isEmpty else { return }
                     requestedModule = destination
                 case .pdfState:
                     guard ready, let currentModule = questionsOpen ? questionsModuleId : moduleId, payload["moduleId"] as? String == currentModule else { return }
@@ -801,7 +803,38 @@ private struct PdfViewStateRecord: Codable {
         #endif
         self.error = String(describing: error)
     }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { error = "The editor process stopped. Reopen the app to recover saved notes." }
+    private func restoreSurface() {
+        let token = generation
+        Task {
+            guard token == generation, ready else { return }
+            do {
+                if reviewLoaded { _ = try await callReview(.load, ["scope": reviewScope], parameters: ["scope"]) }
+                else if questionsRequested { try await openQuestions(questionsScope) }
+                else if let moduleId { try await open(moduleId) }
+            } catch { self.error = String(describing: error) }
+        }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        let wasReady = ready
+        ready = false
+        generation = UUID()
+        barrier?.cancel()
+        barrier = nil
+        insetReport?.cancel()
+        reviewState = ReviewState()
+        state = EditorState()
+        imagePreviewOpen = false
+        saveStatus = ""
+        guard wasReady else {
+            error = "The editor stopped while loading. Reopen Memnoter to try again."
+            return
+        }
+        // A newer navigation can replace or clear this callback during reload.
+        if onReady == nil { onReady = { [weak self] in self?.restoreSurface() } }
+        error = "The editor stopped and is reloading. Unsaved changes may have been lost."
+        webView.reload()
+    }
     func updateCardPreference() async {
         guard ready else { return }
         do { _ = try await run("window.__memnoterBridge.emit(event, enabled)", ["event": NativeEventName.skipCardsCreatedToday.rawValue, "enabled": preferences.bool(forKey: "skipCardsCreatedToday")]) }
@@ -816,6 +849,7 @@ private struct PdfViewStateRecord: Codable {
         web.configuration.userContentController.removeScriptMessageHandler(forName: "memnoterDiagnostics")
         #endif
         web.scrollView.delegate = nil
+        web.navigationDelegate = nil
         onReady = nil
         insetReport?.cancel()
         insetReport = nil

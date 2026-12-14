@@ -25,7 +25,8 @@ final class PhoneNavigationUITests: XCTestCase {
         app.buttons["Text"].tap()
         editor.typeText("Saved from iPhone\nQuestion :: Answer")
         let title = app.navigationBars.staticTexts[name]
-        let scope = app.navigationBars.buttons["Module scope"]
+        // Narrow phones combine the module and section menus into one control.
+        let scope = app.navigationBars.buttons[app.frame.width < 400 ? "\(name), module and view" : "Module scope"]
         XCTAssertTrue(title.exists, "The current module name must remain in the breadcrumb")
         XCTAssertTrue(scope.isHittable, "Module scope must remain reachable beside note actions")
         XCTAssertTrue(title.frame.intersects(scope.frame), "Module title must remain visible within its menu control")
@@ -86,6 +87,36 @@ final class PhoneNavigationUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.4)).tap()
         back(in: app)
         XCTAssertTrue(note.existsOrWait(timeout: 5))
+    }
+
+    @MainActor func testFindClearsOnDoneAndNavigation() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "Phone navigation scenario")
+        continueAfterFailure = false
+        let title = "Find navigation"
+        let app = launchNote(title)
+        let field = app.textFields["Find in note"]
+        func openFind() {
+            app.navigationBars.buttons["Note actions"].tap()
+            let command = app.buttons["Find in note"]
+            XCTAssertTrue(command.existsOrWait(timeout: 5))
+            command.tap()
+            XCTAssertTrue(field.existsOrWait(timeout: 5))
+            XCTAssertNotEqual(field.value as? String, "previous")
+        }
+        openFind()
+        field.tap()
+        field.typeText("previous")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        openFind()
+        field.tap()
+        field.typeText("previous")
+        back(in: app)
+        let note = app.buttons[title]
+        XCTAssertTrue(note.existsOrWait(timeout: 5))
+        note.tap()
+        XCTAssertTrue(app.navigationBars.buttons["Note actions"].existsOrWait(timeout: 5))
+        openFind()
     }
 
     @MainActor private func launchNote(_ name: String) -> XCUIApplication {

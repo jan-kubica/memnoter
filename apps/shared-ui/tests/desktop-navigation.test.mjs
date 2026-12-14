@@ -157,8 +157,8 @@ test("the desktop header shows flashcard Review in Notes and hides it in Questio
     await resume.click();
     await header.getByRole("button", { name: "Finish", exact: true }).waitFor();
     const scroller = header.getByRole("navigation", { name: "Worksheet questions" });
-    const question = scroller.getByRole("button", { name: "Question 1: Linear equations", exact: true });
-    assert.equal(await question.innerText(), "1");
+    const question = scroller.getByRole("button", { name: "Question Linear equations", exact: true });
+    assert.equal(await question.innerText(), "Linear equations");
     await review.waitFor({ state: "hidden" });
     await header.getByRole("button", { name: "Questions", exact: true }).click();
     await resume.waitFor();

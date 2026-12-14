@@ -36,9 +36,14 @@ type Target =
 
 function ImageTile({ id, title, onClick }: { id: string; title: string; onClick: () => void }) {
   const image = useSyncedImageUrl("worksheet-reference-image", id);
-  return <Button variant="ghost" className="h-auto min-h-16 flex-col gap-1 p-2" onClick={onClick}>
-    {image.data ? <img src={image.data} alt="" className="h-16 w-full object-contain" /> : <FileImage />}
-    {title}
+  const [failed, setFailed] = useState(false);
+  return <Button variant="ghost" className="h-auto min-h-16 min-w-0 flex-col gap-1 p-2" onClick={onClick}>
+    {image.data && !failed
+      ? <img src={image.data} alt="" className="h-16 w-full object-contain" onError={() => setFailed(true)} />
+      : <span className="grid h-16 place-items-center whitespace-normal text-xs text-muted-foreground">
+          {failed || image.isError ? "Unavailable" : "Loading…"}
+        </span>}
+    <span className="max-w-full truncate">{title}</span>
   </Button>;
 }
 
@@ -64,22 +69,23 @@ function ReferenceImages({ source, onChoose }: { source: ImageSource; onChoose: 
 function NativeBesidePicker({ onChoose, onClose }: { onChoose: (target: Target) => void; onClose: () => void }) {
   const [search, setSearch] = useState("");
   const [source, setSource] = useState<ImageSource | null>(null);
-  const { data: modules = [], error: notesError } = useModules();
-  const { data: documents = [], error: filesError } = useDocuments();
+  const { data: modules = [], error: notesError, isPending: loadingNotes } = useModules();
+  const { data: documents = [], error: filesError, isPending: loadingFiles } = useDocuments();
   const query = search.trim().toLowerCase();
   const notes = modules.filter(module => (module.name || "Untitled note").toLowerCase().includes(query));
   const pdfs = documents.filter(doc => doc.kind === "pdf" && `${documentName(doc.name)} ${doc.moduleName}`.toLowerCase().includes(query));
 
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent className="gap-2 sm:max-w-md">
-      <DialogTitle className="pr-8">{source ? `Images in ${documentName(source.name)}` : "Open beside"}</DialogTitle>
+    <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-2 overflow-y-auto overscroll-contain sm:max-w-md">
+      <DialogTitle className="line-clamp-2 pr-8 [overflow-wrap:anywhere]">{source ? `Images in ${source.name}` : "Open beside"}</DialogTitle>
       {source ? <>
-        <Button variant="ghost" className="w-fit" onClick={() => setSource(null)}><ChevronLeft /> Back</Button>
+        <Button variant="ghost" className="min-h-11 w-fit" onClick={() => setSource(null)}><ChevronLeft /> Back</Button>
         <div className="max-h-[50dvh] overflow-auto"><ReferenceImages source={source} onChoose={onChoose} /></div>
       </> : <>
         <Input aria-label="Search notes and files" placeholder="Search notes and files" value={search} onChange={event => setSearch(event.target.value)} />
         <div className="max-h-[50dvh] overflow-auto overscroll-contain">
-          {(notesError || filesError) && <p role="alert" className="p-2">{(notesError ?? filesError)?.message}</p>}
+          {(notesError || filesError) && <p role="alert" className="p-2 text-sm text-destructive [overflow-wrap:anywhere]">{(notesError ?? filesError)?.message}</p>}
+          {(loadingNotes || loadingFiles) && <p role="status" className="p-2 text-sm text-muted-foreground">Loading notes and files…</p>}
           {notes.map(module => {
             const title = module.name || "Untitled note";
             return <div key={module.id} className="flex items-center gap-1">
@@ -90,7 +96,7 @@ function NativeBesidePicker({ onChoose, onClose }: { onChoose: (target: Target) 
           {pdfs.map(doc => <Button key={doc.id} variant="ghost" className="min-h-11 w-full justify-start" onClick={() => onChoose({ kind: "pdf", doc })}>
             <FileText /><span className="truncate">{documentName(doc.name)}</span><span className="ml-auto truncate text-xs text-muted-foreground">{doc.moduleName}</span>
           </Button>)}
-          {!notes.length && !pdfs.length && !(notesError || filesError) && <p className="p-2 text-muted-foreground">No matching notes or files</p>}
+          {!notes.length && !pdfs.length && !(loadingNotes || loadingFiles || notesError || filesError) && <p className="p-2 text-sm text-muted-foreground">No matching notes or files</p>}
         </div>
       </>}
     </DialogContent>
@@ -99,8 +105,13 @@ function NativeBesidePicker({ onChoose, onClose }: { onChoose: (target: Target) 
 
 function BesideImage({ id, title }: { id: string; title: string }) {
   const image = useSyncedImageUrl("worksheet-reference-image", id);
-  if (image.isError) return <p role="alert" className="p-4">Image unavailable on this device</p>;
-  return <ImagePreview src={image.data} alt={title} />;
+  const [failed, setFailed] = useState(false);
+  if (image.isPending || image.isFetching) return <p role="status" className="p-4 text-sm text-muted-foreground">Loading image…</p>;
+  if (image.isError || failed) return <div role="alert" className="flex flex-wrap items-center gap-2 p-4 text-sm text-destructive">
+    Image unavailable on this device.
+    <Button variant="ghost" className="min-h-11" onClick={() => { setFailed(false); void image.refetch(); }}>Retry</Button>
+  </div>;
+  return <div className="h-full" onErrorCapture={() => setFailed(true)}><ImagePreview src={image.data} alt={title} /></div>;
 }
 
 type BesideProps = { moduleId: string; attemptId: string; toolbar: HTMLElement | null; children: ReactNode };
@@ -132,7 +143,7 @@ function WorksheetReferenceNote({ moduleId, title, onBack }: { moduleId: string;
               <BreadcrumbPage>Notes</BreadcrumbPage>
             )}
           </BreadcrumbItem>
-          <NoteSectionBreadcrumbs editor={editor} sectionPath={sectionPath} />
+          <NoteSectionBreadcrumbs editor={editor} sectionPath={sectionPath} moduleName={title} />
         </FileBreadcrumbList>
       </Breadcrumb>
     </div>

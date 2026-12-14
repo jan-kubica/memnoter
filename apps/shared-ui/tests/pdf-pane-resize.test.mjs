@@ -230,7 +230,8 @@ for (const engine of [chromium, webkit]) test(`PDF navigation and find across pa
     if (engine === chromium) await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'Win32' }));
     await page.addInitScript(`(${installTestBridge.toString()})({ tauri: { invoke: async command => {
       if (command === 'get_content') return { state: [], updates: [], files: [] };
-      if (command === 'list_documents') return [{ kind: 'pdf', id: 'resize-pdf', moduleId: 'resize-module', moduleName: 'Resize', name: 'Resize.pdf', size: 1000, pageCount: 12, createdAt: 0, available: true }];
+      if (command === 'list_documents') return [{ kind: 'pdf', id: 'resize-pdf', moduleId: 'resize-module', moduleName: 'Resize', name: 'Resize.pdf', size: 1000, pageCount: null, createdAt: 0, available: true }];
+      if (command === 'set_document_page_count') { window.pageCountAttempted = true; throw new Error('Metadata unavailable'); }
       if (command === 'document_path') return '/resize.pdf';
       if (command === 'load_annotations') return { state: null, revision: 0, generation: 'find-test' };
       throw new Error(command);
@@ -239,6 +240,7 @@ for (const engine of [chromium, webkit]) test(`PDF navigation and find across pa
     await page.goto(`http://localhost:${server.httpServer.address().port}/tests/browser/pdf-pane-resize.html`);
     const files = page.getByRole('complementary', { name: 'Files', exact: true });
     await files.locator('.textLayer span').first().waitFor();
+    assert.equal(await page.evaluate(() => window.pageCountAttempted), true, 'a metadata failure leaves the PDF readable');
     assert.equal(await files.getByRole('button', { name: 'Close', exact: true }).count(), 0);
     await files.getByRole('button', { name: 'All files', exact: true }).click();
     await files.getByText('Resize', { exact: true }).waitFor();
@@ -257,13 +259,13 @@ for (const engine of [chromium, webkit]) test(`PDF navigation and find across pa
     const input = files.getByRole('textbox', { name: 'Find in PDF', exact: true });
     assert.equal(await page.getByRole('textbox', { name: 'Find', exact: true }).count(), 0, 'PDF shortcut must not open note find');
     await input.fill(' Second');
-    await files.getByRole('status').filter({ hasText: '1 / 12' }).waitFor();
+    await files.getByRole('status').filter({ hasText: 'Match 1 of 12' }).waitFor();
     await files.locator('[data-pdf-page="1"] [data-pdf-find-match="current"]').first().waitFor();
     await input.fill('first line ');
-    await files.getByRole('status').filter({ hasText: '1 / 12' }).waitFor();
+    await files.getByRole('status').filter({ hasText: 'Match 1 of 12' }).waitFor();
     await files.locator('[data-pdf-page="1"] [data-pdf-find-match="current"]').first().waitFor();
     await input.fill('first line');
-    await files.getByRole('status').filter({ hasText: '1 / 12' }).waitFor();
+    await files.getByRole('status').filter({ hasText: 'Match 1 of 12' }).waitFor();
     const at = async number => {
       const current = files.locator(`[data-pdf-page="${number}"] [data-pdf-find-match="current"]`);
       await current.waitFor();
@@ -272,7 +274,7 @@ for (const engine of [chromium, webkit]) test(`PDF navigation and find across pa
     assert.ok(await files.locator('canvas').count() < 12, 'search must keep page rendering virtualized');
     await at(1); await page.keyboard.press('Enter'); await at(2);
     await page.keyboard.press('ArrowDown'); await at(3);
-    await files.getByRole('status').filter({ hasText: '3 / 12' }).waitFor();
+    await files.getByRole('status').filter({ hasText: 'Match 3 of 12' }).waitFor();
     await page.keyboard.press('Shift+Enter'); await at(2);
     await page.keyboard.press('ArrowUp'); await at(1);
     await files.getByRole('button', { name: 'Previous PDF match', exact: true }).click(); await at(12);

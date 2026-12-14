@@ -345,8 +345,8 @@ test('WK host opens shared editors, publishes state and outline, and persists ed
         } else if (scenario === 'quote') {
           await scrollPage.emulateMedia({ reducedMotion: 'no-preference' });
           await scrollPage.evaluate(async moduleId => {
-            const { pendingPdfQuote } = await import('/src/lib/pending-pdf-quote.ts');
-            pendingPdfQuote.setState(() => ({ id: 'scroll-quote', moduleId, kind: 'text', status: 'draft',
+            const { pdfQuoteStore } = await import('/src/lib/pending-pdf-quote.ts');
+            pdfQuoteStore(moduleId).setState(() => ({ id: 'scroll-quote', moduleId, kind: 'text', status: 'draft',
               parts: [{ text: 'Inserted quote at the very end of the long note. '.repeat(5),
                 source: { documentId: 'source-pdf', name: 'Source.pdf', page: 1, region: { x: 0, y: 0, width: 1, height: 1 } } }] }));
           }, moduleId);
@@ -972,6 +972,13 @@ test('WK host opens shared editors, publishes state and outline, and persists ed
     assert.equal(result.unknown, false);
     // Exercise the public WK bridge against the real shared schema/commands.
     const state = () => page.evaluate(() => window.messages.filter(m => m.event === 'state').at(-1).payload);
+    // A hardware keyboard can leave a collapsed caret with no keyboard frame.
+    // The native formatting row needs a signal on focus and on dismissal.
+    await page.locator('.tiptap').click();
+    await page.waitForFunction(() => window.messages.findLast(m => m.event === 'state').payload.hasFocus === true);
+    assert.equal((await state()).hasSelection, false);
+    await page.locator('.tiptap').evaluate(element => element.blur());
+    await page.waitForFunction(() => window.messages.findLast(m => m.event === 'state').payload.hasFocus === false);
     await page.evaluate(() => window.memnoterEditor.focus());
     await page.waitForFunction(() => document.activeElement === document.querySelector('.tiptap'));
     for (let level = 1; level <= 6; level++) {

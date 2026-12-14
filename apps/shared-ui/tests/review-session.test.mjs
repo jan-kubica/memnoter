@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import { afterEach, test } from 'node:test';
+import { mockIPC, clearMocks } from '@tauri-apps/api/mocks';
+
+globalThis.window = { setTimeout, clearTimeout, addEventListener() {} };
+globalThis.localStorage = { getItem: () => null };
+const { ReviewSession } = await import('../src/lib/review-session.ts');
+const { queryClient } = await import('../src/lib/query-client.ts');
+
+afterEach(() => { queryClient.clear(); clearMocks(); });
+
+function card(id, kind = 'basic') {
+  return {
+    id, moduleId: 'a', kind, front: [], back: [], dueAt: Date.now() - 60_000,
+    stability: 0, stabilityFast: 0, difficulty: 0, scheduledDays: 0,
+    learningStep: 0, state: 0, scheduleStatus: 'new', lastReviewAt: null,
+    reps: 0, lapses: 0, fsrsModel: null,
+  };
+}
+
+function review(read) {
+  const writes = [];
+  mockIPC((_command, { command, args }) => {
+    if (command === 'due_cards') return read(args, writes);
+    if (command === 'review_card') writes.push(args);
+    return [];
+  });
+  return { session: new ReviewSession(), writes };
+}
+
+test('a failed scope switch hides the old answer and cannot grade it', async () => {
+  let failed = true;
+  const { session, writes } = review(({ moduleId }) => {
+    if (moduleId === 'b' && failed) throw new Error('failed to load B');
+    return [{ ...card(moduleId), moduleId }];
+  });
+  await session.load('a');
+  session.reveal();
+  assert.equal(session.getSnapshot().revealed, true);
+  const loading = session.load('b');
+  assert.equal(session.getSnapshot().card, undefined);
+  await loading;
+  const state = session.getSnapshot();
+  assert.match(state.error, /failed to load B/);
+  assert.equal(state.queue, null);
+  assert.equal(state.revealed, false);
+  await session.rate(3);
+  assert.deepEqual(writes, []);
+  failed = false;
+  await session.load('b');
+  assert.equal(session.getSnapshot().card.id, 'b');
+  assert.equal(session.getSnapshot().error, null);
+});
+
+test('unloaded images cannot be graded and skipping is local to review', async () => {
+  const { session, writes } = review(() => [card('image', 'occlusion'), card('text')]);
+  await session.load('a');
+  const image = session.getSnapshot().card;
+  session.reveal();
+  await session.rate(3);
+  assert.equal(session.getSnapshot().revealed, false);
+  session.skipImage();
+  assert.equal(session.getSnapshot().card.id, 'text');
+  assert.equal(session.getSnapshot().skipped, 1);
+  session.retrySkipped();
+  assert.equal(session.getSnapshot().card, image);
+  session.setImageReady(image, true);
+  session.reveal();
+  assert.equal(session.getSnapshot().revealed, true);
+  session.setImageReady(image, false);
+  await session.rate(3);
+  assert.deepEqual(writes, []);
+});
+
+test('a failed sibling read reloads the delayed reverse without grading twice', async () => {
+  const availableAt = new Date().setHours(24, 0, 0, 0);
+  const { session, writes } = review(({ now }, grades) => {
+    if (now === Number.MAX_SAFE_INTEGER) throw new Error('lookup failed');
+    if (grades.length) return [{ ...card('id:reverse'), availableAt }];
+    return [card('id'), card('id:reverse')];
+  });
+  await session.load('a');
+  session.reveal();
+  await session.rate(4);
+  const state = session.getSnapshot();
+  assert.equal(state.nextDueAt, availableAt);
+  assert.equal(state.card, undefined);
+  assert.equal(state.canUndo, true);
+  assert.equal(state.reviewed, 1);
+  assert.equal(writes.length, 1);
+});

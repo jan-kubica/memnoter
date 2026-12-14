@@ -1,5 +1,5 @@
-import { useEffect, useState, type RefObject } from "react";
-import { Download, Keyboard, Mail, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { Download, Keyboard, LifeBuoy, Mail, Sparkles } from "lucide-react";
 import { feedbackEmail } from "@/components/beta-notice";
 import { IconTooltip } from "@/components/icon-tooltip";
 import { ShortcutList } from "@/components/shortcut-list";
@@ -61,7 +61,7 @@ export function SidebarHelp({ triggerRef, version, hasUpdate, onMenuOpen, onShow
         <DropdownMenuTrigger render={<Button ref={triggerRef} variant="ghost" size="icon-sm"
           className="relative text-muted-foreground" aria-label="Help"
           aria-description={hasUpdate ? "New release available in What's new" : undefined} />}>
-          <span aria-hidden="true" className="text-base leading-none font-semibold">?</span>
+          <LifeBuoy aria-hidden="true" />
           {hasUpdate && <span aria-hidden="true" className="absolute top-1 right-1 size-1.5 rounded-full bg-sidebar-primary" />}
         </DropdownMenuTrigger>
       </IconTooltip>
@@ -90,6 +90,7 @@ export function ShortcutsDialog({ open, onOpenChange, helpTrigger }: {
   onOpenChange: (open: boolean) => void;
   helpTrigger: RefObject<HTMLButtonElement | null>;
 }) {
+  const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // Shift can be required to type this character, depending on the layout.
@@ -103,9 +104,9 @@ export function ShortcutsDialog({ open, onOpenChange, helpTrigger }: {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      <DialogContent initialFocus={title} className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
         finalFocus={() => helpTrigger.current?.getClientRects().length ? helpTrigger.current : true}>
-        <DialogHeader><DialogTitle>Keyboard shortcuts</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle ref={title} tabIndex={-1} className="outline-none">Keyboard shortcuts</DialogTitle></DialogHeader>
         <ShortcutList />
       </DialogContent>
     </Dialog>

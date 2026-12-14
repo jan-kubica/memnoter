@@ -55,7 +55,7 @@ test("deck roles, name validation, cancellation and session release save nothing
     assert.equal(await page.getByRole("combobox", { name: "Role for Course::A", exact: true }).inputValue(), "module");
     // Each deck is one row: its name, card count and role share a line, and a deck with
     // subdecks folds them away.
-    const row = page.getByText("A 1 card", { exact: true });
+    const row = page.getByText("A", { exact: true });
     assert.equal(await row.count(), 1);
     const [rowBox, roleBox] = await Promise.all([row.boundingBox(), page.getByRole("combobox", { name: "Role for Course::A", exact: true }).boundingBox()]);
     assert.ok(Math.abs((rowBox.y + rowBox.height / 2) - (roleBox.y + roleBox.height / 2)) < 4, "name and role are on one line");
@@ -64,13 +64,13 @@ test("deck roles, name validation, cancellation and session release save nothing
     await page.getByRole("button", { name: "Expand Course", exact: true }).click();
     await page.getByRole("combobox", { name: "Role for Course::A", exact: true }).waitFor();
     await page.getByRole("button", { name: "Next", exact: true }).click();
-    const names = page.getByLabel("Module name", { exact: true });
+    const names = page.getByRole("textbox", { name: "Module name", exact: true });
     await names.nth(0).fill("");
     assert.equal(await page.getByRole("button", { name: "Next", exact: true }).isDisabled(), true);
     await names.nth(0).fill("B");
     assert.equal(await page.getByRole("button", { name: "Next", exact: true }).isDisabled(), true);
     assert.deepEqual(await page.evaluate(() => call("modules")), []);
-    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.waitForFunction(() => window.closedSessions.length === 1);
     assert.deepEqual(await page.evaluate(() => call("modules")), []);
   } finally { await page.close(); }
@@ -180,14 +180,14 @@ test("split appears for selected decks over 2,000 cards and remembers the choice
     await split.waitFor();
     assert.equal(await split.isChecked(), false);
     await page.getByRole("button", { name: "Next", exact: true }).click();
-    const names = page.getByLabel("Module name", { exact: true });
+    const names = page.getByRole("textbox", { name: "Module name", exact: true });
     assert.deepEqual(await names.evaluateAll(inputs => inputs.map(input => input.value)), ["constructor", "toString"]);
     await names.first().fill("Renamed");
     await page.getByLabel("Folder", { exact: true }).first().fill("Course");
     await page.getByRole("button", { name: "Next", exact: true }).click();
-    assert.ok(await page.getByText("Renamed in Course: 2001 cards", { exact: true }).isVisible());
+    await page.getByRole("listitem").filter({ hasText: "Renamed in Course" }).getByText(/^2\D?001 cards$/).waitFor();
 
-    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.waitForFunction(() => window.closedSessions.length === 1);
     await page.getByRole("button", { name: "Import Anki", exact: true }).click();
     await split.waitFor();

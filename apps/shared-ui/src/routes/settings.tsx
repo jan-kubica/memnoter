@@ -70,7 +70,7 @@ function ImageAdaptationSettings({ enabled }: { enabled: boolean }) {
       </div>
       {enabled && (
         <div className="flex flex-col items-start gap-1">
-          <Button id={action.id} type="button" variant="outline" size="sm" disabled={pending}
+          <Button id={action.id} type="button" variant="outline" size="sm" className="h-auto min-h-7 max-w-full whitespace-normal" disabled={pending}
             aria-busy={pending} aria-describedby={`${action.id}-scope`} onClick={() => adapt.mutate()}>
             {pending ? "Adapting images…" : action.label}
           </Button>
@@ -105,7 +105,7 @@ function Settings() {
   const matches = index ? settingsSections.flatMap(section => {
     const match = (value: string) => terms.every(term => value.toLocaleLowerCase().includes(term));
     if (match(section.label)) return [{ ...section, entries: index[section.id], matchSection: true }];
-    const entries = index[section.id].filter(item => match(`${section.label} ${item.label} ${item.description ?? ""}`));
+    const entries = index[section.id].filter(item => match(`${section.label} ${item.label} ${item.description ?? ""} ${item.keywords ?? ""}`));
     return entries.length ? [{ ...section, entries, matchSection: false }] : [];
   }) : [];
 
@@ -126,10 +126,10 @@ function Settings() {
   }, [activeSection, target]);
 
   return (
-    <div className="@container mx-auto h-full w-full max-w-3xl px-4">
-      <div className="grid items-start gap-6 @min-[36rem]:h-full @min-[36rem]:grid-cols-[11rem_minmax(0,1fr)] @min-[36rem]:grid-rows-[minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-2">
-          <div className="relative w-full max-w-44">
+    <div className="@container mx-auto h-full w-full max-w-3xl sm:px-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @min-[36rem]:h-full @min-[36rem]:grid-cols-[11rem_minmax(0,1fr)] @min-[36rem]:grid-rows-[minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-2 @min-[36rem]:-m-1 @min-[36rem]:max-h-full @min-[36rem]:overflow-y-auto @min-[36rem]:p-1">
+          <div className="relative w-full @min-[36rem]:max-w-44">
             <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-2 size-4 text-muted-foreground" />
             <Input type="search" aria-label="Search settings" placeholder="Search settings" value={query}
               onChange={event => {
@@ -146,10 +146,10 @@ function Settings() {
                 id={`settings-nav-${id}`}
                 type="button"
                 size="sm"
-                variant={activeSection === id ? "pressed" : "ghost"}
-                aria-current={activeSection === id ? "true" : undefined}
+                variant={!searching && activeSection === id ? "pressed" : "ghost"}
+                aria-current={!searching && activeSection === id ? "true" : undefined}
                 aria-controls={`settings-section-${id}`}
-                className="justify-start"
+                className="justify-start aria-current:bg-accent aria-current:text-link"
                 onClick={() => selectSection(id)}
               >
                 {label}
@@ -157,13 +157,13 @@ function Settings() {
             ))}
           </nav>
         </div>
-        <div ref={contentPane} className="min-w-0 pb-16 @min-[36rem]:h-full @min-[36rem]:overflow-y-auto @min-[36rem]:overscroll-contain @min-[36rem]:[scrollbar-gutter:stable]">
+        <div ref={contentPane} className="@container flex min-w-0 flex-col gap-8 pb-16 [overflow-wrap:anywhere] [&>section]:shrink-0 @min-[36rem]:h-full @min-[36rem]:overflow-y-auto @min-[36rem]:overscroll-contain @min-[36rem]:[scrollbar-gutter:stable]">
           {searching && matches.length === 0 && <p role="status" className="text-sm text-muted-foreground">No settings match “{query.trim()}”.</p>}
           <section id="settings-section-sync-backups" aria-labelledby="settings-nav-sync-backups" tabIndex={-1} hidden={!showSection("sync-backups")}>
             {searchHeading("sync-backups")}
             <div className="flex flex-col gap-8">
               <div hidden={!showSetting(settingsCopy.sync, settingsCopy.mainSync)}>{secondary ? (
-                <Button id={settingsCopy.mainSync.id} variant="outline" className="h-auto min-h-8 self-start whitespace-normal" onClick={() => {
+                <Button id={settingsCopy.mainSync.id} variant="outline" size="sm" className="h-auto min-h-7 max-w-full self-start whitespace-normal" onClick={() => {
                   void call("show_main_settings").catch(error => toast.error(error.message));
                 }}>
                   {settingsCopy.mainSync.label}

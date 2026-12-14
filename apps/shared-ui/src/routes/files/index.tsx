@@ -31,7 +31,7 @@ function FilesView({ moduleId }: { moduleId?: string }) {
     writeFilesPreview(moduleId, id);
   }, [moduleId]);
   const [paneWidth, setPaneWidth] = useState(() => parsePdfPane(null).width);
-  const active = docs?.find(doc => doc.id === activeId);
+  const active = docs?.find(doc => doc.id === activeId && (!moduleId || doc.moduleId === moduleId));
   useEffect(() => {
     if (activeId && isSuccess && !isFetching && !active) setPreview(null);
   }, [activeId, active, isSuccess, isFetching, setPreview]);
@@ -58,7 +58,7 @@ function FilesView({ moduleId }: { moduleId?: string }) {
         }}
         alternateOpen={{ label: "Open full screen", run: doc => openFullscreen(doc.id) }}
         listClassName="app-scroll-container min-h-0 flex-1 select-auto overflow-y-auto overscroll-contain"
-        renderModuleHeading={(scope, title, className) => <Link to="/files" search={{ module: scope }} className={className}>{title}</Link>}
+        renderModuleHeading={(scope, title, className) => <Link to="/files" search={{ module: scope }} title={title} className={className}>{title}</Link>}
         renderActions={button => toolbar && createPortal(button, toolbar)} />
     </div>
     {preview && (IS_MAC

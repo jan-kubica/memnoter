@@ -132,6 +132,7 @@ main.home { flex: 1; }
 }
 .download .button { height: auto; min-height: 48px; padding-block: 9px; font-size: .9375rem; }
 .download svg { flex: none; }
+.availability { margin: 0; color: var(--muted); font-size: .875rem; }
 .other-downloads {
   color: var(--muted);
   font-size: .875rem;

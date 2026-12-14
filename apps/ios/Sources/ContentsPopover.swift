@@ -61,6 +61,10 @@ struct ContentsSheet: View {
     }
 }
 
+private extension Heading {
+    var contentsTitle: String { number.map { "\($0) \(text)" } ?? text }
+}
+
 private struct ContentsBrowser: View {
     let session: WebSession
     let moduleName: String
@@ -120,7 +124,7 @@ private struct ContentsBrowser: View {
                 ContentUnavailableView(query.isEmpty ? "No headings" : "No matching sections", systemImage: "text.alignleft", description: Text(query.isEmpty ? "Add headings to navigate this note." : "Try a different section title."))
             }
         }
-        .navigationTitle(parent?.text ?? "Contents")
+        .navigationTitle(parent?.contentsTitle ?? "Contents")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search, prompt: "Find a section")
         .toolbar {
@@ -146,7 +150,7 @@ private struct ContentsBrowser: View {
     private func row(_ heading: Heading, tree: ContentsHierarchy, query: String) -> some View {
         let hasChildren = !(tree.children[heading.id] ?? []).isEmpty
         let current = tree.containsReadingSection(heading, current: session.currentHeadingId)
-        let trail = tree.ancestors(of: heading.id).map(\.text)
+        let trail = tree.ancestors(of: heading.id).map(\.contentsTitle)
         return HStack(spacing: 8) {
             Button {
                 if hasChildren {
@@ -166,8 +170,8 @@ private struct ContentsBrowser: View {
                             .foregroundStyle(current ? AnyShapeStyle(Color("BrandAccent")) : AnyShapeStyle(.primary))
                     }
                     if !query.isEmpty && !trail.isEmpty {
-                        Text(trail.joined(separator: " › "))
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(trail.joined(separator: " / "))
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

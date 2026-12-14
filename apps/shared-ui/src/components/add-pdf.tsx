@@ -1,11 +1,13 @@
+import { FolderInput } from "lucide-react";
 import { markNewLatexDocument } from "@/lib/latex/new-document";
 import { blankProject, importProject, packProject } from "@/lib/latex/archive";
+import { droppedDocumentGroups, droppedDocuments, requiresModule } from "@/lib/document-drop";
 import { documentKinds } from "@/lib/document-kinds";
 import blankPresentationUrl from "@/assets/blank.pptx?url";
 import blankDocumentUrl from "@/assets/blank.docx?url&inline";
 import { documentName } from "@/lib/pdf-state";
 import { MiddleTruncate } from "./middle-truncate";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { registerCommand, useCommand } from "@/lib/commands";
@@ -21,11 +23,20 @@ export const DROP_PDFS_EVENT = "memnoter:drop-pdfs";
 export function dropPdfs(files: File[], moduleId?: string | null) {
   window.dispatchEvent(new CustomEvent(DROP_PDFS_EVENT, { detail: { files, moduleId } }));
 }
+export function receiveDocumentDrop(event: DragEvent, moduleId?: string | null) {
+  if (!event.dataTransfer.files.length) return;
+  event.preventDefault();
+  event.stopPropagation();
+  void droppedDocuments(event.dataTransfer).then(files => {
+    if (files.length) dropPdfs(files, moduleId);
+    else toast.error("The dropped folder contains no files to import.");
+  }).catch(error => toast.error(String(error)));
+}
 export const addFilesLabel = "Add files…";
 export const newDocumentLabels = {
-  docx: "New Word document",
-  pptx: "New PowerPoint presentation",
-  latex: "New LaTeX document",
+  docx: `New ${documentKinds.docx.subject}`,
+  pptx: `New ${documentKinds.pptx.subject}`,
+  latex: `New ${documentKinds.latex.subject}`,
 };
 
 const PICK_PDFS_EVENT = "memnoter:pick-pdfs";
@@ -46,7 +57,7 @@ export function AddPdf() {
   const navigate = useNavigate();
   const location = useRouterState({ select: state => state.location });
   const matches = useRouterState({ select: state => state.matches });
-  const { data: modules = [] } = useModules();
+  const { data: modules = [], isPending, error, refetch } = useModules();
   const client = useQueryClient();
   const { data: documents = [] } = useDocuments();
   useEffect(() => {
@@ -62,8 +73,10 @@ export function AddPdf() {
   const moduleId = "module" in location.search && typeof location.search.module === "string" ? location.search.module
     : match && "moduleId" in match.params ? String(match.params.moduleId) : readerModule;
   async function add(target: string | null, files: File[], create?: "docx" | "latex" | "pptx") {
-    // Unassigned files can only be PDFs; other kinds need a module.
-    if (target === null) files = files.filter(file => /\.pdf$/i.test(file.name));
+    if (target === null && requiresModule(files)) {
+      setPending({ files });
+      return;
+    }
     setBusy(true);
     try {
       async function store(name: string, bytes: Uint8Array) {
@@ -95,11 +108,17 @@ export function AddPdf() {
         client.setQueriesData<DocumentRecord[]>({ queryKey: documentsKey, predicate: query => query.queryKey.length === 1 || query.queryKey[1] === target }, records => records ? [...records.filter(record => record.id !== doc.id), doc] : [doc]);
         await navigate({ to: "/files/$documentId", params: { documentId: doc.id } });
       } else if (files.length) {
-        const projectFiles = files.some(file => /\.(tex|zip)$/i.test(file.name) || file.webkitRelativePath);
-        const imports = projectFiles ? [new File([await packProject(await importProject(files))], files[0].name.replace(/\.(zip|tex)$/i, "") + ".tex")] : files;
-        for (const file of imports) {
-          try { await store(file.name, new Uint8Array(await file.arrayBuffer())); }
-          catch (error) { toast.error(String(error instanceof Error ? error.message : error)); }
+        for (const group of droppedDocumentGroups(files)) {
+          const file = group.files[0];
+          try {
+            if (group.project) {
+              const project = await importProject(group.files);
+              const title = file.webkitRelativePath?.split("/")[0] ||
+                (/\.zip$/i.test(file.name) ? file.name : project.mainFile);
+              const bytes = await packProject(project);
+              await store(title.replace(/\.(zip|tex)$/i, "") + ".tex", new Uint8Array(bytes));
+            } else await store(file.name, new Uint8Array(await file.arrayBuffer()));
+          } catch (error) { toast.error(`${file.name}: ${error instanceof Error ? error.message : error}`); }
         }
       } else {
         for (const result of await pickDocuments({ moduleId: target })) {
@@ -152,11 +171,26 @@ export function AddPdf() {
     window.addEventListener(DROP_PDFS_EVENT, receive);
     return () => window.removeEventListener(DROP_PDFS_EVENT, receive);
   }, [client]);
+  const moduleRequired = !!pending && (!!pending.create || requiresModule(pending.files));
   return <>
     <Dialog open={pending !== null} onOpenChange={open => { if (!open && !busy) setPending(null); }}>
-      <DialogContent><DialogHeader><DialogTitle>{pending?.create ? "New document in a module" : "Choose a destination for the files"}</DialogTitle></DialogHeader>
-        <div className="grid gap-1">{!pending?.create && <Button variant="ghost" disabled={busy} onClick={() => void add(null, pending?.files ?? [])}>Unassigned</Button>}{modules.map(module => <Button key={module.id} variant="ghost" disabled={busy} onClick={() => void add(module.id, pending?.files ?? [], pending?.create)}><MiddleTruncate text={module.name} /></Button>)}</div>
-        {pending?.create && !modules.length && <p className="text-sm text-muted-foreground">Create a module first.</p>}
+      <DialogContent showCloseButton={!busy}><DialogHeader><DialogTitle className="leading-snug">{pending?.create ? newDocumentLabels[pending.create] : "Choose a destination for the files"}</DialogTitle></DialogHeader>
+        {moduleRequired && !pending?.create && <p className="text-sm text-muted-foreground">Unassigned accepts PDFs only.</p>}
+        {(!moduleRequired || modules.length > 0) && <div className="grid max-h-[50dvh] grid-cols-1 overflow-y-auto overscroll-contain">
+          {!moduleRequired && <Button variant="ghost" className="min-w-0 justify-start" disabled={busy} onClick={() => void add(null, pending?.files ?? [])}>
+            <FolderInput className="text-muted-foreground" />Unassigned
+          </Button>}
+          {modules.map(module => <Button key={module.id} variant="ghost" className="min-w-0 justify-start" disabled={busy}
+            onClick={() => void add(module.id, pending?.files ?? [], pending?.create)}>
+            <FolderInput className="text-muted-foreground" /><MiddleTruncate text={module.name || "Untitled module"} />
+          </Button>)}
+        </div>}
+        {isPending && <p role="status" className="text-sm text-muted-foreground">Loading modules…</p>}
+        {error && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+          Could not load modules.
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => void refetch()}>Retry</Button>
+        </div>}
+        {moduleRequired && !modules.length && !isPending && !error && <p className="text-sm text-muted-foreground">Create a module first.</p>}
       </DialogContent>
     </Dialog>
   </>;

@@ -2,7 +2,7 @@ import { groupCardActions, insertItemHint } from "./insert-menu";
 import { ToolButton } from "./ui/tool-button";
 import { surfaceClass } from "./ui/surface";
 import { action, formatKeys } from "@/lib/shortcuts";
-import { isImageNode } from "../lib/cards.ts";
+import { selectionContainsImage } from "../lib/editor-input.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { posToDOMRect, type Command } from "@tiptap/core";
@@ -97,16 +97,19 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false, not
     if (!editor) return;
     const dom = editor.view.dom;
     const focusToolbar = (event: KeyboardEvent) => {
-      const trigger = compact ? menu.current?.querySelector<HTMLButtonElement>("button:not(:disabled)") : blockTypeTrigger.current;
-      // Tab is reserved for indentation inside the editor.
-      if (event.altKey && event.key === "F10" && trigger?.checkVisibility({ visibilityProperty: true })) {
+      if (!event.altKey || event.key !== "F10") return;
+      // Cells and formulas have their own toolbar without a block picker.
+      const trigger = blockTypeTrigger.current ?? Array.from(menu.current?.querySelectorAll<HTMLButtonElement>(
+        'button:not(:disabled, [aria-disabled="true"])',
+      ) ?? []).find(button => button.checkVisibility({ visibilityProperty: true }));
+      if (trigger?.checkVisibility({ visibilityProperty: true })) {
         event.preventDefault();
         trigger.focus({ preventScroll: true });
       }
     };
     dom.addEventListener("keydown", focusToolbar);
     return () => dom.removeEventListener("keydown", focusToolbar);
-  }, [editor, compact]);
+  }, [editor]);
   const [menuContainer] = useState(() => document.createElement("div"));
   useEffect(() => {
     // TipTap uses the menu parent's containment to decide whether focus left it.
@@ -282,12 +285,7 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false, not
         if (!(selection instanceof TextSelection) || selection.empty) return false;
         if (!state.doc.textBetween(from, to).trim()) return false;
 
-        let containsImage = false;
-        state.doc.nodesBetween(from, to, (node) => {
-          if (isImageNode(node)) containsImage = true;
-          return !containsImage;
-        });
-        if (containsImage) return false;
+        if (selectionContainsImage(selection)) return false;
         const { $from, $to } = selection;
         // A selection in one formula offers only to make it a cloze.
         if ($from.sameParent($to) && $from.parent.type.name === "mathBlock") return flashcards;
@@ -298,7 +296,7 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false, not
         }
         return true;
       }}
-      className={`${surfaceClass} z-40 flex max-w-[calc(100vw-1rem)] flex-wrap items-center gap-x-2 gap-y-0.5 p-1 ${active.inTable ? "table-selection-toolbar" : ""}`}
+      className={`${surfaceClass} z-40 flex max-w-[calc(100vw-1rem)] flex-wrap items-center gap-x-2 gap-y-0.5 px-1 ${notesShortcuts ? "py-0.5" : "py-1"} ${active.inTable ? "table-selection-toolbar" : ""}`}
       // Keep the editor selection while clicking menu buttons.
       onMouseDown={(event) => event.preventDefault()}
       onContextMenu={event => {
@@ -450,9 +448,9 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false, not
         </MarkButton>}
       </div>
       {flashcards && <span aria-hidden="true" className="h-4 w-px bg-border" />}
-      {flashcards && <div role="group" aria-label="Flashcards" className="flex items-center gap-0.5">
+      {flashcards && <div role="group" aria-label="Flashcards" className="flex min-w-0 flex-wrap items-center gap-0.5">
         {clozeButton}
-        {groupCardActions.filter(item => active.groupActions.includes(item.title)).map(item => <button key={item.title} type="button" className="rounded-md px-2 py-1 text-xs hover:bg-accent" title={notesShortcuts ? `${item.hint} (${insertItemHint(item, true)})` : item.hint} onClick={() => item.run(editor, editor.state.selection, { insertImages: () => {} })}>{item.title}</button>)}
+        {groupCardActions.filter(item => active.groupActions.includes(item.title)).map(item => <button key={item.title} type="button" className="max-w-full truncate rounded-md px-2 py-1 text-xs hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground" title={notesShortcuts ? `${item.hint} (${insertItemHint(item, true)})` : item.hint} onClick={() => item.run(editor, editor.state.selection, { insertImages: () => {} })}>{item.title}</button>)}
         {!compact && active.canJoinClozes && (
           <MarkButton
             label="Join clozes"

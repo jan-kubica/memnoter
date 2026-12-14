@@ -74,7 +74,7 @@ test('Word pages preserve colours, fit and print all pages; review changes persi
     await page.locator('.word-editor').evaluate(element => { element.style.width = '420px'; element.style.flex = 'none'; }); await page.waitForTimeout(400);
     const fits = () => page.locator('.layout-page').first().evaluate(element => { const p = element.getBoundingClientRect(); const host = element.closest('.word-editor').getBoundingClientRect(); return p.left >= host.left && p.right <= host.right; });
     assert.equal(await fits(), true, 'whole page fits in a 420px pane');
-    await page.getByRole('button', { name: 'More', exact: true }).click(); await page.getByRole('menuitem', { name: 'Actual size', exact: true }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click(); await page.getByRole('menuitem', { name: /^Actual size(?: |$)/ }).click();
     await page.locator('.word-editor').evaluate(element => { element.style.width = '500px'; }); await page.waitForTimeout(300);
     assert.equal(await fits(), false, 'manual zoom sticks after resizing');
     await page.getByRole('button', { name: 'More', exact: true }).click(); await page.getByRole('menuitem', { name: 'Fit width', exact: true }).click(); await page.waitForTimeout(300);
@@ -202,7 +202,12 @@ test('Word pages preserve colours, fit and print all pages; review changes persi
     await page.mouse.up();
     await page.waitForTimeout(500);
     assert.ok(Math.abs((await pane.boundingBox()).width - 420) < 8);
-    const paneZoom = Number((await pane.getByLabel('Zoom level', {exact:true}).innerText()).replace('%',''));
+    // Narrow panes put zoom in the portalled More menu.
+    await pane.getByRole('button', {name:'More', exact:true}).click();
+    const zoomMenu = page.getByRole('menu').filter({ has: page.getByLabel('Zoom level', {exact:true}) });
+    const paneZoom = Number((await zoomMenu.getByLabel('Zoom level', {exact:true}).innerText()).replace('%',''));
+    await page.keyboard.press('Escape');
+    await zoomMenu.waitFor({state:'detached'});
     assert.ok(paneZoom >= 60 && paneZoom <= 67,'pane fits text rather than empty page margins');
     await page.waitForFunction(()=>{const root=document.querySelector('.word-editor [data-folio-scroll]');return root && root.scrollWidth>root.clientWidth && root.scrollLeft>0;});
     await pane.locator('[data-folio-scroll]').first().evaluate(root=>{root.scrollTop=0;root.dispatchEvent(new Event('scroll'));});

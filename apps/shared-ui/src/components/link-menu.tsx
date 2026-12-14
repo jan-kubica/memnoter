@@ -38,7 +38,7 @@ export function LinkMenu({ editor }: { editor: Editor | null }) {
     editor.view.dispatch(editor.state.tr.setMeta(LINK_MENU_KEY, "updatePosition"));
   }, [editor, editing, href]);
 
-  if (!editor || !state) return null;
+  if (!editor || editor.isDestroyed || !state) return null;
 
   const close = () => {
     // Focus brings back the selection's bubble menu, if it has one.
@@ -87,13 +87,19 @@ export function LinkMenu({ editor }: { editor: Editor | null }) {
       editor={editor}
       pluginKey={LINK_MENU_KEY}
       updateDelay={0}
-      options={{ placement: "bottom", offset: 8, flip: true, shift: true }}
+      options={{
+        placement: "bottom", offset: 8, flip: true, shift: { padding: 8 },
+        scrollTarget: editor.view.dom.closest<HTMLElement>(".app-scroll-container") ?? window,
+        size: { padding: 8, apply({ availableWidth, elements }) {
+          elements.floating.style.maxWidth = `${Math.max(0, availableWidth)}px`;
+        } },
+      }}
       shouldShow={({ editor, view, state }) => {
         if (!editor.isEditable) return false;
         if (isLinkEditorOpen(state)) return true;
         return view.hasFocus() && state.selection.empty && editor.isActive("link");
       }}
-      className={`${surfaceClass} z-40 flex items-center gap-0.5 p-1`}
+      className={`${surfaceClass} z-40 flex max-w-[calc(100vw-1rem)] items-center gap-0.5 p-1 [&>*]:min-w-0`}
     >
       {state.editing ? (
         <LinkField
@@ -143,6 +149,12 @@ export function LinkField({
     <form
       ref={form}
       className="flex items-center gap-0.5"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        onCancel();
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         onApply(value);
@@ -158,19 +170,13 @@ export function LinkField({
       <input
         ref={input}
         aria-label="Link URL"
-        className="h-7 w-60 min-w-0 rounded-md bg-muted px-2 text-sm outline-none placeholder:text-muted-foreground dark:bg-muted"
+        className="h-7 w-60 min-w-0 pointer-coarse:h-11 pointer-coarse:text-base rounded-md bg-muted px-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:inset-ring-2 focus-visible:inset-ring-ring"
         placeholder="Paste or type a link"
         value={value}
         spellCheck={false}
         autoCapitalize="off"
         autoCorrect="off"
         onChange={(event) => setValue(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            onCancel();
-          }
-        }}
       />
       <IconButton label="Apply link" hint="Enter" type="submit">
         <Check />
@@ -197,12 +203,12 @@ function IconButton({
   onClick?: () => void;
   children: ReactNode;
 }) {
-  return (<ToolButton label={label} hint={hint} type={type} onClick={onClick}>{children}</ToolButton>);
+  return (<ToolButton className="pointer-coarse:size-11" label={label} hint={hint} type={type} onClick={onClick}>{children}</ToolButton>);
 }
 
 export function LinkPreview({ href, onEdit, onRemove, onOpen = openLink }: { href: string; onEdit: () => void; onRemove: () => void; onOpen?: (href: string) => void }) {
   return <div className="flex items-center gap-0.5" onMouseDown={event => event.preventDefault()}>
-    <span className="max-w-60 truncate px-1.5 text-xs text-muted-foreground">{href}</span>
+    <span title={href} className="min-w-0 max-w-60 truncate px-1.5 text-xs text-muted-foreground">{href}</span>
     <IconButton label="Open link" hint={formatKeys(action("link.open").keys)} onClick={() => onOpen(href)}><ExternalLink /></IconButton>
     <IconButton label="Edit link" hint={formatKeys(action("link.edit").keys)} onClick={onEdit}><Pencil /></IconButton>
     <IconButton label="Remove link" onClick={onRemove}><Unlink /></IconButton>

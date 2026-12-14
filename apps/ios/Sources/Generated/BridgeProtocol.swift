@@ -36,6 +36,7 @@ enum ExecCommand: String, Codable {
     case deleteRow = "deleteRow"
     case deleteColumn = "deleteColumn"
     case toggleHeaderRow = "toggleHeaderRow"
+    case alignTable = "alignTable"
     case mergeCells = "mergeCells"
     case splitCell = "splitCell"
     case deleteTable = "deleteTable"
@@ -132,6 +133,7 @@ enum EditorApiMethod: String, Codable {
     case focus = "focus"
 }
 enum ReviewApiMethod: String, Codable {
+    case fileArrived = "fileArrived"
     case load = "load"
     case reveal = "reveal"
     case showNow = "showNow"
@@ -164,12 +166,15 @@ struct EditorState: Codable {
     var focusedSectionId: String? = nil
     var headingId: String? = nil
     var highlightColor: String? = nil
+    var linkHref: String? = nil
     var marks: [String] = []
     var blockType: String = "paragraph"
     var headingLevel: Int? = nil
     var bulletList: Bool = false
     var orderedList: Bool = false
     var blockquote: Bool = false
+    var tableAlignment: String = ""
+    var canAlignTable: Bool = false
     var inTable: Bool = false
     var canMergeCells: Bool = false
     var canSplitCell: Bool = false
@@ -198,6 +203,7 @@ struct EditorState: Codable {
     var canUndo: Bool = false
     var canRedo: Bool = false
     var hasSelection: Bool = false
+    var hasFocus: Bool = false
     var editable: Bool = false
     var suppressKeyboard: Bool = false
 }
@@ -217,6 +223,7 @@ struct ReviewState: Codable {
     var revealed: Bool = false
     var busy: Bool = false
     var hasCard: Bool = false
+    var cardReady: Bool = false
     var canShowNow: Bool = false
     var loading: Bool = false
     var reviewed: Int = 0
@@ -234,6 +241,7 @@ struct PdfReaderState: Codable, Equatable {
     var title: String = ""
     var fullscreen: Bool = false
     var files: [PdfReaderFile] = []
+    var supportsReaderTools: Bool = false
     var page: Int = 0
     var pageCount: Int = 0
     var zoom: Int = 0

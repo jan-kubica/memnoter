@@ -506,6 +506,44 @@ describe("images", () => {
 });
 
 describe("vault protocol", () => {
+  it("resumes at every frame boundary when snapshots share a sequence with a log entry", async () => {
+    const { token } = await signIn("snapshot-reconnect@example.com");
+    const writer = await rawSocket(token);
+    writer.send({ t: "hello", cursor: 0, v: PROTOCOL_VERSION });
+    await waitFor(() => writer.received.some(m => m.t === "ready"));
+    const docs = ["first", "a", "b", "c", "log"];
+    writer.send({ t: "push", id: 1, entries: docs.map(doc => ({ doc, data: "AA==" })) });
+    await waitFor(() => writer.received.some(m => m.t === "ack"));
+    const ack = writer.received.find(m => m.t === "ack")!;
+    // Two snapshots individually exceed the frame target. A smaller one
+    // exercises a shared sequence with multiple rows in the same frame.
+    const large = toBase64(new Uint8Array(410_000));
+    for (const doc of ["a", "b", "c"]) {
+      writer.send({ t: "compact", doc, upTo: ack.seq, data: doc === "a" ? "AQ==" : large });
+    }
+    writer.send({ t: "hello", cursor: ack.seq, v: PROTOCOL_VERSION });
+    await waitFor(() => writer.received.filter(m => m.t === "ready").length === 2);
+    writer.ws.close();
+
+    async function replay(cursor: number) {
+      const reader = await rawSocket(token);
+      reader.send({ t: "hello", cursor, v: PROTOCOL_VERSION });
+      await waitFor(() => reader.received.some(m => m.t === "ready"));
+      reader.ws.close();
+      return reader.received.filter(m => m.t === "entries").map(m => m.entries);
+    }
+    const frames = await replay(0);
+    expect(frames.length).toBeGreaterThanOrEqual(2);
+    for (let i = 1; i <= frames.length; i++) {
+      const prefix = frames.slice(0, i).flat();
+      const cursor = Math.max(...prefix.map(e => e.seq));
+      const remaining = await replay(cursor);
+      const seen = new Set([...prefix, ...remaining.flat()].map(e => e.doc));
+      expect(seen).toEqual(new Set(docs));
+      if (i === frames.length) expect(remaining).toEqual([]);
+    }
+  });
+
   it("serves snapshots in place of compacted entries", async () => {
     const { token } = await signIn("compact@example.com");
     const key = await keyPromise;

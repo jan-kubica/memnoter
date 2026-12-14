@@ -184,12 +184,16 @@ test('sidebar creates, renames, collapses and deletes folders while preserving m
     await page.keyboard.press('ArrowDown');
     await page.getByRole('menuitem', { name: 'New folder', exact: true }).click();
     await page.getByLabel('Name', { exact: true }).fill('First folder');
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
     await page.reload();
     await row('0').waitFor();
     assert.deepEqual(await page.locator('[data-sidebar-item]').evaluateAll(rows => rows.map(row => row.textContent)), ['Algebra', 'Biology', 'Chemistry', 'First folder']);
-    await page.getByRole('button', { name: 'Actions for First folder', exact: true }).click();
+    const firstFolder = page.getByRole('button', { name: 'First folder', exact: true });
+    await drag(firstFolder, firstFolder);
+    await page.locator('[data-sidebar-drag-preview]').waitFor({ state: 'detached' });
+    assert.deepEqual(await page.locator('[data-sidebar-item]').allTextContents(), ['Algebra', 'Biology', 'Chemistry', 'First folder']);
+    await page.getByRole('button', { name: 'Actions for First folder', exact: true }).click({ delay: 60 });
     await page.getByRole('menuitem', { name: 'Delete folder (keep modules)', exact: true }).click();
     await page.getByRole('button', { name: 'First folder', exact: true }).waitFor({ state: 'hidden' });
     await drag(row('1'), row('0'));
@@ -205,7 +209,7 @@ test('sidebar creates, renames, collapses and deletes folders while preserving m
     const [titleBox, labelBox] = await Promise.all([page.getByRole('heading', { name: 'New folder', exact: true }).boundingBox(), page.getByText('Name', { exact: true }).boundingBox()]);
     assert.ok(labelBox.y - (titleBox.y + titleBox.height) >= 8, `label sits clear of the title: ${labelBox.y - (titleBox.y + titleBox.height)}px`);
     await page.getByLabel('Name', { exact: true }).fill('Study');
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
     const folder = page.getByRole('button', { name: 'Study', exact: true });
     await folder.waitFor();
@@ -231,7 +235,7 @@ test('sidebar creates, renames, collapses and deletes folders while preserving m
     await page.getByRole('button', { name: 'Actions for Study', exact: true }).click({ force: true });
     await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
     await page.getByLabel('Name', { exact: true }).fill('Science');
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: 'Actions for Science', exact: true }).click({ force: true });
     await page.getByRole('menuitem', { name: 'Delete folder (keep modules)', exact: true }).click();

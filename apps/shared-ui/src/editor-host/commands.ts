@@ -1,3 +1,4 @@
+import { alignTable, fullWidthTable, selectedTable } from "../lib/table-alignment";
 import { outline, headingId, UNTITLED_SECTION } from "../lib/outline.ts";
 import type { ExecCommand, EditorState } from "./protocol";
 import { sectionOffset, sectionToTop } from "./scroll.ts";
@@ -44,6 +45,7 @@ export function editorState(editor: Editor, reduced = false): EditorState {
   const marks = ["bold", "italic", "underline", "strike", "code", "link", "highlight"].filter(mark => editor.isActive(mark));
   const focusedPos = sectionFocusKey.getState(editor.state);
   const focusedHeading = focusedPos == null ? null : editor.state.doc.nodeAt(focusedPos);
+  const inTable = editor.isActive("table");
   const caretHeading = editor.state.selection.$from.parent;
   const { heading } = currentSection(editor.state);
   const sectionNode = heading ? editor.state.doc.nodeAt(heading.pos) : null;
@@ -59,11 +61,14 @@ export function editorState(editor: Editor, reduced = false): EditorState {
     focusedSectionId: focusedHeading ? sectionId(focusedHeading, focusedPos!) : null,
     headingId: caretHeading.type.name === "heading" ? sectionId(caretHeading, editor.state.selection.$from.before()) : null,
     highlightColor: editor.isActive("highlight") ? editor.getAttributes("highlight").color : null,
+    linkHref: marks.includes("link") ? editor.getAttributes("link").href ?? null : null,
     marks, blockType: editor.state.selection.$from.parent.type.name,
     headingLevel: editor.isActive("heading") ? Number(editor.getAttributes("heading").level) : null,
     bulletList: editor.isActive("bulletList"), orderedList: editor.isActive("orderedList"),
     blockquote: editor.isActive("blockquote"),
-    inTable: editor.isActive("table"),
+    inTable,
+    tableAlignment: inTable ? editor.getAttributes("table").alignment ?? "left" : "left",
+    canAlignTable: inTable && editor.isEditable && !fullWidthTable(selectedTable(editor)),
     canMergeCells: editor.can().mergeCells(), canSplitCell: editor.can().splitCell(),
     canAddRowBefore: editor.isEditable && editor.can().addRowBefore(),
     canAddRowAfter: editor.isEditable && editor.can().addRowAfter(),
@@ -87,7 +92,7 @@ export function editorState(editor: Editor, reduced = false): EditorState {
     folded: !reduced && editor.can().unfoldCurrentSection(),
     canFold: !reduced && editor.can().foldCurrentSection(),
     canUndo: editor.can().undo(), canRedo: editor.can().redo(),
-    hasSelection: !editor.state.selection.empty, editable: editor.isEditable,
+    hasSelection: !editor.state.selection.empty, hasFocus: editor.isFocused, editable: editor.isEditable,
     suppressKeyboard: suppressesTextInput(editor.state.selection),
   };
 }
@@ -105,6 +110,9 @@ export function execEditor(editor: Editor, command: ExecCommand, args: Record<st
     case "deleteRow": return commands.deleteRow();
     case "deleteColumn": return commands.deleteColumn();
     case "toggleHeaderRow": return commands.toggleHeaderRow();
+    case "alignTable":
+      if (args.alignment !== "left" && args.alignment !== "center" && args.alignment !== "right") return false;
+      return alignTable(editor, args.alignment, false);
     case "mergeCells": return commands.mergeCells();
     case "splitCell": return commands.splitCell();
     case "deleteTable": return commands.deleteTable();
@@ -125,12 +133,21 @@ export function execEditor(editor: Editor, command: ExecCommand, args: Record<st
     case "bulletList": return commands.toggleBulletList();
     case "orderedList": return commands.toggleOrderedList();
     case "blockquote": return commands.toggleBlockquote();
-    case "inlineMath": return commands.insertInlineMath(typeof args.tex === "string" ? args.tex : undefined);
+    case "inlineMath": return typeof args.tex === "string" ? commands.insertInlineMath(args.tex) : commands.toggleInlineMath();
     case "mathBlock": return commands.toggleMathBlock();
-    case "link":
-      if (args.href === null || args.href === "") return commands.unsetLink();
-      if (typeof args.href !== "string") throw new Error("link requires href");
-      return commands.setLink({ href: args.href });
+    case "link": {
+      if (args.href !== null && typeof args.href !== "string") throw new Error("link requires href");
+      // Edit the whole link under the caret, then restore the original selection
+      // so typing after the popover closes cannot replace the whole label.
+      const { selection } = editor.state;
+      const chain = editor.chain().extendMarkRange("link");
+      if (args.href) chain.setLink({ href: args.href });
+      else chain.unsetLink();
+      return chain.command(({ tr }) => {
+        tr.setSelection(selection.map(tr.doc, tr.mapping));
+        return true;
+      }).run();
+    }
     case "undo": return commands.undo();
     case "redo": return commands.redo();
     case "insertListCard": return commands.insertGroupCard("list");

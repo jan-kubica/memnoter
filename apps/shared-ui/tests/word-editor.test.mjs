@@ -41,7 +41,7 @@ test('Word edits persist and stale saves retain a conflicted copy', async () => 
     await page.getByRole('toolbar', { name: 'Word formatting' }).waitFor();
     const line = page.locator('.word-editor .layout-page').getByText('Original paragraph', { exact: true }).last(); await line.click(); await page.waitForTimeout(200); await page.keyboard.press('Control+Home'); await page.waitForTimeout(100);
     await page.keyboard.type('First ', { delay: 15 }); await page.getByRole('button', { name: 'Bold', exact: true }).click();
-    await page.keyboard.type('Bold ', { delay: 15 }); await page.keyboard.press('Control+b'); await page.keyboard.type('Plain ', { delay: 15 });
+    await page.keyboard.type('Bold ', { delay: 15 }); await page.keyboard.press('ControlOrMeta+b'); await page.keyboard.type('Plain ', { delay: 15 });
     await page.waitForFunction(() => document.querySelector('.word-editor [contenteditable=true]')?.textContent.includes('First Bold Plain Original'));
     await page.getByRole('button', { name: 'Table', exact: true }).click(); await page.getByRole('button', { name: 'Insert 2 by 2 table', exact: true }).click();
     await page.locator('.word-editor table').first().waitFor(); await page.waitForTimeout(250); await page.locator('.word-editor [contenteditable=true]').first().focus(); await page.keyboard.press('Control+End'); await page.waitForTimeout(150);
@@ -69,15 +69,20 @@ test('Word edits persist and stale saves retain a conflicted copy', async () => 
     await page.getByRole('menuitem', { name: 'Alt text and title', exact: true }).click();
     await page.getByRole('dialog').getByRole('textbox', { name: 'Alt text', exact: true }).fill('Orange rectangle'); await page.getByRole('dialog').getByRole('button', { name: 'Apply', exact: true }).click(); await page.waitForTimeout(1800);
     const propertiesZip = await JSZip.loadAsync(await page.evaluate(() => window.wordFixture.base64), { base64: true }); assert.match(await propertiesZip.file('word/document.xml').async('string'), /Orange rectangle/);
-    await page.locator('.word-editor .layout-page').getByText('Plain Original paragraph', { exact: true }).last().click(); await page.waitForTimeout(200); await page.keyboard.press('Control+Home'); await page.waitForTimeout(100); await page.keyboard.type('Before close ', { delay: 20 }); await page.waitForFunction(() => document.querySelector('.word-editor [contenteditable=true]')?.textContent.includes('Before close'));
+    // Resizing the picture on page two can leave the first page unmounted.
+    await page.locator('.layout-page').first().scrollIntoViewIfNeeded();
+    // Identical formatting can be split across several painted runs after a save.
+    const paragraph = page.locator('.word-editor .layout-page').getByText(/Original paragraph$/).last();
+    await paragraph.click(); await page.waitForTimeout(200); await page.keyboard.press('Control+Home'); await page.waitForTimeout(100); await page.keyboard.type('Before close ', { delay: 20 }); await page.waitForFunction(() => document.querySelector('.word-editor [contenteditable=true]')?.textContent.includes('Before close'));
     await page.getByRole('button', { name: 'Files', exact: true }).first().click();
     await page.waitForFunction(() => !document.querySelector('.word-editor'));
     await page.waitForTimeout(1800);
     const closed = await JSZip.loadAsync(await page.evaluate(() => window.wordFixture.base64), { base64: true }); assert.match(await closed.file('word/document.xml').async('string'), /Before close/);
     await page.goto(`http://localhost:${server.httpServer.address().port}/files/word`);
     // Finish reopening before starting the explicit reload.
-    await page.locator('.word-editor .layout-page').getByText('Plain Original paragraph', { exact: true }).last().waitFor();
-    await page.reload(); await page.locator('.word-editor .layout-page').getByText('Plain Original paragraph', { exact: true }).last().click(); await page.waitForTimeout(200); await page.keyboard.press('Control+Home'); await page.waitForTimeout(100);
+    await paragraph.waitFor();
+    await page.waitForFunction(() => document.querySelector('.word-editor [contenteditable=true]')?.textContent.includes('Plain Original paragraph'));
+    await page.reload(); await paragraph.click(); await page.waitForTimeout(200); await page.keyboard.press('Control+Home'); await page.waitForTimeout(100);
     await page.evaluate(() => { window.wordFixture.record.contentId = 'remote-version'; }); await page.keyboard.type('Local conflict ', { delay: 20 });
     await page.waitForFunction(() => window.wordFixture.copies.length === 1);
     const copy = await page.evaluate(() => window.wordFixture.copies[0]); assert.equal(copy.name, 'Example (conflicted copy).docx');

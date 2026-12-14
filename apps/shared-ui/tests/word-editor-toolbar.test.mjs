@@ -57,10 +57,17 @@ test('Word toolbar preserves selection, saves formatting and stays in one row', 
       await page.waitForFunction(saves => window.wordFixture.saves > saves, saves);
       return savedXml();
     };
+    const closeWordCount = async () => {
+      // Let the More menu finish restoring focus before dismissing its dialog.
+      await page.locator('[data-slot="dropdown-menu-content"]').waitFor({ state: 'detached' });
+      await page.keyboard.press('Escape');
+      await page.locator('[data-slot="dialog-content"]').waitFor({ state: 'detached' });
+    };
     const selectFirst = async () => {
       await line.scrollIntoViewIfNeeded();
-      const box = await line.boundingBox(); assert.ok(box);
-      await page.mouse.click(box.x + 1, box.y + box.height / 2);
+      // Resizing refits and recentres the page asynchronously. Locator clicks
+      // wait for that geometry to settle before choosing the pointer position.
+      await line.click();
       await page.waitForFunction(() => document.activeElement?.classList.contains('ProseMirror'));
       await page.keyboard.press('Home');
       await page.waitForFunction(() => window.getSelection()?.isCollapsed && window.getSelection()?.anchorOffset === 0);
@@ -127,8 +134,8 @@ test('Word toolbar preserves selection, saves formatting and stays in one row', 
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Word count', exact: true }).click();
     assert.equal(await page.getByRole('dialog').locator('dd').nth(1).innerText(), '4', 'paragraphs count as separate words');
-    await page.keyboard.press('Escape');
-    await line.click(); await page.keyboard.press('Control+Home'); await page.keyboard.press('Shift+End');
+    await closeWordCount();
+    await selectFirst();
     await toolbar.getByRole('button', { name: 'Paragraph style', exact: true }).click();
     await menuItem('Heading 2').click();
     await toolbar.getByRole('button', { name: 'Font', exact: true }).click();
@@ -159,25 +166,19 @@ test('Word toolbar preserves selection, saves formatting and stays in one row', 
     assert.match(await change(() => clickTool('Decrease font size')), /w:val="36"/);
     await page.keyboard.press('ArrowRight');
     await toolbar.getByRole('button', { name: 'Table', exact: true }).click();
-    await page.getByRole('button', { name: 'Insert 3 by 2 table', exact: true }).click();
-    await page.waitForTimeout(2000);
-    zip = await JSZip.loadAsync(await page.evaluate(() => window.wordFixture.base64), { base64: true });
-    xml = await zip.file('word/document.xml').async('string');
+    xml = await change(() => page.getByRole('button', { name: 'Insert 3 by 2 table', exact: true }).click());
     assert.equal((xml.match(/<w:tr>/g) ?? []).length, 2);
     assert.equal((xml.match(/<w:tc>/g) ?? []).length, 6);
     const tableXml = xml.match(/<w:tbl[ >][\s\S]*?<\/w:tbl>/)?.[0];
     assert.ok(tableXml); assert.doesNotMatch(tableXml, /w:color="CC0000"/);
     assert.match(tableXml, /w:color="000000"/);
     await page.getByRole('toolbar', { name: 'Table actions', exact: true }).waitFor();
-    await page.keyboard.type('First cell');
-    await page.waitForFunction(() => window.wordFixture.saves > 0);
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    await page.waitForTimeout(1800);
-    zip = await JSZip.loadAsync(await page.evaluate(() => window.wordFixture.base64), { base64: true });
-    xml = await zip.file('word/document.xml').async('string');
+    assert.match(await change(() => page.keyboard.type('First cell')), /First cell/);
+    assert.doesNotMatch(await change(() => clickTool('Undo')), /First cell/);
+    xml = await change(() => clickTool('Undo'));
     assert.doesNotMatch(xml, /<w:tbl[ >]/, 'insert table including borders is one undo step');
-    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    // Wait for the restored table to save before measuring the next row edit.
+    assert.match(await change(() => clickTool('Redo')), /<w:tbl[ >]/);
     await page.getByRole('toolbar', { name: 'Table actions', exact: true }).waitFor();
     const tableTools = page.getByRole('toolbar', { name: 'Table actions', exact: true });
     for (const [label, rows, cells] of [['Add row below', 3, 9], ['Add column right', 2, 8], ['Delete row', 1, 3], ['Delete column', 2, 4]]) {
@@ -197,7 +198,7 @@ test('Word toolbar preserves selection, saves formatting and stays in one row', 
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Word count', exact: true }).click();
     await page.getByRole('dialog').getByRole('heading', { name: 'Word count' }).waitFor();
-    await page.keyboard.press('Escape');
+    await closeWordCount();
     await page.getByRole('button', { name: 'Editing', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Viewing', exact: true }).click();
     assert.equal(await toolbar.getByRole('button', { name: 'Bold', exact: true }).isDisabled(), true);

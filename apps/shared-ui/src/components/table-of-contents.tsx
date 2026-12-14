@@ -1,6 +1,6 @@
 import { useEditorHost } from "@/lib/editor-host-context";
 import { beginHostNavigation, editorHost } from "@/lib/editor-host";
-import { TOC_ID_ATTRIBUTE, outline, outlineBlocks } from "../lib/outline.ts";
+import { TOC_ID_ATTRIBUTE, UNTITLED_SECTION, outline, outlineBlocks } from "../lib/outline.ts";
 import { headingNumbers } from "@/lib/heading-numbering";
 import { surfaceClass } from "@/components/ui/surface";
 import {
@@ -156,6 +156,10 @@ export function HeadingTitle({ node }: { node: PMNode }) {
   return <span dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
+function outlineText(text: string) {
+  return text.replace(/\u200b/g, "").trim();
+}
+
 function showTruncatedTitle({ currentTarget }: PointerEvent<HTMLSpanElement>) {
   currentTarget.title = currentTarget.scrollWidth > currentTarget.clientWidth
     ? currentTarget.parentElement?.getAttribute("aria-label") ?? ""
@@ -181,7 +185,8 @@ function DesktopTableOfContents({
     equalityFn: Object.is,
   });
   const numberMap = useMemo(() => numbered && doc ? headingNumbers(doc) : new Map<number, string>(), [doc, numbered]);
-  const numberAt = (pos: number) => numbered ? `${numberMap.get(pos) ?? ""} ` : "";
+  const numberAt = (pos: number) => numberMap.has(pos) ? `${numberMap.get(pos)}\u00a0` : "";
+  const sectionLabel = (item: TableOfContentDataItem) => numberAt(item.pos) + (outlineText(item.textContent) || UNTITLED_SECTION);
   // TipTap republishes the same headings with different scroll flags. The
   // rail measures its own scroll pane and only needs structural updates here.
   const allItems = useSelector(store, (state) => state, { compare: sameHeadings });
@@ -542,9 +547,9 @@ function DesktopTableOfContents({
   }
   function renderRow(item: TableOfContentDataItem, depth: number, nested = false) {
     const focused = focusedPos === item.pos;
-    const focusLabel = `${focused ? "Unfocus" : "Focus on"} ${item.textContent}`;
+    const focusLabel = `${focused ? "Unfocus" : "Focus on"} ${sectionLabel(item)}`;
     const isFolded = foldedHeadings.has(item.pos);
-    const title = numberAt(item.pos) + item.textContent;
+    const title = sectionLabel(item);
     const canOpen = nested && children.has(item.id);
     const expanded = canOpen && panelParents[depth + 1]?.id === item.id;
     const rowClass = nested ? "toc-row toc-child" : focused ? "toc-row toc-scope" : "toc-row";
@@ -572,7 +577,7 @@ function DesktopTableOfContents({
       <button type="button" className="toc-item" aria-label={title}
         aria-current={item.id === activeId ? "location" : undefined}
         onMouseDown={event => event.preventDefault()} onClick={() => jumpTo(item)}>
-        <span className="toc-item-title" onPointerEnter={showTruncatedTitle}>{numberAt(item.pos)}<HeadingTitle node={item.node} /></span>
+        <span className="toc-item-title" onPointerEnter={showTruncatedTitle}>{numberAt(item.pos)}{outlineText(item.node.textContent) ? <HeadingTitle node={item.node} /> : UNTITLED_SECTION}</span>
       </button>
       <div className="toc-row-actions">
         {foldableHeadings.has(item.id) && <button type="button" className="toc-fold-action"
@@ -592,7 +597,8 @@ function DesktopTableOfContents({
 
   function renderBlockRows(parent: TableOfContentDataItem, depth: number, nested = false) {
     return blocksByHeading.get(parent.pos)?.map(block => {
-      const title = block.title.textContent || "Untitled block";
+      const text = outlineText(block.title.textContent);
+      const title = text || "Untitled block";
       return <button key={block.pos} type="button" className="toc-item toc-block"
         aria-label={title} data-nested={nested}
         onPointerEnter={event => hoverRow(event, depth, null)}
@@ -605,7 +611,7 @@ function DesktopTableOfContents({
           closeOutline();
         }}>
         <ChevronRight aria-hidden="true" />
-        <span className="toc-item-title" onPointerEnter={showTruncatedTitle}>{block.title.childCount ? <HeadingTitle node={block.title} /> : title}</span>
+        <span className="toc-item-title" onPointerEnter={showTruncatedTitle}>{text ? <HeadingTitle node={block.title} /> : title}</span>
       </button>;
     });
   }
@@ -636,7 +642,7 @@ function DesktopTableOfContents({
         data-heading-id={item.id} data-active={item.id === railCurrentId}
         data-ancestor={railCurrentId !== null && item.id !== railCurrentId && readingPath.has(item.id)}
         data-folded={foldedHeadings.has(item.pos)} data-related={relatedIds.has(item.id)}
-        aria-label={numberAt(item.pos) + item.textContent} aria-expanded={anchorId === item.id}
+        aria-label={sectionLabel(item)} aria-expanded={anchorId === item.id}
         aria-current={item.id === activeId ? "location" : undefined}
         aria-controls={anchorId === item.id ? panelId(0) : undefined}
         onPointerEnter={event => {
@@ -680,7 +686,7 @@ function DesktopTableOfContents({
     {panelParents.map((parent, depth) =>
       <div key={depth === 0 ? popupId : parent.id} id={panelId(depth)}
         className={`toc-popup ${surfaceClass}`} role="region"
-        aria-label={`Contents of ${numberAt(parent.pos) + parent.textContent}`}
+        aria-label={`Contents of ${sectionLabel(parent)}`}
         onPointerEnter={clearAim}
         onWheel={event => event.stopPropagation()}
         onKeyDown={event => onPanelKeyDown(event, depth)}>

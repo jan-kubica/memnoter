@@ -75,7 +75,7 @@ export function FindBar() {
   const [focusRequest, setFocusRequest] = useState<{ withReplace: boolean } | null>(null);
   useLayoutEffect(() => {
     if (!focusRequest || !isOpen) return;
-    const input = focusRequest.withReplace ? replaceInput.current : searchInput.current;
+    const input = focusRequest.withReplace && replaceInput.current ? replaceInput.current : searchInput.current;
     input?.focus();
     input?.select();
   }, [focusRequest, isOpen]);
@@ -268,6 +268,7 @@ export function FindBar() {
   };
 
   const replaceMatches = (all: boolean) => {
+    if (!editor.isEditable) return;
     const command = all ? editor.commands.replaceAll : editor.commands.replace;
     const focused = getFocusedSectionRange(editor.state);
     if (!focused) {
@@ -294,5 +295,5 @@ export function FindBar() {
   };
   const replace = () => replaceMatches(false);
 
-  return <FindBarView searchInput={searchInput} replaceInput={replaceInput} searchTerm={searchTerm} setSearchTerm={setSearchTerm} replaceTerm={replaceTerm} setReplaceTerm={setReplaceTerm} showReplace={showReplace} setShowReplace={setShowReplace} caseSensitive={caseSensitive} setCaseSensitive={setCaseSensitive} option={{ kind: "regex", pressed: useRegex, onToggle: () => setUseRegex(value => !value) }} search={search ?? null} hasResults={hasResults} goToPrevious={goToPrevious} goToNext={goToNext} close={close} handleKeyDown={handleKeyDown} replace={replace} replaceMatches={replaceMatches} />;
+  return <FindBarView readOnly={!editor.isEditable} searchInput={searchInput} replaceInput={replaceInput} searchTerm={searchTerm} setSearchTerm={setSearchTerm} replaceTerm={replaceTerm} setReplaceTerm={setReplaceTerm} showReplace={showReplace} setShowReplace={setShowReplace} caseSensitive={caseSensitive} setCaseSensitive={setCaseSensitive} option={{ kind: "regex", pressed: useRegex, onToggle: () => setUseRegex(value => !value) }} search={search ?? null} hasResults={hasResults} goToPrevious={goToPrevious} goToNext={goToNext} close={close} handleKeyDown={handleKeyDown} replace={replace} replaceMatches={replaceMatches} />;
 }

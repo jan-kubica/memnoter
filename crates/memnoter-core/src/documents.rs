@@ -414,6 +414,23 @@ pub(crate) fn ownership_moves_enabled(db: &Db, conn: &Connection) -> CommandResu
     sync::ownership_moves_enabled(conn)
 }
 
+// Keep the original file, published versions, fallback and draft together.
+// Documents use NULL for Unassigned, while files use the empty string.
+pub(crate) fn set_owner(conn: &Connection, id: &str, owner: Option<&str>) -> CommandResult<()> {
+    conn.execute(
+        "update documents set module_id=?2 where id=?1 and module_id is not ?2",
+        params![id, owner],
+    )
+    .map_err(db_err)?;
+    conn.execute(
+        "update files set module_id=?2 where module_id<>?2 and
+         (id=?1 or id in (select content_id from document_assets where document_id=?1))",
+        params![id, owner.unwrap_or_default()],
+    )
+    .map_err(db_err)?;
+    Ok(())
+}
+
 pub fn place_documents(db: &Db, ids: Vec<String>, target: PlacementTarget) -> CommandResult<()> {
     use crate::file_folders::{self, FileFolderItem};
     let mut conn = db.lock()?;
@@ -476,16 +493,7 @@ pub fn place_documents(db: &Db, ids: Vec<String>, target: PlacementTarget) -> Co
     }
     for id in &ids {
         if owner_of(id)? != target.module_id {
-            tx.execute(
-                "update documents set module_id=?2 where id=?1",
-                params![id, target.module_id],
-            )
-            .map_err(db_err)?;
-            tx.execute(
-                "update files set module_id=?2 where id=?1 and file_type='application/pdf'",
-                params![id, target.module_id.as_deref().unwrap_or_default()],
-            )
-            .map_err(db_err)?;
+            set_owner(&tx, id, target.module_id.as_deref())?;
             sync::record_document_move(&tx, id, target.module_id.as_deref())?;
         }
         let (parent, sort_order) = placement_of(id);
@@ -1007,7 +1015,7 @@ pub(crate) fn publish(conn: &Connection, id: &str) -> CommandResult<()> {
     let asset = Uuid::new_v4().to_string();
     let bytes = std::fs::read(files::assets::path(data_dir, &local)?).map_err(db_err)?;
     let path = files::assets::write(data_dir, &asset, &bytes)?;
-    conn.execute("insert into files(id,module_id,path,file_type) select ?2,module_id,?3,?4 from documents where id=?1",params![id,asset,path.to_string_lossy(),editable.mime]).map_err(db_err)?;
+    conn.execute("insert into files(id,module_id,path,file_type) select ?2,coalesce(module_id,''),?3,?4 from documents where id=?1",params![id,asset,path.to_string_lossy(),editable.mime]).map_err(db_err)?;
     track_asset(conn, id, &asset)?;
     conn.execute(
         "insert into temp.word_publication_receipts(document_id,draft_id,published_id) values (?1,?2,?3)

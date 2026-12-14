@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useModules } from "@/lib/modules";
 
-const rowClass = "grid grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] items-center gap-2";
+const rowClass = "grid grid-cols-3 items-center gap-2 @min-[22rem]:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]";
+const moduleTitle = (name: string) => name || "Untitled module";
 
 function SettingColumn({ setting, label }: { setting: SettingCopy; label: string }) {
   return (
@@ -22,7 +23,7 @@ export function ModulePicker() {
   const [query, setQuery] = useState("");
   const { data, isPending, error } = useModules();
   const terms = query.toLocaleLowerCase().trim().split(/\s+/);
-  const modules = data?.filter(module => terms.every(term => module.name.toLocaleLowerCase().includes(term)));
+  const modules = data?.filter(module => terms.every(term => moduleTitle(module.name).toLocaleLowerCase().includes(term)));
 
   if (error) return <p role="alert" className="text-sm text-destructive">{error.message}</p>;
   if (!data?.length) {
@@ -37,14 +38,14 @@ export function ModulePicker() {
           onChange={event => setQuery(event.target.value)} className="bg-muted pl-9" />
       </div>
       <div className={`${rowClass} text-center text-xs font-medium text-muted-foreground`}>
-        <span className="text-left">Module</span>
+        <span className="hidden text-left @min-[22rem]:block">Module</span>
         <SettingColumn setting={settingsCopy.numbering} label="Chapter numbering" />
         <SettingColumn setting={settingsCopy.sidebar} label="Sidebar sections" />
         <SettingColumn setting={settingsCopy.foldable} label="Outline blocks" />
       </div>
       {modules?.map(module => (
         <div key={module.id} className={`${rowClass} min-h-8 justify-items-center`}>
-          <span className="min-w-0 max-w-full justify-self-start truncate text-sm" title={module.name}>{module.name}</span>
+          <span className="col-span-full min-w-0 max-w-full justify-self-start wrap-anywhere text-sm @min-[22rem]:col-span-1 @min-[22rem]:truncate" title={moduleTitle(module.name)}>{moduleTitle(module.name)}</span>
           <NumberingSection module={module} />
           <OutlineSection moduleId={module.id} moduleName={module.name} />
         </div>

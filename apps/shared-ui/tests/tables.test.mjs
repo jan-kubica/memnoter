@@ -54,7 +54,7 @@ async function counts() {
 test("slash insertion and contextual actions are scoped to tables", async () => {
   await fresh();
   await page.keyboard.type("/table");
-  await page.getByRole("option", { name: /^Table 3/ }).waitFor();
+  await page.getByRole("option", { name: /^Table(?:\s|$)/ }).waitFor();
   assert.equal(await page.getByRole("option", { name: "Add row below" }).count(), 0);
   await page.keyboard.press("Enter");
   assert.deepEqual(await counts(), { table: 1, tableRow: 3, tableHeader: 3, tableCell: 6 });
@@ -603,7 +603,8 @@ test('resize lines clip to the note viewport and track scrolling without a drag 
     });
     const last = page.locator('tr').nth(8).locator('td').last();
     const end = await last.boundingBox();
-    await page.mouse.move(end.x + end.width - 2, end.y + end.height / 2);
+    // Let Playwright wait until the cell can receive pointer events after scrolling.
+    await last.hover({ position: { x: end.width - 2, y: end.height / 2 } });
     await page.mouse.down();
     await page.mouse.move(end.x + end.width - 42, end.y + end.height / 2, { steps: 8 });
     await page.mouse.up();
@@ -615,13 +616,47 @@ test('resize lines clip to the note viewport and track scrolling without a drag 
 });
 
 
+test('right-aligned tables preview left and top drags and commit row height once', async () => {
+  await insert();
+  await dragBorder(2, -100, true);
+  await cell(0);
+  await page.getByRole('button', { name: 'Align right', exact: true }).click();
+  const table = page.locator('table');
+  const before = await table.boundingBox();
+  await page.mouse.move(before.x - 1, before.y + 18);
+  await page.mouse.down();
+  await page.mouse.move(before.x - 25, before.y + 18, { steps: 5 });
+  const preview = await table.boundingBox();
+  assert.ok(Math.abs(preview.width - before.width - 24) < 2);
+  assert.ok(Math.abs(preview.x + preview.width - before.x - before.width) < 2);
+  await page.mouse.up();
+  const saved = await page.evaluate(() => editor.getJSON());
+  const box = await table.boundingBox();
+  await page.mouse.move(box.x + 30, box.y + 1);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 30, box.y - 19, { steps: 5 });
+  assert.ok(Math.abs((await table.boundingBox()).height - box.height - 20) < 2);
+  assert.deepEqual(await page.evaluate(() => editor.getJSON()), saved);
+  await page.mouse.up();
+  assert.ok(Math.abs((await table.boundingBox()).height - box.height - 20) < 2);
+  await page.evaluate(() => editor.commands.undo());
+  assert.deepEqual(await page.evaluate(() => editor.getJSON()), saved);
+});
+
 test('alignment persists, undoes once, pins resizing and protects old-schema replicas', async () => {
   await insert();
   await cell(0);
   assert.equal(await page.getByRole('button', { name: 'Align center', exact: true }).isDisabled(), true);
+  const center = await page.evaluate(async () => (await import('/src/lib/platform.ts')).IS_APPLE ? 'Meta+Alt+Shift+Digit8' : 'Control+Alt+Shift+Digit8');
+  await waitForEditorSelection(page);
+  await page.keyboard.press(center);
   assert.equal(await page.evaluate(() => documentY.getXmlFragment('default').get(0).hasAttribute('alignment')), false);
   await dragBorder(2, -180, true);
   await cell(0);
+  await waitForEditorSelection(page);
+  await page.keyboard.press(center);
+  assert.equal(await page.evaluate(() => editor.getAttributes('table').alignment), 'center');
+  await page.evaluate(() => editor.commands.undo());
   await page.getByRole('button', { name: 'Align center', exact: true }).click();
   const saved = await page.evaluate(() => editor.getJSON());
   assert.equal(saved.content[0].attrs?.alignment, 'center');

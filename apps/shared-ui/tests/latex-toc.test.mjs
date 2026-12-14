@@ -13,6 +13,11 @@ test('source contents jumps to section lines, tracks caret and scroll, and refre
     let viewModule;
     page.on('request', request => { if (request.url().includes('codemirror_view.js')) viewModule = request.url(); });
     await newLatex(page, `http://localhost:${server.httpServer.address().port}`);
+    // WebKit must deliver the click to the original widget before moving the caret.
+    await page.locator('.cm-foldGutter .cm-gutterElement:visible span').first().click();
+    const fold = page.locator('.cm-foldPlaceholder');
+    await fold.click();
+    await fold.waitFor({ state: 'hidden' });
     await page.evaluate(async url => {
       const { EditorView } = await import(url);
       window.tocView = EditorView.findFromDOM(document.querySelector('.cm-editor'));

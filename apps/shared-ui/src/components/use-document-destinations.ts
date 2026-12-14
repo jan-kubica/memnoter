@@ -20,7 +20,7 @@ const editorSurfaces = '.word-editor .ProseMirror, .latex-editor .cm-content, .p
 export function useDocumentDestinations({
   doc, root, fullscreen = false, filesPreview = false, notePane = false,
   paneModuleId, originPane, nativeTools = false, worksheetReference = false,
-  pageForMove, onError, questionsEnabled,
+  saveViewBeforeMove, onError, questionsEnabled,
 }: {
   doc: DocumentRecord;
   root: RefObject<HTMLDivElement | null>;
@@ -31,7 +31,7 @@ export function useDocumentDestinations({
   originPane?: PdfPaneOrigin;
   nativeTools?: boolean;
   worksheetReference?: boolean;
-  pageForMove?: () => number;
+  saveViewBeforeMove?: () => void;
   onError: (error: unknown) => void;
   questionsEnabled: boolean;
 }) {
@@ -49,16 +49,16 @@ export function useDocumentDestinations({
   const worksheetId = macDestinations && canOpenBeside && questionsEnabled && besideModule ? readOpenWorksheet(besideModule) : null;
 
   const moveTo = useCallback((destination: PdfDestination) => {
-    const page = pageForMove?.();
+    // A move restores the saved viewport. A page request would jump to its top.
+    saveViewBeforeMove?.();
     void openPdfDestination(navigate, destination, {
       id,
       moduleId: destination === "beside" ? besideModule : moduleId,
       worksheetId,
       besidePage: besideQuestions ? "questions" : "notes",
       originPane: macDestinations && paneModuleId ? { moduleId: paneModuleId, modulePage: notePane ? "notes" : "questions" } : undefined,
-      page: macDestinations && destination === "beside" ? page : undefined,
     }).catch(onError);
-  }, [besideModule, besideQuestions, id, macDestinations, moduleId, navigate, notePane, onError, pageForMove, paneModuleId, worksheetId]);
+  }, [besideModule, besideQuestions, id, macDestinations, moduleId, navigate, notePane, onError, saveViewBeforeMove, paneModuleId, worksheetId]);
 
   const destinations = useMemo<PdfDestinationHandlers>(() => ({
     fullscreen: canOpenFullscreen ? () => moveTo("fullscreen") : undefined,

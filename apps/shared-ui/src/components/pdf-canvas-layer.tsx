@@ -1,5 +1,5 @@
 import { IS_IOS, IS_IPAD } from "@/lib/platform";
-import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
+import { useLayoutEffect, useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import { Move, Trash2 } from "lucide-react";
 import { ToolButton } from "./ui/tool-button";
 import { pdfInkColor, simplifyInk, type InkPoint, type PdfCanvasMark, type PdfCanvasMarkInput } from "@/lib/pdf-canvas-marks";
@@ -9,8 +9,28 @@ export type PdfCanvasTool = "read" | "pen" | "eraser" | "text" | "pan";
 export type CanvasActions = {
   create: (input: PdfCanvasMarkInput) => string;
   remove: (mark: PdfCanvasMark) => void;
+  move: (id: string, before: InkPoint, after: InkPoint) => void;
   update: (id: string, patch: { x?: number; y?: number; body?: string }) => void;
 };
+function PdfTextBox({ body, zoom, tool, available, ...props }: React.ComponentProps<"textarea"> & {
+  body: string; zoom: number; tool: PdfCanvasTool; available: number;
+}) {
+  const controls = tool === "text";
+  const input = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const element = input.current;
+    if (!element) return;
+    // Measure at the actual wrapping width, including when the tool buttons hide.
+    element.style.height = "0px";
+    element.style.height = `${element.scrollHeight}px`;
+    // A very long box must not cover subsequent pages. Let the reader scroll
+    // just that box when its text cannot fit in the remaining page height.
+    element.style.pointerEvents = tool === "read" && element.scrollHeight > element.clientHeight + 1 ? "auto" : "";
+  }, [body, zoom, tool, available]);
+  return <textarea {...props} ref={input} value={body} className="block min-w-0 flex-1 resize-none overflow-y-auto bg-transparent outline-none"
+    style={{ padding: 8 * zoom, minHeight: Math.max(controls ? 32 : 0, 80 * zoom), maxHeight: Math.max(0, available) }} />;
+}
+
 export function PdfCanvasLayer({ page, width, height, zoom, tool, color, marks, actions, disabled }: { page: number; width: number; height: number; zoom: number; tool: PdfCanvasTool; color: string; marks: readonly PdfCanvasMark[]; actions: CanvasActions; disabled: boolean }) {
   const clipId = useId();
   const gutter = IS_IOS && !IS_IPAD ? 0 : PDF_CANVAS_MARGIN * zoom;
@@ -19,6 +39,7 @@ export function PdfCanvasLayer({ page, width, height, zoom, tool, color, marks, 
   const textTap = useRef<{ pointer: number; x: number; y: number } | null>(null);
   const [draft, setDraft] = useState<InkPoint[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
+  const [moving, setMoving] = useState<{ id: string; dx: number; dy: number } | null>(null);
   const showTextControls = tool === "text";
   const textControlSize = IS_IPAD ? 44 : 24;
   const enabled = !disabled && (tool === "pen" || tool === "eraser" || tool === "text");
@@ -114,16 +135,31 @@ export function PdfCanvasLayer({ page, width, height, zoom, tool, color, marks, 
       </g>)}
     </svg>
     {/* Text inputs need an edge against the off-page workspace in both themes. */}
-    {marks.map(mark => mark.kind === "text" && <div key={mark.id} className="absolute flex items-start rounded border border-border bg-background text-foreground shadow-sm" style={{ left: gutter + mark.x * width, top: mark.y * height, width: 220 * zoom, minWidth: showTextControls ? 2 * textControlSize + 72 + 2 : undefined, pointerEvents: tool === "text" && !disabled ? "auto" : "none", fontSize: 16 * zoom }} onPointerDown={event => event.stopPropagation()}> {/* lint-allow: surface-outline, PDF text input contrast */}
-      <textarea aria-label="PDF text box" maxLength={20000} autoFocus={editing === mark.id} readOnly={disabled || tool !== "text"} value={mark.body} onFocus={() => setEditing(mark.id)} onChange={event => actions.update(mark.id, { body: event.target.value })} className="block min-w-0 flex-1 resize-none bg-transparent outline-none" style={{ padding: 8 * zoom, minHeight: showTextControls ? 32 : undefined, height: Math.max(80, (mark.body.split("\n").length + 1) * 24) * zoom }} />
+    {marks.map(mark => mark.kind === "text" && <div key={mark.id} className="absolute flex items-start rounded border border-border bg-background text-foreground shadow-sm" style={{ transform: moving?.id === mark.id ? `translate(${moving.dx}px, ${moving.dy}px)` : undefined, left: gutter + mark.x * width, top: mark.y * height, width: 220 * zoom, minWidth: showTextControls ? 2 * textControlSize + 72 + 2 : undefined, pointerEvents: tool === "text" && !disabled ? "auto" : "none", fontSize: 16 * zoom }} onPointerDown={event => event.stopPropagation()}> {/* lint-allow: surface-outline, PDF text input contrast */}
+      <PdfTextBox aria-label="PDF text box" maxLength={20000} autoFocus={editing === mark.id} readOnly={disabled || tool !== "text"} body={mark.body} tool={tool} available={height * (1 - mark.y) - 2} zoom={zoom}
+        onFocus={() => setEditing(mark.id)} onChange={event => actions.update(mark.id, { body: event.target.value })} />
       {showTextControls && <div className="flex shrink-0">
         <ToolButton style={IS_IPAD ? { minWidth: textControlSize, minHeight: textControlSize, touchAction: "none" } : undefined} size="icon-xs" label="Move text box" onPointerDown={event => {
-          event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId);
-          const start = { x: event.clientX, y: event.clientY };
+          if (!enabled || event.button !== 0) return;
+          event.preventDefault();
           const target = event.currentTarget;
-          const move = (next: globalThis.PointerEvent) => { actions.update(mark.id, { x: mark.x + (next.clientX - start.x) / width, y: mark.y + (next.clientY - start.y) / height }); };
-          const end = () => { target.removeEventListener("pointermove", move); target.removeEventListener("pointerup", end); target.removeEventListener("pointercancel", end); };
-          target.addEventListener("pointermove", move); target.addEventListener("pointerup", end); target.addEventListener("pointercancel", end);
+          const { clientX, clientY, pointerId } = event;
+          target.setPointerCapture(pointerId);
+          const move = (next: globalThis.PointerEvent) => {
+            if (next.pointerId === pointerId) setMoving({ id: mark.id, dx: next.clientX - clientX, dy: next.clientY - clientY });
+          };
+          const end = (next: globalThis.PointerEvent) => {
+            if (next.pointerId !== pointerId) return;
+            target.removeEventListener("pointermove", move);
+            target.removeEventListener("pointerup", end);
+            target.removeEventListener("lostpointercapture", end);
+            setMoving(null);
+            if (next.type === "pointerup") actions.move(mark.id, { x: mark.x, y: mark.y },
+              { x: mark.x + (next.clientX - clientX) / width, y: mark.y + (next.clientY - clientY) / height });
+          };
+          target.addEventListener("pointermove", move);
+          target.addEventListener("pointerup", end);
+          target.addEventListener("lostpointercapture", end);
         }}><Move /></ToolButton>
         <ToolButton style={IS_IPAD ? { minWidth: textControlSize, minHeight: textControlSize } : undefined} size="icon-xs" label="Delete text box" onClick={() => actions.remove(mark)}><Trash2 /></ToolButton>
       </div>}

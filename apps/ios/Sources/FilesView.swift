@@ -6,17 +6,81 @@ struct LibraryDocument: Decodable, Identifiable, Sendable {
     let moduleId: String
     let moduleName: String
     let name: String
+    let kind: String
     let size: Int64
     let pageCount: Int?
     let createdAt: Int64
     let available: Bool
 
-    var displayName: String {
-        name.lowercased().hasSuffix(".docx") ? String(name.dropLast(5)) : name.lowercased().hasSuffix(".pdf") ? String(name.dropLast(4)) : name
+    var canOpenStandalone: Bool { kind == "pdf" }
+
+    var symbol: String {
+        switch kind {
+        case "docx": "doc.richtext"
+        case "pptx": "rectangle.on.rectangle"
+        case "latex": "function"
+        default: "doc.text"
+        }
     }
+
+    var typeLabel: String {
+        switch kind {
+        case "pdf": "PDF"
+        case "docx": "Word"
+        case "pptx": "PowerPoint"
+        case "latex": "LaTeX"
+        default: kind.uppercased()
+        }
+    }
+
+    private var suffix: String {
+        switch kind {
+        case "latex": name.lowercased().hasSuffix(".zip") ? ".zip" : ".tex"
+        case "docx", "pptx", "pdf": "." + kind
+        default: ""
+        }
+    }
+
+    var displayName: String {
+        name.lowercased().hasSuffix(suffix) ? String(name.dropLast(suffix.count)) : name
+    }
+
+    func renamed(_ input: String) -> String? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = trimmed.lowercased().hasSuffix(suffix) ? String(trimmed.dropLast(suffix.count)) : trimmed
+        return base.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : base + suffix
+    }
+
     var metadata: String {
         guard available else { return "Downloading" }
-        return pageCount.map { "\($0) pages" } ?? (name.lowercased().hasSuffix(".docx") ? "Word" : "PDF")
+        if kind == "pdf", let pageCount { return pageCount == 1 ? "1 page" : "\(pageCount) pages" }
+        return typeLabel
+    }
+}
+
+private struct LibraryFolderItem: Decodable, Sendable {
+    let kind: String
+    let id: String
+    let name: String?
+    let parent_id: String?
+    let folder_id: String?
+    let deleted: Bool?
+
+    static func paths(_ items: [Self]) -> [String: String] {
+        let folders = Dictionary(uniqueKeysWithValues: items.filter { $0.kind == "folder" }.map { ($0.id, $0) })
+        var paths: [String: String] = [:]
+        for item in items where item.kind == "placement" {
+            var parent = item.folder_id
+            var names: [String] = []
+            var visited = Set<String>()
+            // A deleted parent releases its contents to the nearest live ancestor.
+            while let id = parent, visited.insert(id).inserted, let folder = folders[id] {
+                if folder.deleted != true, let name = folder.name { names.append(name) }
+                parent = folder.parent_id
+            }
+            if !names.isEmpty { paths[item.id] = names.reversed().joined(separator: " / ") }
+        }
+        return paths
     }
 }
 
@@ -31,6 +95,7 @@ struct FilesView: View {
     let open: (LibraryDocument) -> Void
     let addPdf: (String) -> Void
     @State private var documents: [LibraryDocument] = []
+    @State private var folderPaths: [String: String] = [:]
     @State private var loading = true
     @State private var error: String?
     @State private var renaming: LibraryDocument?
@@ -39,6 +104,10 @@ struct FilesView: View {
     @State private var saving = false
     @State private var revision = 0
 
+    static func validFilter(_ filter: String?, moduleIDs: [String]) -> String? {
+        filter.flatMap { moduleIDs.contains($0) ? $0 : nil }
+    }
+
     private var visible: [LibraryDocument] {
         documents.filter { moduleFilter == nil || $0.moduleId == moduleFilter }
     }
@@ -46,27 +115,27 @@ struct FilesView: View {
     var body: some View {
         List {
             if let error { Text(error).foregroundStyle(.red) }
-            if loading && documents.isEmpty { ProgressView("Loading PDFs…") }
+            if loading && documents.isEmpty { ProgressView("Loading files…") }
             ForEach(visible.filter { $0.moduleId.isEmpty }) { document in
                 documentRow(document)
             }
             ForEach(modules.filter { moduleFilter == nil || $0.id == moduleFilter }) { module in
                 let files = visible.filter { $0.moduleId == module.id }
                 if !files.isEmpty {
-                    Section(module.name) {
+                    Section {
                         ForEach(files) { document in
                             documentRow(document)
                         }
+                    } header: {
+                        if moduleFilter == nil { Text(module.name) }
                     }
                 }
             }
             if !loading && visible.isEmpty && error == nil {
                 ContentUnavailableView {
-                    Label("No PDFs", systemImage: "doc.text")
+                    Label("No files", systemImage: "doc.text")
                 } description: {
-                    Text(modules.isEmpty ? "Create a module to add PDFs." : "Choose PDFs to add to your library.")
-                } actions: {
-                    importButton
+                    Text(modules.isEmpty ? "Create a module to add PDFs." : "Tap Add PDF to choose a file.")
                 }
                 .listRowBackground(Color.clear)
             }
@@ -77,64 +146,59 @@ struct FilesView: View {
         .onReceive(NotificationCenter.default.publisher(for: .coreDidWrite)) { _ in revision += 1 }
         .onReceive(NotificationCenter.default.publisher(for: .syncDidApply)) { _ in revision += 1 }
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if UIDevice.current.userInterfaceIdiom == .phone {
-                Menu {
-                    Button("All modules") { moduleFilter = nil }
-                    ForEach(modules) { module in
-                        Button { moduleFilter = module.id } label: {
-                            if moduleFilter == module.id { Label(module.name, systemImage: "checkmark") }
-                            else { Text(module.name) }
-                        }
-                    }
-                } label: {
-                    Label(moduleFilter.flatMap { id in modules.first { $0.id == id }?.name } ?? "All modules", systemImage: "line.3.horizontal.decrease")
-                }
-                }
-                importButton
+            // RootView's breadcrumb already offers module selection on both devices.
+            if !modules.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) { importButton.disabled(busy || saving) }
             }
         }
-        .alert("Rename PDF", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+        .alert("Rename file", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) { renaming = nil }
             Button("Rename") {
-                guard let document = renaming else { return }
-                let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                let suffix = document.name.lowercased().hasSuffix(".docx") ? ".docx" : ".pdf"
-                let base = trimmed.lowercased().hasSuffix(suffix) ? String(trimmed.dropLast(suffix.count)) : trimmed
-                mutate("rename_document", RenameDocumentArgs(id: document.id, name: base + suffix))
+                guard let document = renaming, let newName = document.renamed(name) else { return }
+                mutate("rename_document", RenameDocumentArgs(id: document.id, name: newName))
                 renaming = nil
-            }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }.disabled(renaming?.renamed(name) == nil)
+        } message: {
+            if let renaming, let path = folderPaths[renaming.id] { Text(path) }
         }
-        .alert("Delete PDF?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            Button("Delete PDF", role: .destructive) {
+        .alert("Delete file?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            Button("Delete file", role: .destructive) {
                 guard let document = deleting else { return }
                 mutate("delete_document", LibraryDocumentArgs(id: document.id))
                 deleting = nil
             }
             Button("Cancel", role: .cancel) { deleting = nil }
         } message: {
-            Text("“\(deleting?.displayName ?? "PDF")” will be removed from every device. This cannot be undone.")
+            if let deleting {
+                let path = [folderPaths[deleting.id], deleting.name].compactMap { $0 }.joined(separator: " / ")
+                Text("“\(path)” will be removed from every device. This cannot be undone.")
+            }
         }
     }
 
     private func documentRow(_ document: LibraryDocument) -> some View {
         Button { open(document) } label: {
             HStack(spacing: 10) {
-                Image(systemName: "doc.text").foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(document.displayName).foregroundStyle(.primary).lineLimit(2)
-                    if !document.moduleId.isEmpty {
-                        Text(document.moduleName).font(.caption).foregroundStyle(.secondary)
+                Image(systemName: document.symbol).foregroundStyle(.secondary).frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(document.displayName)
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                    if let path = folderPaths[document.id] {
+                        Text(path).font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(2).truncationMode(.middle)
                     }
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 Text(document.metadata).font(.caption).foregroundStyle(.secondary)
+                    .layoutPriority(1)
             }
             .contentShape(Rectangle())
         }
         .contextMenu {
-            Button("Open", systemImage: "doc.text") { open(document) }
+            Button("Open", systemImage: document.symbol) { open(document) }
             Button("Rename", systemImage: "pencil") { beginRename(document) }
             Button("Delete", systemImage: "trash", role: .destructive) { deleting = document }
         }
@@ -151,7 +215,6 @@ struct FilesView: View {
             Menu {
                 ForEach(modules) { module in Button(module.name) { addPdf(module.id) } }
             } label: { Label("Add PDF", systemImage: "doc.badge.plus") }
-            .disabled(modules.isEmpty)
         }
     }
     private func beginRename(_ document: LibraryDocument) {
@@ -161,7 +224,9 @@ struct FilesView: View {
     private func reload() async {
         do {
             let result: [LibraryDocument] = try await client.call("list_documents", Empty())
+            let items: [LibraryFolderItem] = try await client.call("file_folder_items", Empty())
             try Task.checkCancellation()
+            folderPaths = LibraryFolderItem.paths(items)
             documents = result
             error = nil
         } catch is CancellationError { return }

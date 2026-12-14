@@ -29,12 +29,13 @@ export function ModuleScopeMenu({ page, selected: scope, onSelect }: {
 }) {
   const { data: modules = [] } = useModules();
   const selected = page === "home" ? homeModule(modules, scope) : scope;
+  const selectedModule = modules.find(module => module.id === selected);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant="ghost" size="xs" className="-mr-[7px] -ml-1.5 inline-flex! min-w-0 max-w-56! gap-2.5 px-1.5 text-sm font-bold text-foreground" aria-label={`Select ${page} module`}>
-            <MiddleTruncate text={selected ? (modules.find((module) => module.id === selected)?.name || "Module") : "All modules"} />
+          <Button variant="ghost" size="xs" className="-mr-[7px] -ml-1.5 inline-flex! min-w-0 max-w-[calc(100%+13px)]! gap-2.5 @max-[20rem]/path:gap-1 px-1.5 text-sm font-bold text-foreground" aria-label={`Select ${page} module`}>
+            <MiddleTruncate text={selectedModule ? selectedModule.name || "Untitled module" : selected ? "Module" : "All modules"} />
             <ChevronDown className="size-3 shrink-0" />
           </Button>
         }
@@ -47,9 +48,9 @@ export function ModuleScopeMenu({ page, selected: scope, onSelect }: {
             onSelect(value || undefined);
           }}
         >
-          {(page !== "notes") && <DropdownMenuRadioItem value="" showIndicator={false} closeOnClick>All modules</DropdownMenuRadioItem>}
+          {(page !== "notes") && <DropdownMenuRadioItem value="" closeOnClick>All modules</DropdownMenuRadioItem>}
           {modules.map((module) => (
-            <DropdownMenuRadioItem key={module.id} value={module.id} showIndicator={false} closeOnClick>
+            <DropdownMenuRadioItem key={module.id} value={module.id} closeOnClick>
               <MiddleTruncate text={module.name || "Untitled module"} />
             </DropdownMenuRadioItem>
           ))}

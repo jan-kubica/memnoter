@@ -15,6 +15,11 @@ test("palette drills into a closed module and opens a heading with its caret", a
       window.installTestBridge({ tauri: { invoke: async (command, args) => {
         if (command.startsWith("plugin:")) return 1;
         if (command === "modules") return [{ id: "m1", name: "Algebra", heading_numbering: false }, { id: "m2", name: "Empty module", heading_numbering: false }];
+        if (command === "search_notes") {
+          if (window.failSearch) throw new Error("Search unavailable");
+          if (args.query === "pending") return new Promise(resolve => { window.finishSearch = resolve; });
+          return [{ module_id: "m1", name: "Algebra", name_marked: "Algebra", snippet: "" }];
+        }
         if (command === "get_content") return { state: args.moduleId === "m1" ? window.saved : [], updates: [], files: [] };
         if (command === "add_update") return { id: 1, bytes: args.bytes };
         return [];
@@ -27,7 +32,7 @@ test("palette drills into a closed module and opens a heading with its caret", a
       const { paletteContent } = await import("/tests/browser/palette-content.js");
       window.saved = await paletteContent();
     });
-    const input = page.getByRole("combobox", { name: "Search modules and commands" });
+    const input = page.getByRole("combobox", { name: /^(Search modules and commands|Find a section)$/ });
     const options = page.getByRole("option");
     await page.keyboard.press("Meta+k");
     await options.filter({ hasText: "Algebra" }).hover();
@@ -79,6 +84,40 @@ test("palette drills into a closed module and opens a heading with its caret", a
     await input.press("Enter");
     await page.waitForURL(`${origin}/m2`);
     await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await page.evaluate(async () => {
+      const { queryClient } = await import("/src/lib/query-client.ts");
+      queryClient.setQueryDefaults(["search-notes"], { retry: false });
+      window.failSearch = true;
+    });
+    await page.keyboard.press("Meta+k");
+    await input.fill("new module");
+    await page.getByText("Could not search notes.", { exact: true }).waitFor();
+    await options.filter({ hasText: "New module" }).waitFor();
+    assert.equal(await page.getByText("No matches", { exact: true }).count(), 0);
+    await page.evaluate(() => { window.failSearch = false; });
+    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    await options.filter({ hasText: "Algebra" }).waitFor();
+    const actions = page.getByRole("dialog").getByRole("button", { name: /^Actions/ });
+    await input.fill("pending");
+    await page.waitForFunction(() => typeof window.finishSearch === "function");
+    await options.filter({ hasText: "Algebra" }).waitFor();
+    assert.ok(await actions.isDisabled(), "stale results cannot open in a new window");
+    await page.evaluate(() => window.finishSearch([{ module_id: "m2", name: "Empty module", name_marked: "Empty module", snippet: "" }]));
+    await options.filter({ hasText: "Empty module" }).waitFor();
+    await input.evaluate(element => element.setSelectionRange(1, 1));
+    await input.press("ArrowRight");
+    await input.press("Shift+ArrowRight");
+    assert.equal(await input.inputValue(), "pending");
+    assert.deepEqual(await input.evaluate(el => [el.selectionStart, el.selectionEnd]), [2, 3]);
+    await actions.focus();
+    await page.keyboard.press("Enter");
+    await page.locator('[role="menuitem"]:focus').filter({ hasText: "Open note" }).waitFor();
+    assert.equal(await input.getAttribute("aria-activedescendant"), null);
+    await page.keyboard.press("ArrowDown");
+    await page.locator('[role="menuitem"]:focus').filter({ hasText: "Browse sections" }).waitFor();
+    await page.keyboard.press("Enter");
+    await page.getByText("No headings", { exact: true }).waitFor();
+    await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "combobox");
     await page.close();
   } finally { await browser?.close(); await server.close(); }
 });

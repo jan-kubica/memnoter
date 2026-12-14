@@ -26,12 +26,12 @@ function PdfPanel({ moduleId }: { moduleId: string }) {
   return doc ? <DocumentViewer key={doc.id} doc={doc} nativeTools /> : <PdfFileList moduleId={moduleId} hideHeader />;
 }
 
-function FullscreenPdf({ documentId }: { documentId: string }) {
+function FullscreenPdf({ documentId, noteModuleId }: { documentId: string; noteModuleId: string | null }) {
   const { data: docs, error } = useDocuments();
   const doc = docs?.find(doc => doc.id === documentId);
   const page = useRouterState({ select: state => state.location.search.page });
   const initialPage = typeof page === "number" && Number.isSafeInteger(page) && page > 0 ? page : undefined;
-  return doc ? <div className="min-h-0 flex-1"><DocumentViewer key={`${doc.id}:${initialPage ?? "saved"}`} doc={doc} fullscreen nativeTools initialPage={initialPage} /></div>
+  return doc ? <div className="min-h-0 flex-1"><DocumentViewer key={`${doc.id}:${initialPage ?? "saved"}`} doc={doc} fullscreen nativeTools quoteInNote={!!doc.moduleId && doc.moduleId !== noteModuleId} initialPage={initialPage} /></div>
     : <p role={error ? "alert" : "status"} className="p-4 text-sm text-muted-foreground">{error?.message ?? (docs ? "Source PDF is no longer available. Your saved quote is still available." : "Loading document…")}</p>;
 }
 
@@ -98,6 +98,7 @@ export function NativePdfWorkspace({ moduleId, actions, children, sourceDocument
   const reader: PdfReaderState | null = open && readerModuleId ? {
     moduleId: readerModuleId, activeId: activeDoc ? activeDoc.id : null, title: activeDoc ? documentName(activeDoc.name) : "Files", fullscreen: !!documentId,
     files: files.map(doc => ({ id: doc.id, name: documentName(doc.name) })),
+    supportsReaderTools: view !== null,
     page: view?.page ?? 0, pageCount: view?.pageCount ?? 0, zoom: view?.zoom ?? 100,
     selecting: view?.selecting ?? false, annotating: view?.annotating ?? false, canSelect: view?.canSelect ?? false,
     questionCropping: view?.questionCropping ?? false, canCropQuestion: view?.canCropQuestion ?? false,
@@ -156,7 +157,7 @@ export function NativePdfWorkspace({ moduleId, actions, children, sourceDocument
       if (coveringNote && router.state.location === location && current.current.moduleId === moduleId && current.current.pdf === (documentId ?? pane.active)) showNote();
     }} /></>}
     {open && <aside aria-label="Files" className={`native-pdf-pane ${coveringNote ? "native-pdf-cover" : "native-pdf-beside"}`}>
-      {documentId ? <FullscreenPdf documentId={documentId} /> : moduleId && <PdfPanel moduleId={moduleId} />}
+      {documentId ? <FullscreenPdf documentId={documentId} noteModuleId={moduleId} /> : moduleId && <PdfPanel moduleId={moduleId} />}
     </aside>}
   </div>;
 }

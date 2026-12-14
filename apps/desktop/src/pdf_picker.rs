@@ -3,11 +3,12 @@ use std::sync::Arc;
 
 #[tauri::command]
 pub(crate) async fn pick_pdfs(
+    window: tauri::WebviewWindow,
     state: tauri::State<'_, Arc<Core>>,
     module_id: Option<String>,
 ) -> Result<Vec<Result<serde_json::Value, String>>, CoreError> {
     let core = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let results: Vec<Result<serde_json::Value, String>> = tauri::async_runtime::spawn_blocking(move || {
         let paths = rfd::FileDialog::new()
             .set_title("Add PDFs")
             .add_filter("PDF", &["pdf"])
@@ -25,16 +26,21 @@ pub(crate) async fn pick_pdfs(
             .collect()
     })
     .await
-    .map_err(|e| CoreError::Storage(e.to_string()))
+    .map_err(|e| CoreError::Storage(e.to_string()))?;
+    if results.iter().any(Result::is_ok) {
+        announce_import(&window);
+    }
+    Ok(results)
 }
 
 #[tauri::command]
 pub(crate) async fn pick_documents(
+    window: tauri::WebviewWindow,
     state: tauri::State<'_, Arc<Core>>,
     module_id: Option<String>,
 ) -> Result<Vec<Result<serde_json::Value, String>>, CoreError> {
     let core = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let results: Vec<Result<serde_json::Value, String>> = tauri::async_runtime::spawn_blocking(move || {
         // Unassigned files can only be PDFs; other kinds need a module.
         let extensions: Vec<&str> = if module_id.is_none() { vec!["pdf"] } else {
             std::iter::once("zip").chain(std::iter::once("pdf")).chain(std::iter::once("doc")).chain(std::iter::once("ppt")).chain(memnoter_core::documents::EDITABLE_KINDS.iter().map(|kind| kind.extension)).collect()
@@ -55,7 +61,22 @@ pub(crate) async fn pick_documents(
                 let document:serde_json::Value=serde_json::from_str(&value).map_err(|e|e.to_string())?;
                 Ok(serde_json::json!({"kind":"document","document":document}))
             }).collect()
-    }).await.map_err(|e|CoreError::Storage(e.to_string()))
+    }).await.map_err(|e|CoreError::Storage(e.to_string()))?;
+    if imported_documents(&results) {
+        announce_import(&window);
+    }
+    Ok(results)
+}
+
+// Legacy conversions are saved later by the webview, which announces its own write.
+fn imported_documents(results: &[Result<serde_json::Value, String>]) -> bool {
+    results.iter().flatten().any(|item| item["kind"] == "document")
+}
+
+fn announce_import(window: &tauri::WebviewWindow) {
+    use tauri::Manager;
+    let empty = serde_json::Value::Null;
+    crate::windows::announce(window.app_handle(), window.label(), "add_document", &empty, &empty);
 }
 
 #[tauri::command]
@@ -107,4 +128,19 @@ pub(crate) async fn save_document_as(
 #[tauri::command]
 pub(crate) fn print_document(window: tauri::WebviewWindow) -> Result<(), String> {
     window.print().map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::imported_documents;
+    use serde_json::json;
+
+    #[test]
+    fn picker_announces_committed_files_even_in_a_partial_import() {
+        let mut results = vec![Err("invalid file".to_string()), Ok(json!({"kind":"legacy_doc"}))];
+        assert!(!imported_documents(&[]));
+        assert!(!imported_documents(&results));
+        results.push(Ok(json!({"kind":"document","document":{"id":"saved"}})));
+        assert!(imported_documents(&results));
+    }
 }

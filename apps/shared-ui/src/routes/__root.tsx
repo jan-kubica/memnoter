@@ -35,7 +35,7 @@ import { FindBar } from "@/components/find-bar";
 import { CommandPalette } from "@/components/command-palette";
 import { IconTooltip } from "@/components/icon-tooltip";
 import { ToolButton } from "@/components/ui/tool-button";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Layers, Settings } from "lucide-react";
 import { useSelector } from "@tanstack/react-store";
 import { appStore, setSidebarOpen } from "@/lib/store";
 import SaveStatus from "@/components/save-status";
@@ -77,8 +77,8 @@ function NavigationButtons() {
   const backPreview = useRef<HTMLDivElement>(null);
   const forwardPreview = useRef<HTMLDivElement>(null);
   const swipeToNavigate = useSelector(appStore, state => state.swipeToNavigate);
-  useCommand({ ...backAction, run: goBack });
-  useCommand({ ...forwardAction, run: goForward });
+  useCommand({ ...backAction, icon: ArrowLeft, run: goBack });
+  useCommand({ ...forwardAction, icon: ArrowRight, run: goForward });
   useEffect(() => {
     const hidePreview = () => {
       backPreview.current?.removeAttribute("data-tracking");
@@ -173,11 +173,11 @@ const NormalRootLayout = () => {
   const worksheetOpen = useAnyWorksheetOpen() !== null;
   const reviewCurrent = useSelector(reviewActionsStore, (state) => state?.current);
 
-  useCommand({ id: "review.all", title: "Review all cards", keywords: ["flashcards"],
+  useCommand({ id: "review.all", icon: Layers, title: "Review all cards", keywords: ["flashcards"],
     run: () => openReview(() => navigate({ to: "/review", search: {} })),
   });
   useCommand({
-    ...action("settings.open"),
+    ...action("settings.open"), icon: Settings,
     run: () => requestApp(OPEN_SETTINGS_EVENT),
   });
 
@@ -255,11 +255,11 @@ const NormalRootLayout = () => {
           <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
             {/* Tauri's deep region includes noninteractive breadcrumb wrappers,
                 while links, buttons, inputs and menu items block dragging. */}
-            <header data-tauri-drag-region="deep" className={`app-header relative z-40 flex shrink-0 items-center bg-background ${compactPdfHeader ? "h-11" : "h-8"}`}>
-              <div className="flex min-w-0 items-center">
+            <header data-tauri-drag-region="deep" className={`app-header relative z-40 flex shrink-0 items-center bg-background ${compactPdfHeader ? "h-11" : "min-h-8 flex-wrap"}`}>
+              <div className={`app-header-path flex items-center ${compactPdfHeader ? "min-w-0" : "h-8 flex-1"}`}>
                 <FileBreadcrumb />
               </div>
-              <div className={`ml-auto flex items-center gap-2 pr-3 ${compactPdfHeader ? "min-w-0" : "shrink-0"}`}>
+              <div className={`ml-auto flex items-center gap-2 pr-3 ${compactPdfHeader ? "min-w-0" : "min-h-8 max-w-full shrink-0 overflow-x-auto [scrollbar-width:none]"}`}>
                 <div id="home-actions-slot" className="contents" />
                 <div id={WORKSHEET_ACTIONS_SLOT} className="contents" />
                 <PdfHeaderActions />
@@ -271,7 +271,7 @@ const NormalRootLayout = () => {
             </header>
 
             <UpdateNotice />
-            <FindBar />
+            <div className="relative h-0 shrink-0"><FindBar /></div>
 
             <main className={ownScroll ? "min-h-0 flex-1 overflow-hidden" : "app-scroll-container min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pt-8"}>
               <Outlet />

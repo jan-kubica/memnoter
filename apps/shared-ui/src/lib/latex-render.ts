@@ -2,7 +2,7 @@ import katex from "katex";
 import { renderProofExpression } from "./prooftree";
 
 export function renderLatex(source: string, displayMode = false): string {
-  const options = { throwOnError: false, displayMode };
+  const options = { throwOnError: false, displayMode, errorColor: "var(--destructive, #cc0000)" };
   const standard = katex.renderToString(groupMathScripts(source), options);
   if (!source.includes("{prooftree}") || !standard.startsWith('<span class="katex-error"')) return standard;
 

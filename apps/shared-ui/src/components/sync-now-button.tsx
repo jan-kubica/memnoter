@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useSelector } from "@tanstack/react-store";
-import { Loader2, RefreshCw } from "lucide-react";
+import { CloudAlert, Loader2, RefreshCw } from "lucide-react";
 import { IconTooltip } from "@/components/icon-tooltip";
 import { Button } from "@/components/ui/button";
 import { syncNow, syncStatusStore } from "@/lib/sync/manager";
@@ -8,14 +8,14 @@ import { syncNow, syncStatusStore } from "@/lib/sync/manager";
 const lastSyncedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 export function SyncNowButton() {
-  const { account, state, error, lastSyncedAt } = useSelector(syncStatusStore, (status) => status);
+  const { account, state, error, lastSyncedAt, signOutFailed } = useSelector(syncStatusStore, (status) => status);
   const [starting, setStarting] = useState(false);
-  if (!account) return null;
+  if (!account || signOutFailed) return null;
 
   const busy = starting || state === "connecting" || state === "syncing";
   let label = "Sync now";
   if (busy) label = "Syncing…";
-  else if (error) label = error;
+  else if (error) label = `Sync failed. Try again (${error})`;
   else if (lastSyncedAt !== null) label = `Last synced ${lastSyncedFormat.format(lastSyncedAt)}`;
 
   async function start() {
@@ -34,12 +34,12 @@ export function SyncNowButton() {
         variant="ghost"
         size="icon-sm"
         className="text-muted-foreground"
-        aria-label="Sync now"
+        aria-label={busy ? "Syncing…" : error ? "Retry sync" : "Sync now"}
         aria-busy={busy}
         aria-disabled={busy}
         onClick={start}
       >
-        {busy ? <Loader2 className="motion-safe:animate-spin" /> : <RefreshCw />}
+        {busy ? <Loader2 className="motion-safe:animate-spin" /> : error ? <CloudAlert className="text-destructive" /> : <RefreshCw />}
       </Button>
     </IconTooltip>
   );

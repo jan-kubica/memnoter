@@ -11,7 +11,7 @@ export function SettingSwitch({ setting, checked, disabled, onCheckedChange, mod
   onCheckedChange: (checked: boolean) => void;
 }) {
   if (moduleName !== undefined) {
-    const label = `${setting.label} for ${moduleName}`;
+    const label = `${setting.label} for ${moduleName || "Untitled module"}`;
     return (
       <Tooltip>
         <span className="relative inline-flex size-4">
@@ -22,10 +22,10 @@ export function SettingSwitch({ setting, checked, disabled, onCheckedChange, mod
               checked={checked}
               disabled={disabled}
               onChange={event => onCheckedChange(event.target.checked)}
-              className={"peer size-full cursor-pointer appearance-none rounded border border-muted-foreground checked:border-primary checked:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50 forced-colors:appearance-auto" /* lint-allow: surface-outline (checkbox control) */}
+              className={"peer size-full cursor-pointer appearance-none rounded border border-muted-foreground checked:border-control-accent checked:bg-control-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50 forced-colors:appearance-auto" /* lint-allow: surface-outline (checkbox control) */}
             />
           } />
-          <Check aria-hidden="true" className="pointer-events-none absolute inset-0 hidden size-full p-0.5 text-primary-foreground peer-checked:block peer-disabled:opacity-50 forced-colors:invisible" />
+          <Check aria-hidden="true" className="pointer-events-none absolute inset-0 hidden size-full p-0.5 text-background peer-checked:block peer-disabled:opacity-50 forced-colors:invisible" />
         </span>
         <TooltipContent className="flex-col items-start">
           <strong className="font-medium">{label}</strong>
@@ -40,7 +40,7 @@ export function SettingSwitch({ setting, checked, disabled, onCheckedChange, mod
         <h2 className="font-medium">{setting.label}</h2>
         <p id={`${setting.id}-description`} className="text-sm text-muted-foreground">{setting.description}</p>
       </div>
-      <Switch aria-describedby={`${setting.id}-description`} checked={checked} disabled={disabled}
+      <Switch className="mt-0.5" aria-describedby={`${setting.id}-description`} checked={checked} disabled={disabled}
         onCheckedChange={onCheckedChange} />
     </label>
   );

@@ -20,9 +20,15 @@
 .bank-drag-preview {
   pointer-events: none;
 }
-/* Match saved-image menu sizing without changing shared menu primitives. */
-.bank-crop-menu [data-slot="dropdown-menu-item"] {
-  white-space: nowrap;
+/* Share the note image controls. Tab can reveal them without a pointer selection. */
+.bank-crop:not([data-selected]) > .note-image-controls:not(:focus-within, :has([data-popup-open], [data-open])) {
+  opacity: 0;
+  pointer-events: none;
+}
+/* Keep the selection outline above the seam between consecutive crops. */
+.bank-crop[data-selected] { z-index: 1; }
+.bank-crop[data-selected] .question-sheet-crop {
+  outline: 2px solid var(--control-accent);
 }
 
 .question-bank-page {
@@ -30,12 +36,7 @@
   padding-bottom: 80dvh;
   --question-sheet-gutter: 4rem;
   --question-paper: #fff;
-  --question-paper-brightness: 1;
   --question-paper-seam: rgb(0 0 0 / 9%);
-}
-.dark .question-bank-page {
-  --question-paper: #e8e8e8;
-  --question-paper-brightness: 0.91;
 }
 .bank-question-list:not(.native-phone *) > .bank-file-heading:has(+ .bank-file-heading) {
   margin-block-end: 0;
@@ -69,6 +70,19 @@
 .question-part-folded:not(.bank-reorder-outline *) .bank-part-count { position: relative; }
 .question-sheet-row[hidden] { display: none; }
 .question-sheet-row > :is(.bank-drag-row, .worksheet-question-heading) { padding-inline-end: 6px; }
+/* Keep the selection box in the gutter without squeezing the question number. */
+.question-sheet-row:not(.native-questions *) > .bank-drag-row:has(> input[type="checkbox"]) {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+}
+.question-sheet-row:not(.native-questions *) > .bank-drag-row > input[type="checkbox"] {
+  grid-column: 2;
+  grid-row: 2;
+  margin-top: 0;
+}
+.question-sheet-row > :is(.bank-drag-row, .worksheet-question-heading) > :is([data-bank-drag-label], .worksheet-question-label) {
+  max-width: 100%;
+}
 .question-sheet-body {
   grid-column: 2;
   align-self: stretch;
@@ -96,7 +110,6 @@
   display: flow-root;
   overflow: clip;
 }
-.question-sheet-image { filter: brightness(var(--question-paper-brightness)); }
 .question-sheet-note {
   padding-block: 5px;
   color: #555;
@@ -109,19 +122,13 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  /* The crop menu sits just outside the sheet's right edge, so it never covers the question text. */
-  .question-bank-page:not(.native-questions *) .question-sheet-body .bank-crop-actions { right: -3rem; top: 0; }
-  /* A narrow pane keeps room for that menu. */
-  .note-with-pdfs .question-bank-page:not(.native-questions *) { max-width: min(48rem, 100% - 4rem); }
-  @media (width < 70rem) {
-    .questions-all .question-bank-page:not(.native-questions *) { max-width: calc(100% - 4rem); }
-  }
   .question-bank-page:not(.bank-reorder-outline, .native-questions *) .bank-disclosure { opacity: 0; }
   .question-bank-page:not(.bank-reorder-outline, .native-questions *) :is(.bank-drag-row, .worksheet-question-heading):is(:hover, :focus-within) .bank-disclosure { opacity: 1; }
 }
 
 /* Native touch actions stay in the gutter with their existing hit targets. */
 .native-questions .question-bank-page { --question-sheet-gutter: 5rem; }
+.native-questions .worksheet-answered { padding-block: 8px; }
 .native-questions .question-sheet-row > .bank-drag-row {
   display: grid;
   grid-template-columns: 1rem minmax(0, 1fr);
@@ -160,6 +167,7 @@
 }
 
 /* All modules: hide modules without questions; one hint only when every module is empty. */
+.questions-module > h2 { overflow-wrap: anywhere; }
 .questions-module:has(> [data-bank-state]) { display: none; }
 /* :has() cannot nest, so key off the rendered bank rather than the empty marker. */
 .questions-all:has(> .questions-module > .question-bank-page) > .questions-all-empty { display: none; }

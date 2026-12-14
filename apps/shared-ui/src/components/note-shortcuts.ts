@@ -4,7 +4,8 @@ import { action, matchesShortcut } from "@/lib/shortcuts";
 import { isLinkEditorOpen } from "@/lib/link-editor";
 import { IS_APPLE } from "@/lib/platform";
 import { noteInsertShortcuts, type InsertCommandOptions } from "./insert-menu";
-import { alignTable, tableActions, tableAlignments } from "./table-bubble-actions";
+import { alignTable } from "@/lib/table-alignment";
+import { tableActions, tableAlignments } from "./table-bubble-actions";
 
 export function noteInsertCommands(editor: Editor, options: InsertCommandOptions) {
   return noteInsertShortcuts.map(item => ({

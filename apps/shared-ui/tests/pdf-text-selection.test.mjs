@@ -88,6 +88,14 @@ test('native PDF text selections quote only on demand, with per-page sources and
     await action.waitFor({ state: 'detached' });
     assert.equal((await draft()).kind, 'image');
     await clear();
+    await page.evaluate(async () => {
+      const { pdfQuoteStore } = await import('/src/lib/pending-pdf-quote.ts');
+      pdfQuoteStore('other').setState(() => ({ id: 'elsewhere', moduleId: 'other', kind: 'text', status: 'draft', parts: [] }));
+    });
+    await select(); await action.click();
+    assert.equal((await draft()).kind, 'text');
+    assert.equal(await page.evaluate(async () => (await import('/src/lib/pending-pdf-quote.ts')).pdfQuoteStore('other').state.id), 'elsewhere');
+    await clear();
     await select();
     await page.getByRole('button', { name: 'Replace document', exact: true }).click();
     await action.waitFor({ state: 'detached' }); assert.equal(await draft(), null);

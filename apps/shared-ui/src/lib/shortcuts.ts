@@ -22,7 +22,7 @@ export const SHORTCUTS: readonly ShortcutAction[] = [
   { id: "settings.open", title: "Settings", keys: "Mod-,", menuId: "settings" },
   { id: "module.new", title: "New module", keys: "Mod-n", menuId: "new-module" },
   { id: "module.importAnki", title: "Import Anki deck…", keys: "", menuId: "import-anki" },
-  { id: "module.import", title: "Import Folder…", keys: "", menuId: "import-folder" },
+  { id: "module.import", title: "Import folder…", keys: "", menuId: "import-folder" },
   { id: "find.open", title: "Find in note", keys: "Mod-f", menuId: "find" },
   { id: "sidebar.toggle", title: "Toggle sidebar", keys: "Mod-d", menuId: "toggle-sidebar" },
   { id: "window.new", title: "New window", keys: "Mod-Shift-n", menuId: "new-window" },
@@ -30,14 +30,14 @@ export const SHORTCUTS: readonly ShortcutAction[] = [
   { id: "history.undo", title: "Undo", keys: "Mod-z", menuId: "editor-undo" },
   { id: "history.redo", title: "Redo", keys: "Mod-Shift-z", menuId: "editor-redo" },
   { id: "pdf.toggle-pane", title: "Toggle files panel", keys: "Mod-Shift-d" },
-  { id: "pdf.open-beside", title: "Open PDF beside note", keys: "Mod-Alt-o" },
-  { id: "pdf.open-fullscreen", title: "Open PDF full screen", keys: "Mod-Shift-o" },
-  { id: "pdf.open-files", title: "Open PDF in Files", keys: "Mod-Alt-Shift-o" },
+  { id: "pdf.open-beside", title: "Open beside note", keys: "Mod-Alt-o" },
+  { id: "pdf.open-fullscreen", title: "Open full screen", keys: "Mod-Shift-o" },
+  { id: "pdf.open-files", title: "Open in Files", keys: "Mod-Alt-Shift-o" },
   { id: "pdf.zoom-in", title: "Zoom in PDF", keys: "Mod-Alt-ArrowUp" },
   { id: "pdf.zoom-out", title: "Zoom out PDF", keys: "Mod-Alt-ArrowDown" },
-  { id: "pdf.go-to-page", title: "Go to PDF page", keys: "Mod-Alt-p" },
+  { id: "pdf.go-to-page", title: "Go to page", keys: "Mod-Alt-p" },
   { id: "pdf.crop-question", title: "Crop question", keys: "Mod-Alt-q" },
-  { id: "pdf.annotate-area", title: "Annotate PDF area", keys: "Mod-Alt-h" },
+  { id: "pdf.annotate-area", title: "Annotate area", keys: "Mod-Alt-h" },
   { id: "pdf.select-region", title: "Quote region", keys: "Mod-Shift-x" },
   { id: "pdf.quote.insert", title: "Insert PDF quote", keys: "Mod-Enter" },
   { id: "pdf.tool.select", title: "Select PDF text", keys: "v" },
@@ -126,10 +126,18 @@ export function action(id: string): ShortcutAction {
 }
 
 export function formatKeys(keys: string, apple = IS_APPLE): string {
-  const names: Record<string, string> = apple
-    ? { Mod: "⌘", Alt: "⌥", Shift: "⇧", Control: "⌃", Enter: "↵", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→" }
-    : { Mod: "Ctrl", Alt: "Alt", Shift: "Shift", Control: "Ctrl" };
-  return keys.split(" ").map(stroke => stroke.split("-").map((key) => names[key] ?? (key.length === 1 ? key.toUpperCase() : key)).join(apple ? "" : "+")).join(" ");
+  const names: Record<string, string> = {
+    ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→",
+    Escape: "Esc", PageUp: "PgUp", PageDown: "PgDn",
+    ...(apple
+      ? { Mod: "⌘", Alt: "⌥", Shift: "⇧", Control: "⌃", Enter: "↵", Backspace: "⌫" }
+      : { Mod: "Ctrl", Alt: "Alt", Shift: "Shift", Control: "Ctrl", Enter: "Enter", Backspace: "Backspace" }),
+  };
+  return keys.split(" ").map(stroke => {
+    // A trailing hyphen can itself be the key, as in Mod--.
+    const parts = stroke.replace(/(^|-)-$/, "$1−").split("-");
+    return parts.map(key => names[key] ?? (key.length === 1 ? key.toUpperCase() : key)).join(apple ? "" : "+");
+  }).join(" ");
 }
 
 export function matchesShortcut(event: KeyboardEvent, keys: string): boolean {

@@ -5,7 +5,7 @@ import * as Y from "yjs";
 import { useActiveEditor } from "./active-editor-context";
 import { call } from "./backend";
 import { applySavedContent, contentQueryOptions, reconcileContent, type GetContentResponse } from "./content";
-import { pendingPdfQuote } from "./pending-pdf-quote";
+import { pdfQuoteStore } from "./pending-pdf-quote";
 import { parsePdfSource, type PdfRegion, type PdfSource } from "./pdf-quote";
 import { applyPendingSaves, saveQueue, saveStatusStore } from "./saves";
 import { orderedBlocks } from "./section-order";
@@ -93,7 +93,7 @@ export function usePdfQuoteRegions(moduleId: string | null, documentId: string, 
     combine: combineNotes,
   });
   const saveStatus = useSelector(saveStatusStore, state => state);
-  const pending = useSelector(pendingPdfQuote, state => state);
+  const pending = useSelector(pdfQuoteStore(paneModuleId ?? moduleId), state => state);
   const sources = useMemo(() => {
     const result = noteIds.flatMap((id, index) => savedSources(id, notes[index]));
     if (!editorDoc || !editorModule) return result;

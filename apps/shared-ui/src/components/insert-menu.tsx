@@ -356,7 +356,7 @@ export const InsertMenu = forwardRef<InsertMenuHandle, InsertMenuProps>(
         // Keep the editor focused while clicking items.
         onMouseDown={(event) => event.preventDefault()}
       >
-        {header && <div data-menu-header="" className="truncate px-1.5 pb-1 text-xs text-muted-foreground">{header}</div>}
+        {header && <div data-menu-header="" onPointerEnter={({ currentTarget }) => { currentTarget.title = currentTarget.scrollWidth > currentTarget.clientWidth ? header : ""; }} className="truncate px-1.5 pb-1 text-xs text-muted-foreground">{header}</div>}
         <div className={side ? "grid grid-cols-[minmax(0,1fr)_min(12rem,42%)] items-start gap-1" : "contents"}>
           <div
             ref={listRef}
@@ -393,7 +393,7 @@ export const InsertMenu = forwardRef<InsertMenuHandle, InsertMenuProps>(
                     isSelected(index) && "bg-accent text-accent-foreground",
                     index === selected && anchor !== null && anchor !== selected && "bg-primary/15",
                   )}
-                  onMouseEnter={event => {
+                  onMouseMove={event => {
                     if (rangeSelectable && (event.shiftKey || anchor !== null)) return;
                     setSelected(index);
                   }}
@@ -402,16 +402,16 @@ export const InsertMenu = forwardRef<InsertMenuHandle, InsertMenuProps>(
                     else command(item);
                   }}
                 >
-                  <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                  <span className={cn("flex min-w-0 items-center gap-1.5", wide ? "flex-1" : "mr-auto")}>
                     {item.icon && <item.icon aria-hidden="true" className="size-4 shrink-0" />}
-                    <span className="truncate">
+                    <span className="truncate" onPointerEnter={({ currentTarget }) => { currentTarget.title = currentTarget.scrollWidth > currentTarget.clientWidth ? item.title : ""; }}>
                       {item.label ?? item.title}
                     </span>
                   </span>
-                  {item.detail && <span className={cn("min-w-0 truncate text-xs text-muted-foreground", wide && "max-w-[45%]")}>{item.detail}</span>}
-                  {item.expandable && index === selected && <Kbd aria-hidden="true">Tab</Kbd>}
+                  {item.detail && <span onPointerEnter={({ currentTarget }) => { currentTarget.title = currentTarget.scrollWidth > currentTarget.clientWidth ? item.detail ?? "" : ""; }} className={cn("min-w-0 truncate text-xs text-muted-foreground", wide && "max-w-[45%]")}>{item.detail}</span>}
+                  {item.expandable && <Kbd aria-hidden="true" className={index === selected ? undefined : "invisible"}>Tab</Kbd>}
                   {insertItemHint(item, notesShortcuts) && (
-                    <Kbd>
+                    <Kbd className="min-w-0 shrink justify-start overflow-hidden">
                       {insertItemHint(item, notesShortcuts)}
                     </Kbd>
                   )}

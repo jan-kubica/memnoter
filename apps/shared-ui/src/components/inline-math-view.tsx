@@ -86,7 +86,7 @@ export const InlineMathView = InlineMath.extend({
       const contentDOM = document.createElement("span");
       contentDOM.className = "inline-math-source";
       const rendered = document.createElement("span");
-      rendered.className = "inline-math-widget";
+      rendered.className = "inline-math-widget [&>.katex-error]:[overflow-wrap:anywhere]";
       rendered.contentEditable = "false";
       dom.append(contentDOM, rendered);
 

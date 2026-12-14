@@ -228,6 +228,29 @@ fn assert_package(package: &AnkiPackage) {
 }
 
 #[test]
+fn opposite_directions_keep_their_own_deck_ids() {
+    let dir = temp();
+    let db = dir.0.join("collection.anki2");
+    legacy_db(&db, &[(1, 101, vec!["Q", "A"], vec![(0, 10), (1, 11)])]);
+    let path = dir.0.join("split.apkg");
+    zip_of(
+        &path,
+        &[
+            ("collection.anki2", std::fs::read(db).unwrap()),
+            ("media", b"{}".to_vec()),
+        ],
+    );
+    let package = read_package(&AnkiArchive::open(&path).unwrap()).unwrap();
+    let mut cards = package.items[0]
+        .cards
+        .iter()
+        .map(|card| (card.ord, card.deck_id))
+        .collect::<Vec<_>>();
+    cards.sort();
+    assert_eq!(cards, [(0, 10), (1, 11)]);
+}
+
+#[test]
 fn reads_a_legacy_package() {
     let dir = temp();
     let db = dir.0.join("collection.anki21");
