@@ -10,8 +10,10 @@ import { FilesPanelButton } from "@/components/pdf-header-actions";
 import { PdfViewer } from "@/components/pdf-viewer";
 import { queryClient } from "@/lib/query-client";
 import { useCommands } from "@/lib/commands";
-import { pendingPdfQuote } from "@/lib/pending-pdf-quote";
+import { pdfQuoteStore } from "@/lib/pending-pdf-quote";
 import { useSelector } from "@tanstack/react-store";
+
+const pendingPdfQuote = pdfQuoteStore("module");
 const doc = { id: "shortcut-pdf", moduleId: "module", moduleName: "Module", name: "Shortcuts.pdf", size: 1000, pageCount: 6, createdAt: 0, available: true };
 function Shell() {
   const navigate = useNavigate();

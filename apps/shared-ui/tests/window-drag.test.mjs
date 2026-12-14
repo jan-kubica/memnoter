@@ -14,7 +14,7 @@ test("the entire top bar drags while controls and overlays remain interactive", 
   const root = fileURLToPath(new URL("..", import.meta.url));
   const lock = await readFile(join(root, "../../Cargo.lock"), "utf8");
   const version = lock.match(/name = "tauri"\nversion = "([^"]+)"/)[1];
-  const registry = join(homedir(), ".cargo/registry/src");
+  const registry = join(process.env.CARGO_HOME ?? join(homedir(), ".cargo"), "registry", "src");
   let dragScript;
   try {
     for (const source of await readdir(registry)) {

@@ -1,3 +1,4 @@
+import { settingsCopy } from "./settings-copy";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { openBackupEdits } from "./backup-edits-dialog";
 import { Button } from "@/components/ui/button";
@@ -21,38 +22,38 @@ export default function LocalBackupSection() {
   const check = useMutation({
     mutationFn: openBackupEdits,
   });
-  const error = loadError?.message ?? save.error?.message ?? check.error?.message ?? backupError;
+  const error = loadError ?? save.error ?? check.error ?? backupError;
 
   return (
-    <section aria-labelledby="local-backup-heading" className="flex flex-col gap-3">
+    <section aria-labelledby={settingsCopy.localBackup.id} className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h2 id="local-backup-heading" className="font-medium">Local backup</h2>
+        <h2 id={settingsCopy.localBackup.id} className="font-medium">{settingsCopy.localBackup.label}</h2>
         <p className="text-sm text-muted-foreground">
-          Export Markdown, images and PDFs to a Memnoter Backup folder every 10 minutes while the app is open.
+          {settingsCopy.localBackup.description}
         </p>
       </div>
-      <div className="flex items-center justify-between gap-4 text-sm">
-        <span className="min-w-0 break-all">{data?.folder ?? "Backup folder"}</span>
+      <div className="flex flex-col items-start justify-between gap-3 text-sm @min-[22rem]:flex-row @min-[22rem]:items-center @min-[22rem]:gap-4">
+        <span className="min-w-0 wrap-anywhere">{data?.folder ?? "Backup folder"}</span>
         <Button variant="outline" size="sm" className="shrink-0" disabled={isPending || save.isPending || check.isPending}
           onClick={() => save.mutate({ kind: "pick" })}>
           {data?.folder ? "Change folder" : "Choose folder"}
         </Button>
       </div>
       <label className="flex items-center justify-between gap-4 text-sm">
-        <span>Automatic backup</span>
+        <span id={settingsCopy.automaticBackup.id}>{settingsCopy.automaticBackup.label}</span>
         <Switch checked={data?.enabled ?? false} disabled={!data?.folder || save.isPending || check.isPending}
           onCheckedChange={enabled => save.mutate({ kind: "toggle", enabled })} />
       </label>
       <label className="flex items-center justify-between gap-4 text-sm">
-        <span>Split notes into files at top-level (H1) headings</span>
+        <span id={settingsCopy.splitBackup.id}>{settingsCopy.splitBackup.label}</span>
         <Switch checked={data?.splitByHeading ?? false} disabled={isPending || !!loadError || save.isPending || check.isPending}
           onCheckedChange={splitByHeading => save.mutate({ kind: "layout", splitByHeading })} />
       </label>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="wrap-anywhere whitespace-pre-line text-sm text-destructive">{error instanceof Error ? error.message : String(error)}</p>}
       <div>
-        <Button variant="outline" size="sm" disabled={!data?.folder || check.isPending || save.isPending}
+        <Button id={settingsCopy.checkBackup.id} variant="outline" size="sm" className="h-auto min-h-7 max-w-full whitespace-normal" disabled={!data?.folder || check.isPending || save.isPending}
           onClick={() => { if (data?.folder) check.mutate(data.folder); }}>
-          {check.isPending ? "Checking backup…" : "Check backup for edits"}
+          {check.isPending ? "Checking backup…" : settingsCopy.checkBackup.label}
         </Button>
       </div>
     </section>

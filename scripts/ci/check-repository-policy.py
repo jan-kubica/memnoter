@@ -24,7 +24,14 @@ def compatibility(current, released):
     for field in ('version', 'oldestVersion'):
         if type(current.get(field)) is not int:
             return [f'Protocol {field} must be an integer']
-    if not released['oldestVersion'] <= current['oldestVersion'] <= released['version'] <= current['version']:
+    # The PDF ownership capability is versioned separately so the existing
+    # client can still connect at the baseline version during the rollout.
+    current_max = current.get('ownershipMovesVersion', current['version'])
+    released_max = released.get('ownershipMovesVersion', released['version'])
+    if type(current_max) is not int or current_max < current['version']:
+        return ['Protocol ownershipMovesVersion must be an integer at or above version']
+    if (not released['oldestVersion'] <= current['oldestVersion'] <= released['version'] <= current['version']
+            or current_max < released_max):
         problems.append('Protocol range must still include the latest released client, without lowering versions')
     # These values are independently read from the released tag, not a second
     # copy of the proposed fixture. Existing clients send their old wire values.
@@ -50,7 +57,7 @@ def compatibility(current, released):
     changed = any(current.get(k) != released.get(k) for k in wire)
     changed |= any(current.get('blobRef', {}).get(k) != released['blobRef'][k] for k in ('format', 'length'))
     changed |= any(current.get(k) != released.get(k) for k in set(current) | set(released) if k.startswith('MAX_'))
-    if changed and current['version'] <= released['version']:
+    if changed and current_max <= released_max:
         problems.append('A wire-contract change must increment version')
     return problems
 

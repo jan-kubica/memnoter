@@ -448,10 +448,11 @@ pub fn card_schedules(db: &Db, module_id: String) -> CommandResult<Vec<CardSched
     let module_id = module_id.as_str();
 
     let mut stmt = conn
-        .prepare(
-            "select id, due_at, last_review_at, state, created_at from cards
+        .prepare(&format!(
+            "{} select id, review_due_at, last_review_at, state, created_at from review_cards
              where module_id = ?1 and deleted_at is null order by id",
-        )
+            review_availability()
+        ))
         .map_err(db_err)?;
     let rows = stmt
         .query_map([module_id], |row| {
@@ -1112,6 +1113,9 @@ mod tests {
                 due_counts(&f.db, 100, 600_099, None).unwrap()[0].later_new,
                 0
             );
+            let schedules = card_schedules(&f.db, "a".into()).unwrap();
+            let reverse = schedules.iter().find(|card| card.id == sibling).unwrap();
+            assert_eq!(reverse.due_at, 600_100);
             assert!(!ids(600_099).contains(&sibling.to_string()));
             assert!(ids(600_100).contains(&sibling.to_string()));
             let card = f

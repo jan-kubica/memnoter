@@ -51,19 +51,20 @@ test("desktop toolbar spacing and Settings back navigation respect the platform 
         }
         await toggle.click();
         await page.getByRole("link", { name: "Settings", exact: true }).click();
-        await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
-        await page.getByRole("button", { name: "Back", exact: true }).click();
+        await page.getByRole("searchbox", { name: "Search settings", exact: true }).waitFor();
+        if (platform === "MacIntel") await page.getByRole("button", { name: "Back", exact: true }).click();
+        else await page.goBack();
         await page.waitForURL(`${origin}/m1`);
         await page.locator(".tiptap[contenteditable=true]").waitFor();
         await page.close();
       }
     }
-    // A direct launch has no previous app route, so Back goes home.
+    // A direct launch has no previous route; Settings remains accessible from that entry.
     const direct = await newPage();
-    await direct.addInitScript(`window.installTestBridge = ${installTestBridge.toString()}; window.installTestBridge({ tauri: { invoke: async () => [] } });`);
+    await direct.addInitScript(`Object.defineProperty(navigator, "platform", { value: "MacIntel" }); window.installTestBridge = ${installTestBridge.toString()}; window.installTestBridge({ tauri: { invoke: async () => [] } });`);
     await direct.goto(`${origin}/settings`);
-    await direct.getByRole("button", { name: "Back", exact: true }).click();
-    await direct.waitForURL(`${origin}/`);
+    await direct.getByRole("searchbox", { name: "Search settings", exact: true }).waitFor();
+    assert.equal(await direct.getByRole("button", { name: "Back", exact: true }).isEnabled(), false);
     await direct.close();
   } finally {
     await browser?.close();
@@ -139,7 +140,7 @@ test("long breadcrumbs remain within the desktop header", async () => {
   }
 });
 
-test("the desktop header hides Review while a worksheet is open and restores it on exit", async () => {
+test("the desktop header shows flashcard Review in Notes and hides it in Questions and worksheets", async () => {
   const server = await createServer({ server: { port: 0, strictPort: false }, logLevel: "error" });
   try {
     await server.listen();
@@ -167,12 +168,14 @@ test("the desktop header hides Review while a worksheet is open and restores it 
     await page.goto(`http://localhost:${server.httpServer.address().port}/m1`);
     const header = page.locator("header");
     const review = header.locator('a[href^="/review"]');
-    await review.waitFor();
-    await page.getByRole("button", { name: /Algebra practice/ }).click();
+    const resume = page.getByRole("button", { name: /Algebra practice/ });
+    await resume.waitFor();
+    await review.waitFor({ state: "hidden" });
+    await resume.click();
     await header.getByRole("button", { name: "Finish", exact: true }).waitFor();
     const scroller = header.getByRole("navigation", { name: "Worksheet questions" });
-    const question = scroller.getByRole("button", { name: "Question 1: Linear equations", exact: true });
-    assert.equal(await question.innerText(), "1");
+    const question = scroller.getByRole("button", { name: "Question Linear equations", exact: true });
+    assert.equal(await question.innerText(), "Linear equations");
     await review.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "Toggle sidebar", exact: true }).click();
     await page.waitForFunction(() => JSON.parse(localStorage.getItem("app-state")).sidebarOpen === false);
@@ -182,18 +185,23 @@ test("the desktop header hides Review while a worksheet is open and restores it 
     await question.waitFor();
     await review.waitFor({ state: "hidden" });
     assert.match(page.url(), /\/m1$/);
-    await header.getByRole("button", { name: "Back to questions" }).click();
-    await review.waitFor();
+    await header.getByRole("button", { name: "Questions", exact: true }).click();
+    await resume.waitFor();
+    await review.waitFor({ state: "hidden" });
     await page.reload();
     await page.getByRole("region", { name: "Question bank", exact: true }).waitFor();
-    await header.getByRole("button", { name: "Select module section" }).getByText("Questions", { exact: true }).waitFor();
+    const breadcrumb = header.getByRole("navigation", { name: "breadcrumb" });
+    await breadcrumb.getByRole("button", { name: "Questions", exact: true }).waitFor();
+    await review.waitFor({ state: "hidden" });
     await header.getByRole("button", { name: "Select module section" }).click();
     await page.getByRole("menuitemradio", { name: "Notes", exact: true }).click();
     await page.locator(".tiptap[contenteditable=true]").waitFor();
+    await review.waitFor();
     await page.waitForFunction(() => JSON.parse(localStorage.getItem("app-state")).modulePageByModule.m1 === "notes");
     await page.reload();
     await page.locator(".tiptap[contenteditable=true]").waitFor();
-    await header.getByRole("button", { name: "Select module section" }).getByText("Notes", { exact: true }).waitFor();
+    await breadcrumb.getByRole("button", { name: "Notes", exact: true }).waitFor();
+    await review.waitFor();
   } finally {
     await server.close();
   }
@@ -291,7 +299,8 @@ test("the Notes breadcrumb returns from section focus to the whole note", async 
     const menu = page.getByRole("menu");
     const menuRows = menu.locator('[role="menuitem"], [role="menuitemradio"], [role="separator"]');
     const sectionLabels = ["Notes", "Files", "Questions", "Review"];
-    const wholeNote = menu.getByRole("menuitem", { name: "Whole Note", exact: true });
+    const sectionCrumb = label => page.getByRole("navigation", { name: "breadcrumb" })
+      .getByRole("button", { name: label, exact: true });
     const headings = page.locator(".tiptap > h1:visible");
     await headings.getByText("Searching", { exact: true }).waitFor();
     await trigger.click();
@@ -309,20 +318,19 @@ test("the Notes breadcrumb returns from section focus to the whole note", async 
 
       if (keyboard) await trigger.press("ArrowDown");
       else await trigger.click();
-      await wholeNote.waitFor();
-      assert.deepEqual(await menuRows.allTextContents(), [...sectionLabels, "", "Whole Note"]);
-      assert.equal(await menuRows.nth(sectionLabels.length).getAttribute("role"), "separator");
+      await menu.getByRole("menuitemradio", { name: "Questions", exact: true }).waitFor();
+      assert.deepEqual(await menuRows.allTextContents(), sectionLabels);
       if (keyboard) {
         for (const label of sectionLabels) {
           const item = menu.getByRole("menuitemradio", { name: label, exact: true });
           assert.equal(await item.evaluate(node => node === document.activeElement), true, `focuses ${label}`);
           await page.keyboard.press("ArrowDown");
         }
-        assert.equal(await wholeNote.evaluate(node => node === document.activeElement), true);
-        await page.keyboard.press("Enter");
-      } else {
-        await wholeNote.click();
       }
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "hidden" });
+      if (keyboard) await sectionCrumb("Notes").press("Enter");
+      else await sectionCrumb("Notes").click();
 
       await headings.filter({ hasText: "Introduction" }).waitFor();
       assert.deepEqual(await headings.allTextContents(), chapters.map(([title]) => title));
@@ -336,13 +344,12 @@ test("the Notes breadcrumb returns from section focus to the whole note", async 
       ["Review", `${origin}/review?module=m1`],
     ]) {
       await trigger.click();
-      assert.equal(await wholeNote.count(), 0);
       await menu.getByRole("menuitemradio", { name: label, exact: true }).click();
       await page.waitForURL(destination);
-      await trigger.getByText(label, { exact: true }).waitFor();
+      await sectionCrumb(label).waitFor();
       await trigger.click();
       await menu.getByRole("menuitemradio", { name: "Notes", exact: true }).click();
-      await trigger.getByText("Notes", { exact: true }).waitFor();
+      await sectionCrumb("Notes").waitFor();
     }
   } finally {
     await browser?.close();
@@ -376,7 +383,10 @@ test("deep note breadcrumbs keep two headings, expose parents and ignore a side 
         if (command === "modules") return [{ id: "m1", name: "Algebra", heading_numbering: false }];
         if (command === "get_content") return { state, updates: [], files: [] };
         if (command === "add_update") return { id: 1, bytes: args.bytes };
-        if (command === "list_documents") return [{ id: "side", moduleId: "m1", name: "Side reader.pdf", available: false }];
+        if (command === "list_documents") return [{
+          id: "side", moduleId: "m1", moduleName: "Algebra", name: "Side reader.pdf",
+          kind: "pdf", contentId: "side-content", pageCount: 1, size: 1000, createdAt: 0, available: false,
+        }];
         return [];
       } } });
     }, state);
@@ -386,9 +396,9 @@ test("deep note breadcrumbs keep two headings, expose parents and ignore a side 
     await page.getByRole("toolbar", { name: "Heading controls" }).getByRole("button", { name: "Focus on this section" }).click();
     const crumbs = page.getByRole("navigation", { name: "breadcrumb" });
     await crumbs.getByText("Stack frames", { exact: true }).waitFor();
-    const labels = () => crumbs.locator('[data-slot="breadcrumb-item"]').allTextContents();
+    const labels = () => crumbs.locator('[data-slot="breadcrumb-item"]:visible').allTextContents();
     assert.deepEqual(await labels(), ["Algebra", "Notes", "More", "Systems", "Stack frames"]);
-    assert.deepEqual(await crumbs.locator('[data-slot="breadcrumb-separator"]').allTextContents(), ["/", "", "/", "/"]);
+    assert.deepEqual(await crumbs.locator('[data-slot="breadcrumb-separator"]').allTextContents(), ["/", "›", "/", "/"]);
     await page.evaluate(async () => (await import("/src/lib/pdf-pane.ts")).openPdfPane("m1", "side"));
     await page.getByRole("complementary", { name: "Files", exact: true }).getByText("Side reader", { exact: true }).waitFor();
     assert.deepEqual(await labels(), ["Algebra", "Notes", "More", "Systems", "Stack frames"], "side PDF cannot replace or duplicate the primary note's path");
@@ -429,6 +439,8 @@ test("section shortcuts preserve module scope and global sidebar routes expose h
     const sidebar = page.locator('[data-sidebar="sidebar"]');
     const selectedModule = sidebar.getByRole("link", { name: "Algebra", exact: true });
     const sidebarSection = label => sidebar.locator("[data-sidebar=menu-button]").filter({ has: page.getByText(label, { exact: true }) });
+    const sectionCrumb = label => page.getByRole("navigation", { name: "breadcrumb" })
+      .getByRole("button", { name: label, exact: true });
     assert.equal(await sidebar.getByRole("button", { name: "Notes", exact: true }).count(), 0);
     const trigger = page.getByRole("button", { name: "Select module section" });
     await trigger.click();
@@ -436,26 +448,25 @@ test("section shortcuts preserve module scope and global sidebar routes expose h
     const notes = menu.getByRole("menuitemradio", { name: "Notes", exact: true });
     assert.equal(await notes.getAttribute("aria-checked"), "true");
     await menu.getByRole("menuitemradio", { name: "Files", exact: true }).hover();
-    assert.notEqual(await notes.evaluate(element => getComputedStyle(element).backgroundColor),
-      await menu.getByRole("menuitemradio", { name: "Review", exact: true }).evaluate(element => getComputedStyle(element).backgroundColor),
-      "selected rows retain their highlight when another row is hovered");
-    assert.equal(await menu.locator('[data-slot="dropdown-menu-radio-item-indicator"]').count(), 0, "selection uses fill rather than extra checkmarks");
+    const selectedIndicator = '[data-slot="dropdown-menu-radio-item-indicator"] svg';
+    await notes.locator(selectedIndicator).waitFor();
+    assert.equal(await menu.locator(selectedIndicator).count(), 1, "only the selected row keeps its checkmark on hover");
     assert.equal(await menu.locator("kbd").count(), 0, "hints do not occupy menu rows");
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "hidden" });
     for (const [key, label, path] of [["f", "Files", "/files?module=m1"], ["q", "Questions", "/m1"], ["r", "Review", "/review?module=m1"]]) {
       await page.keyboard.press(`Alt+${key}`);
       await page.waitForURL(origin + path);
-      await trigger.getByText(label, { exact: true }).waitFor();
+      await sectionCrumb(label).waitFor();
       assert.notEqual(await selectedModule.getAttribute("data-active"), null);
       assert.equal(await sidebarSection(label).getAttribute("data-active"), null);
       await page.keyboard.press("Alt+n");
-      await trigger.getByText("Notes", { exact: true }).waitFor();
+      await sectionCrumb("Notes").waitFor();
     }
     for (const [key, label, path] of [["f", "Files", "/files"], ["q", "Questions", "/questions"], ["r", "Review", "/review"]]) {
       await page.keyboard.press(`Alt+Shift+${key}`);
       await page.waitForURL(origin + path);
-      await trigger.getByText(label, { exact: true }).waitFor();
+      await sectionCrumb(label).waitFor();
       const global = sidebarSection(label);
       assert.notEqual(await global.getAttribute("data-active"), null);
       assert.equal(await selectedModule.getAttribute("data-active"), null);

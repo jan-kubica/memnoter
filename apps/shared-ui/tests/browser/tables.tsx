@@ -23,7 +23,7 @@ function TablesEditor() {
   const insertImages = (_editor: unknown, files: File[]) => { (window as unknown as { pickedImages: string[] }).pickedImages.push(...files.map(file => file.name)); };
   // Makes Drawing available in the menus; the drawing editor belongs to the app shell.
   const insertDrawing = () => {};
-  const editor = useEditor({ extensions: visibleNoteExtensions({ document }, { insertImages, insertDrawing, nativeDrawing: true }), onCreate: ({ editor }) => {
+  const editor = useEditor({ extensions: visibleNoteExtensions({ document }, { insertImages, insertDrawing, nativeDrawing: true, notesShortcuts: true }), onCreate: ({ editor }) => {
     Object.assign(window, {
       loadImported: async (saved: Parameters<typeof applySavedContent>[1]) => {
         const doc = new Y.Doc(); applySavedContent(doc, saved);
@@ -37,12 +37,12 @@ function TablesEditor() {
       },
       editor, importFolder, markdownToJSON, call, applySavedContent, Y, documentY: document, extractCards, extractFromDoc, extractFromYDoc, execEditor, editorState,
       stopCapture: () => yUndoPluginKey.getState(editor.state).undoManager.stopCapturing(),
-      cloneEditor: (legacy = false) => {
+      cloneEditor: (legacy: boolean | "alignment" = false) => {
         const clone = new Y.Doc();
         Y.applyUpdate(clone, Y.encodeStateAsUpdate(document));
         const initialBytes = Array.from(Y.encodeStateAsUpdate(clone));
         const extensions = noteExtensions({ document: clone });
-        const other = new Editor({ extensions: legacy
+        const other = new Editor({ extensions: legacy === "alignment" ? extensions.map(extension => extension.name === "table" ? extension.extend({ addAttributes() { return {}; } }) : extension) : legacy
           ? extensions.filter(extension => !["table", "tableRow", "tableCell", "tableHeader", "details", "detailsSummary", "detailsContent"].includes(extension.name))
           : extensions });
         return { editor: other, document: clone, initialBytes };

@@ -1,10 +1,10 @@
-import { surfaceClass } from "./ui/surface";
+import { suggestionLayout } from "./suggestion-layout";
+import { menuItemClass, menuRowClass, surfaceClass } from "./ui/surface";
 import {
   forwardRef,
   useEffect,
   useId,
   useImperativeHandle,
-  useLayoutEffect,
   useRef,
   useState,
   type MouseEvent,
@@ -152,6 +152,7 @@ export const LatexSuggest = Extension.create<
       Suggestion<LatexEntry, LatexEntry>({
         editor: this.editor,
         pluginKey: latexSuggestKey,
+        ...suggestionLayout(this.editor),
         char: "\\",
         allowedPrefixes: null,
         decorationClass: "latex-suggestion",
@@ -235,7 +236,6 @@ function renderIcon(tex: string, displayMode = false) {
   return html;
 }
 
-const DETAILS_WIDTH = 240;
 // How long the pointer must rest on a row inside the safe triangle to select it.
 const SAFE_TRIANGLE_DELAY_MS = 150;
 
@@ -257,7 +257,7 @@ function LatexDetails({ item, onPick }: {
   onPick: (entry: LatexEntry) => void;
 }) {
   return (
-    <div className="grid gap-2 p-3">
+    <div className="grid gap-2 p-1">
       <div
         className="flex h-14 items-center justify-center overflow-hidden rounded-md bg-background text-base [&_.katex-display]:m-0"
         dangerouslySetInnerHTML={{ __html: renderIcon(item.preview, true) }}
@@ -272,15 +272,16 @@ function LatexDetails({ item, onPick }: {
         {item.note ?? item.keywords.join(", ")}
       </p>
       {item.similar?.length ? (
-        <div className="grid gap-1 border-t pt-2">
-          <span className="text-[0.7rem] text-muted-foreground">
+        <div className="grid gap-1">
+          <div role="separator" className="-mx-1 my-1 h-px bg-border" />
+          <span className="px-1.5 text-xs text-muted-foreground">
             Similar
           </span>
           {item.similar.map((other) => (
             <button
               key={other.label}
               type="button"
-              className="grid grid-cols-[1.75rem_1fr] items-center gap-x-2 rounded-md px-1 py-1 text-left hover:bg-accent hover:text-accent-foreground"
+              className={cn(menuRowClass, "grid grid-cols-[1.75rem_minmax(0,1fr)]")}
               onClick={() => onPick(other)}
             >
               <span
@@ -289,7 +290,7 @@ function LatexDetails({ item, onPick }: {
               />
               <span className="truncate font-mono text-[0.7rem]">{other.label}</span>
               {other.note ? (
-                <span className="col-span-2 mt-0.5 text-[0.7rem] leading-snug text-muted-foreground">
+                <span className="col-span-2 whitespace-normal text-xs leading-snug text-muted-foreground">
                   {other.note}
                 </span>
               ) : null}
@@ -307,9 +308,10 @@ type LatexMenuHandle = {
 };
 
 const LatexMenu = forwardRef<LatexMenuHandle, LatexMenuProps>(
-  ({ items, command, editor }, ref) => {
+  ({ items, command, editor, clientRect }, ref) => {
     const [selected, setSelected] = useState(0);
-    const [detailsLeft, setDetailsLeft] = useState(false);
+    // Keep the list on the caret side without swapping columns as the user types.
+    const [detailsLeft] = useState(() => (clientRect?.()?.left ?? 0) > window.innerWidth / 2);
     const listRef = useRef<HTMLDivElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
     const listboxId = useId();
@@ -342,7 +344,7 @@ const LatexMenu = forwardRef<LatexMenuHandle, LatexMenuProps>(
         return;
       }
       const panel = panelRef.current?.getBoundingClientRect();
-      if (apex.current && panel && inSafeTriangle(apex.current, point, panel, detailsLeft)) {
+      if (apex.current && panel && point.y >= panel.top && inSafeTriangle(apex.current, point, panel, detailsLeft)) {
         pending.current = window.setTimeout(
           () => setSelected(index),
           SAFE_TRIANGLE_DELAY_MS,
@@ -351,13 +353,6 @@ const LatexMenu = forwardRef<LatexMenuHandle, LatexMenuProps>(
       }
       setSelected(index);
     };
-
-    // The details panel flips to the left when there is no room on the right.
-    useLayoutEffect(() => {
-      if (!listRef.current) return;
-      const rect = listRef.current.getBoundingClientRect();
-      setDetailsLeft(rect.right + DETAILS_WIDTH + 8 > window.innerWidth);
-    }, [items]);
 
     useEffect(() => {
       listRef.current
@@ -395,7 +390,7 @@ const LatexMenu = forwardRef<LatexMenuHandle, LatexMenuProps>(
 
     return (
       <div
-        className="relative"
+        className={cn(surfaceClass, "note-latex-menu", detailsLeft && "note-latex-menu-reversed")}
         // Keep the editor focused while clicking items.
         onMouseDown={(event) => event.preventDefault()}
       >
@@ -406,7 +401,7 @@ const LatexMenu = forwardRef<LatexMenuHandle, LatexMenuProps>(
           aria-label="LaTeX commands"
           onMouseMove={handlePointerMove}
           onMouseLeave={cancelPending}
-          className={`${surfaceClass} max-h-72 w-64 overflow-y-auto p-1 [scrollbar-width:none]`}
+          className="min-w-0 overflow-y-auto p-1 [scrollbar-width:thin]"
         >
           {items.map((item, index) => (
             <button
@@ -418,7 +413,7 @@ const LatexMenu = forwardRef<LatexMenuHandle, LatexMenuProps>(
               data-index={index}
               aria-selected={index === selected}
               className={cn(
-                "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left",
+                menuItemClass, "w-full text-left outline-hidden",
                 index === selected && "bg-accent text-accent-foreground",
               )}
               onClick={() => command(item)}
@@ -428,7 +423,7 @@ const LatexMenu = forwardRef<LatexMenuHandle, LatexMenuProps>(
                 className="flex h-6 w-8 shrink-0 items-center justify-center overflow-hidden text-[0.7rem]"
                 dangerouslySetInnerHTML={{ __html: renderIcon(item.preview) }}
               />
-              <span className="min-w-0 flex-1 truncate font-mono text-xs">
+              <span className="min-w-0 flex-1 truncate font-mono">
                 {item.label}
               </span>
             </button>
@@ -437,11 +432,7 @@ const LatexMenu = forwardRef<LatexMenuHandle, LatexMenuProps>(
         {details ? (
           <div
             ref={panelRef}
-            className={cn(
-              `${surfaceClass} absolute top-0`,
-              detailsLeft ? "right-full mr-1" : "left-full ml-1",
-            )}
-            style={{ width: DETAILS_WIDTH }}
+            className="min-w-0 overflow-y-auto [scrollbar-width:thin]"
           >
             <LatexDetails item={details} onPick={command} />
           </div>

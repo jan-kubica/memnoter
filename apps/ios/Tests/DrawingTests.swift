@@ -157,7 +157,7 @@ final class DrawingTests: XCTestCase {
         } catch { XCTAssertEqual((error as? CocoaError)?.code, .fileWriteUnknown) }
         let pendingDraft = try await DrawingDraftStore(directory: directory, moduleId: "\(moduleId)/\(imageId)").load()
         XCTAssertNotNil(pendingDraft, "Failed publication must retain recovery data")
-        XCTAssertEqual(model.status, "Unsaved changes", "A checkpoint is still unsaved to its note")
+        XCTAssertEqual(model.status, "Local draft only", "A checkpoint is still unsaved to its note")
         let uploadedSource = try XCTUnwrap(sourceId)
         try await model.save(asCopy: false) { target, source, preview, expected, copy in
             XCTAssertEqual(target, imageId); XCTAssertNil(expected); XCTAssertFalse(copy)

@@ -264,6 +264,13 @@ test('portable ink recovers drafts, publishes immutable editable sources, and pr
     await draw(40); await page.getByRole('button', { name: 'Close', exact: true }).click(); await page.waitForFunction(() => window.result?.status === 'cancel');
     assert.equal(await page.evaluate(() => window.result.hasChanges), true);
     await page.evaluate(() => window.openInk(null)); await paper.waitFor(); await page.getByText(/Recovered local draft/).waitFor();
+    await page.evaluate(async () => {
+      const { exclusiveWrite } = await import('/src/lib/write-lifecycle.ts');
+      await exclusiveWrite(async () => {}, { kind: 'close' });
+    });
+    await page.waitForFunction(() => window.result?.status === 'cancel' && window.result.hasChanges);
+    await page.evaluate(() => window.openInk(null));
+    await page.getByText(/Recovered local draft/).waitFor();
     await page.getByRole('button', { name: 'Done', exact: true }).click(); await page.waitForFunction(() => window.result?.status === 'save');
     const first = await page.evaluate(() => ({ result: window.result, doc: JSON.parse(new TextDecoder().decode(new Uint8Array(window.assets[window.result.source.id]))) }));
     assert.equal(first.doc.version, 2); assert.equal(first.doc.portable.strokes.length, 1); assert.ok(first.doc.portable.strokes[0].points.length >= 8);
@@ -281,7 +288,7 @@ test('portable ink recovers drafts, publishes immutable editable sources, and pr
     assert.ok(preview.height < 480 && preview.ruled);
     assert.equal(first.result.source.file_type, 'application/vnd.memnoter.drawing+json');
     assert.ok(await page.evaluate(() => Object.keys(localStorage).some(k => k.startsWith('portable-ink:'))));
-    await page.evaluate(async source => { const { call } = await import('/src/lib/backend.ts'); await call('drawing_committed', { moduleId:'m',imageId:'canvas' }); window.openInk(source); }, first.result.source.id);
+    await page.evaluate(async source => { const { call } = await import('/src/lib/backend.ts'); await call('drawing_committed', { moduleId:'m',imageId:'canvas',draftId:window.result?.draftId }); window.openInk(source); }, first.result.source.id);
     await paper.waitFor();
     await options.click();
     await page.getByRole('menuitemradio', {name:'Grid',checked:true}).waitFor();
@@ -330,7 +337,7 @@ test('portable ink recovers drafts, publishes immutable editable sources, and pr
     assert.equal(await page.evaluate(() => window.result.hasChanges), false);
     assert.equal(await page.evaluate(() => Object.keys(localStorage).some(k => k.startsWith('portable-ink:'))), false);
     await page.evaluate(async () => {
-      const { call } = await import('/src/lib/backend.ts'); await call('drawing_committed', {moduleId:'m',imageId:'canvas'});
+      const { call } = await import('/src/lib/backend.ts'); await call('drawing_committed', {moduleId:'m',imageId:'canvas',draftId:window.result?.draftId});
       try { await call('edit_drawing', {moduleId:'m',imageId:'missing',sourceId:'missing'}); } catch(e) { window.missingError=String(e); }
       window.assets.legacy=Array.from(new TextEncoder().encode(JSON.stringify({version:1,nativeData:'AQID',width:1024,height:1440,geometry:'masked'})));
       try { await call('edit_drawing', {moduleId:'m',imageId:'legacy',sourceId:'legacy'}); } catch(e) { window.legacyError=String(e); }
@@ -392,7 +399,7 @@ test('portable ink recovers drafts, publishes immutable editable sources, and pr
     assert.deepEqual(nativeEdit.doc.portable.strokes[0],fixture.portable.strokes[0]);
     assert.equal(nativeEdit.doc.portable.strokes[1].tool,'pen');
     await page.evaluate(async id => {
-      const {call}=await import('/src/lib/backend.ts'); await call('drawing_committed',{moduleId:'m',imageId:'canvas'}); window.openInk(id);
+      const {call}=await import('/src/lib/backend.ts'); await call('drawing_committed',{moduleId:'m',imageId:'canvas',draftId:window.result?.draftId}); window.openInk(id);
     }, nativeEdit.id);
     await paper.waitFor(); await page.getByRole('button',{name:'Eraser',exact:true}).click();
     await page.mouse.click(box.x+130,box.y+130);
@@ -400,7 +407,7 @@ test('portable ink recovers drafts, publishes immutable editable sources, and pr
     const selected = await page.evaluate(()=>JSON.parse(new TextDecoder().decode(new Uint8Array(window.assets[window.result.source.id]))));
     assert.equal(selected.nativeData,fixture.nativeData); assert.equal(selected.portable.strokes.length,1);
     assert.equal(selected.portable.strokes[0].tool,'pen', 'stale archive must not resurrect erased indexed ink');
-    await page.evaluate(async ()=>{const {call}=await import('/src/lib/backend.ts');await call('drawing_committed',{moduleId:'m',imageId:'canvas'});});
+    await page.evaluate(async ()=>{const {call}=await import('/src/lib/backend.ts');await call('drawing_committed',{moduleId:'m',imageId:'canvas',draftId:window.result?.draftId});});
     await page.evaluate(async () => {
       const {openMacDrawing} = await import('/src/lib/mac-drawing.ts');
       window.editor.commands.setContent('<p>Portable note</p>'); window.noteDone=false;

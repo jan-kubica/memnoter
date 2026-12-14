@@ -18,22 +18,18 @@ it with `pnpm install --filter memnoter-sync`. Open http://127.0.0.1:4173 to
 check the site, including `/changelog`, `/support`, and `/privacy`. Rebuild after editing source
 files.
 
-The build resolves the latest published GitHub release and matches the macOS
-Apple silicon DMG, macOS Intel DMG, Windows x64 EXE, and Linux x64 AppImage.
-It embeds direct installer URLs in the HTML, so downloads also work without
-JavaScript. The build fails if GitHub is unavailable or a required installer is
-missing. Other formats link to GitHub.
+The build embeds direct links for the newest stable release with all four
+uploaded installers (Mac Apple silicon and Intel, Windows x64 and Linux x64).
+During a partial rollout it uses the previous complete release. Downloads work
+with JavaScript disabled. The build fails if GitHub is unavailable or no
+complete release can be found.
 
-The same build fetches the published GitHub release history and renders the
-Markdown notes at `/changelog`. The page updates on each marketing build. The
-build uses the standalone Markdown-It 15.0.3 bundle and its MIT license in
-`vendor/` so it can run without installing packages.
-
-`worker.js` keeps the page on the newest release without a redeploy: for HTML
-requests it reads the tag that `releases/latest` redirects to (cached for five
-minutes) and rewrites the installer links and displayed version. If GitHub is
-unreachable it serves the links baked in at build time. It assumes installer
-names keep the `Memnoter_<version>_` prefix, which the build checks.
+The build renders GitHub release history at `/changelog` using the standalone
+Markdown-It 15.0.3 bundle and MIT license in `vendor/`. Between site builds,
+`worker.js` uses a five-minute cached GitHub API request for the ten most recent
+releases to refresh the installer links and add new release notes. If GitHub is
+unavailable the site serves the static pages. Run the offline regression tests
+with `node --test apps/marketing/marketing.test.mjs`.
 
 ## Hosting
 

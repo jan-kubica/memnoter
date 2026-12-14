@@ -85,7 +85,7 @@ export async function buildBackupReview(edited: EditedFile[]): Promise<BackupRev
     if (file.path.startsWith("attachments/")) return readOnly("Attachment edits can only be reset.");
     if (!module) return readOnly("The original note was deleted or could not be identified.");
     if (!ownsNote(file, module)) return readOnly("The original note was renamed.");
-    if (file.path.includes("/") && file.section == null) return readOnly("PDF links are managed in Memnoter.");
+    if (file.path.includes("/") && file.section == null) return readOnly("Document links are managed in Memnoter.");
     if (file.markdown === null) return readOnly("This file is unreadable as UTF-8 Markdown.");
 
     const pending = saveQueue.pending(module.id);

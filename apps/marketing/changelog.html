@@ -24,7 +24,9 @@
   <main id="main" class="page changelog">
     <h1>Changelog</h1>
     <p id="missing-release" class="prose" hidden><a></a></p>
-    {{releases}}
+    <div data-history-since="{{published}}">
+      {{releases}}
+    </div>
     {{older-releases}}
   </main>
   <script>

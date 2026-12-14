@@ -63,15 +63,22 @@ const appleMobile = /iPhone|iPad|iPod/i.test(ua) || (/Mac/i.test(platform) && na
 if (!appleMobile && !/Android/.test(ua)) {
   const key = /Win/i.test(platform) ? "windows" : /Mac/i.test(platform) ? "mac" : /Linux/i.test(platform) ? "linux" : "";
   if (key) {
-    // Safari and Firefox don't say whether a Mac is Intel or Apple silicon, so
-    // a Mac goes to the download page unless the browser reports its chip.
-    heroDownload.href = key === "mac" ? "/download" : document.querySelector(`[data-platform="${key}"]`).href;
-    if (key === "mac") {
-      navigator.userAgentData?.getHighEntropyValues(["architecture"]).then(({ architecture }) => {
-        const mac = { arm: "mac", x86: "mac-intel" }[architecture];
-        if (!mac) return;
-        heroDownload.href = headerDownload.href = document.querySelector(`[data-platform="${mac}"]`).href;
+    // Reduced Linux user agents can say x86_64 even on ARM. Prefer explicit
+    // client hints and keep the platform chooser for unknown architectures.
+    function selectInstaller(target) {
+      heroDownload.href = headerDownload.href = document.querySelector(`[data-platform="${target}"]`).href;
+    }
+    if (key === "windows") selectInstaller(key);
+    else if (navigator.userAgentData?.getHighEntropyValues) {
+      navigator.userAgentData.getHighEntropyValues(["architecture", "bitness"]).then(({ architecture, bitness }) => {
+        if (key === "linux") {
+          if (architecture === "x86" && bitness === "64") selectInstaller(key);
+        } else if (architecture === "arm" || architecture === "x86") {
+          selectInstaller(architecture === "arm" ? "mac-arm" : "mac-intel");
+        }
       }).catch(() => {});
+    } else if (key === "linux" && /x86_64|amd64/i.test(platform)) {
+      selectInstaller(key);
     }
     heroDownload.querySelector("[data-download-label]").textContent =
       { mac: "Download for Mac", windows: "Download for Windows", linux: "Download for Linux" }[key];

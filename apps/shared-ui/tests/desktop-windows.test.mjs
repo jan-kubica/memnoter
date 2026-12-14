@@ -35,7 +35,7 @@ test("desktop startup targets the current window and signals readiness only for 
       if (label === null) {
         await page.waitForFunction(() => window.desktopStartup.ready.length > 0, undefined, { timeout: 5000 });
       } else {
-        await page.getByRole("heading", { name: "Memnoter" }).waitFor();
+        await page.getByRole("region", { name: "Activity" }).waitFor();
       }
       const { subscriptions, ready } = await page.evaluate(() => window.desktopStartup);
       assert.deepEqual(subscriptions.find(({ event }) => event === "note-update-saved")?.target,
@@ -175,8 +175,9 @@ test("desktop windows show each other's saved edits and converge after concurren
     await settle();
 
     holdPeerEvents = true;
-    await editor(main).click();
-    await main.keyboard.press("Home");
+    // Home scrolls without moving the caret in macOS WebKit.
+    await editor(main).evaluate(element => element.editor.commands.focus("start"));
+    await main.waitForFunction(selector => document.querySelector(selector)?.editor.state.selection.from === 1, selector);
     await main.keyboard.insertText("Left: ");
     await editor(peer).click();
     await peer.keyboard.press("End");
@@ -204,7 +205,7 @@ test("desktop windows show each other's saved edits and converge after concurren
     open = context.waitForEvent("page");
     await main.keyboard.press("Control+Shift+n");
     const blank = await open;
-    await blank.getByRole("heading", { name: "Memnoter" }).waitFor();
+    await blank.getByRole("region", { name: "Activity" }).waitFor();
     await waitForText(main, "Left: Shared note from A + right");
     assert.deepEqual(openings, [moduleId, moduleId, null]);
     await context.close();

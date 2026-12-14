@@ -8,11 +8,25 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 
 pub fn contract() -> Value {
-    serde_json::from_str(include_str!(
+    let mut contract: Value = serde_json::from_str(include_str!(
         "../../../../apps/sync/test/fixtures/protocol.json"
     ))
-    .unwrap()
+    .unwrap();
+    let ownership: Value = serde_json::from_str(include_str!(
+        "../../../../apps/shared-ui/src/lib/sync/ownership-protocol.json"
+    ))
+    .unwrap();
+    contract["ownershipMovesVersion"] = ownership["ownershipMovesVersion"].clone();
+    contract["capabilities"] = ownership["capabilities"].clone();
+    contract["paths"]["capabilities"] = ownership["paths"]["capabilities"].clone();
+    contract
 }
+
+pub(super) fn snapshot_fits(len: usize) -> bool {
+    // Wire format v1 adds the version, a 12-byte nonce and a 16-byte tag.
+    len.saturating_add(29) <= contract()["MAX_LARGE_BLOB_BYTES"].as_u64().unwrap() as usize
+}
+
 #[derive(Serialize, Debug)]
 #[serde(tag = "action", rename_all = "camelCase")]
 pub enum Action {
@@ -256,6 +270,11 @@ impl Session {
     ) -> CommandResult<Vec<Action>> {
         let mut actions = vec![];
         let frame = if let Some(bytes) = bytes {
+            // Compaction is optional. Keep the original log for a snapshot
+            // that cannot fit, without mistaking it for a deleted document.
+            if bytes.is_empty() || !snapshot_fits(bytes.len()) {
+                return Ok(actions);
+            }
             let blob =
                 self.storable(crypto::encrypt_blob(&self.key, doc, &bytes)?, &mut actions)?;
             json!({"t":"compact","doc":doc,"upTo":cursor,"data":B64.encode(blob)})
@@ -328,6 +347,22 @@ impl FileTransfers {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn oversized_snapshots_skip_compaction_without_dropping_the_document() {
+        let limit = contract()["MAX_LARGE_BLOB_BYTES"].as_u64().unwrap() as usize;
+        assert!(snapshot_fits(limit - 29));
+        assert!(!snapshot_fits(limit - 28));
+        let session = Session::new(&[7; 32], 4).unwrap();
+        for bytes in [Vec::new(), vec![0; limit - 28]] {
+            assert!(session.compact("large", 4, Some(bytes)).unwrap().is_empty());
+        }
+        let actions = session.compact("other", 4, Some(vec![1])).unwrap();
+        let Action::Send { text } = &actions[0] else {
+            panic!()
+        };
+        assert_eq!(serde_json::from_str::<Value>(text).unwrap()["t"], "compact");
+    }
+
     #[test]
     fn downloaded_entries_apply_before_cursor_and_wrong_keys_stop() {
         let mut session = Session::new(&[7; 32], 4).unwrap();

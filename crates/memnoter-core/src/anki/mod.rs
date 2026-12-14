@@ -88,6 +88,7 @@ pub struct AnkiReview {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct AnkiCard {
+    pub deck_id: i64,
     /// The template number: 0 for the front card, 1 for the reverse, and the
     /// cloze number minus one for clozes.
     pub ord: i64,

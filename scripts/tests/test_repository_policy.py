@@ -17,6 +17,9 @@ class RepositoryPolicy(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.released = json.loads((ROOT / CONTRACT).read_text())
+        self.released.pop('ownershipMovesVersion', None)
+        self.released.pop('capabilities', None)
+        self.released['paths'].pop('capabilities', None)
         self.write(self.released)
         self.git('init', '-q')
         self.git('add', '.')
@@ -78,6 +81,19 @@ class RepositoryPolicy(unittest.TestCase):
         current['paths']['optionalFeature'] = '/v1/new'
         self.write(current)
         self.assertIn('increment version', self.check(ok=False))
+
+    def test_opt_in_protocol_increment_preserves_the_released_baseline(self):
+        current = copy.deepcopy(self.released)
+        current['paths']['capabilities'] = '/v1/capabilities'
+        current['ownershipMovesVersion'] = current['version'] + 1
+        self.write(current)
+        self.check()
+        current['ownershipMovesVersion'] = current['version']
+        self.write(current)
+        self.assertIn('increment version', self.check(ok=False))
+        current['ownershipMovesVersion'] = current['version'] - 1
+        self.write(current)
+        self.assertIn('at or above version', self.check(ok=False))
 
     def test_larger_wire_limits_require_version_but_example_changes_do_not(self):
         current = copy.deepcopy(self.released)

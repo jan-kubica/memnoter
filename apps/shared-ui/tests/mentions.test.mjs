@@ -58,12 +58,13 @@ test('WebKit: insert, round-trip, navigate, rename and jump back to an exact men
       const data = JSON.parse(localStorage.getItem('mention-fixture') ?? 'null') ?? { modules: [{ id: 'm1', name: 'Research', heading_numbering: false }, { id: 'm2', name: 'Biology', heading_numbering: false }], contents: { m1: { state: source, updates: [], files: [] }, m2: { state: destination, updates: [], files: [] } } };
       window.installTestBridge({ tauri: { invoke: async (command, args) => {
         if (command.startsWith('plugin:')) return 1;
+        if (command === 'question_bank_enabled') return true;
         if (command === 'document_path') return '/mention-guide.pdf';
         if (command === 'modules') return data.modules;
         if (command === 'get_content') return structuredClone(data.contents[args.moduleId]);
         if (command === 'add_update') { const update = { id: Date.now(), bytes: args.bytes }; data.contents[args.moduleId].updates.push(update); localStorage.setItem('mention-fixture', JSON.stringify(data)); return update; }
         if (command === 'rename_module') { data.modules.find(x => x.id === args.moduleId).name = args.name; localStorage.setItem('mention-fixture', JSON.stringify(data)); return; }
-        if (command === 'list_documents') return [{ id: 'pdf1', moduleId: 'm2', moduleName: 'Biology', name: 'Field guide.pdf', size: 1, pageCount: 1, available: true }];
+        if (command === 'list_documents') return [{ kind: 'pdf', contentId: 'pdf-content', id: 'pdf1', moduleId: 'm2', moduleName: 'Biology', name: 'Field guide.pdf', size: 1, pageCount: 1, available: true }];
         return [];
       } } });
     }, { source: seed([['paragraph', 'See ']]), destination: seed([...Array.from({ length: 50 }, (_, i) => ['paragraph', `Background ${i}`]), ['heading', 'Cells', { level: 1, id: 'stable-heading', 'data-toc-id': 'stable-heading' }], ['heading', 'Organelles', { level: 2, 'data-toc-id': 'child-heading' }], ['paragraph', 'Cell notes']]) });
@@ -80,32 +81,32 @@ test('WebKit: insert, round-trip, navigate, rename and jump back to an exact men
     await editor.click(); await page.keyboard.press('Control+End'); await page.keyboard.type('@');
     // Browsing lists modules (the edited one first) and files; sections wait behind Tab.
     const names = async () => page.getByRole('option').evaluateAll(options => options.map(option => [...option.childNodes].filter(node => node.nodeName !== 'KBD').map(node => node.textContent).join('')));
-    const header = page.locator('[data-menu-header]');
+    const path = editor.locator("p .ProseMirror-widget").filter({ hasText: "›" });
     const paragraph = page.locator('.tiptap p').last();
     await page.getByRole('option', { name: 'Biology', exact: true }).waitFor();
-    assert.deepEqual(await names(), ['Research', 'Biology', 'Field guide.pdf', 'Field guide.pdf pages']);
-    assert.equal(await header.count(), 0);
+    assert.deepEqual(await names(), ['Research', 'Biology', 'Field guide', 'Field guide pages']);
+    assert.equal(await path.count(), 0);
     await page.keyboard.press('Tab');
-    assert.deepEqual(await names(), ['Research', 'Biology', 'Field guide.pdf', 'Field guide.pdf pages'], 'Tab on a module without sections does nothing');
+    assert.deepEqual(await names(), ['Research', 'Biology', 'Field guide', 'Field guide pages'], 'Tab on a module without sections does nothing');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Tab');
     await page.getByRole('option', { name: 'Cells', exact: true }).waitFor();
     assert.deepEqual(await names(), ['Cells']);
-    assert.equal(await header.innerText(), 'Biology');
+    assert.equal(await path.textContent(), 'Biology › ');
     await page.keyboard.press('Tab');
     await page.getByRole('option', { name: 'Organelles', exact: true }).waitFor();
     assert.deepEqual(await names(), ['Organelles']);
-    assert.equal(await header.innerText(), 'Biology / Cells');
+    assert.equal(await path.textContent(), 'Biology / Cells › ');
     await page.keyboard.press('Tab');
     assert.deepEqual(await names(), ['Organelles']);
     await page.keyboard.press('Shift+Tab');
     await page.getByRole('option', { name: 'Cells', exact: true }).waitFor();
-    assert.equal(await header.innerText(), 'Biology');
+    assert.equal(await path.textContent(), 'Biology › ');
     // Digging never edits the note, and Backspace on an empty query climbs out instead of deleting "@".
-    assert.equal(await paragraph.innerText(), 'See @');
+    assert.equal(await paragraph.textContent(), 'See @Biology › ');
     await page.keyboard.press('Backspace');
     await page.getByRole('option', { name: 'Biology', exact: true }).waitFor();
-    assert.deepEqual(await names(), ['Research', 'Biology', 'Field guide.pdf', 'Field guide.pdf pages']);
+    assert.deepEqual(await names(), ['Research', 'Biology', 'Field guide', 'Field guide pages']);
     assert.equal(await paragraph.innerText(), 'See @');
     // Enter must work as soon as the next level appears, as well as after a normal key press.
     for (const immediate of [true, false]) {
@@ -113,12 +114,18 @@ test('WebKit: insert, round-trip, navigate, rename and jump back to an exact men
         await page.evaluate(() => {
           window.mentionHandoff = null;
           const observer = new MutationObserver(() => {
-            const options = [...document.querySelectorAll('[role="option"]')];
-            if (document.querySelector('[data-menu-header]')?.textContent !== 'Biology' || options[0]?.textContent?.replace(/Tab$/, '') !== 'Cells') return;
+            const options = [...document.querySelectorAll('[role="option"]')].map(option => ({
+              id: option.id,
+              text: [...option.childNodes].filter(node => node.nodeName !== 'KBD').map(node => node.textContent).join(''),
+              selected: option.getAttribute('aria-selected'),
+            }));
+            if (options[0]?.text !== 'Cells') return;
             observer.disconnect();
             const focused = document.activeElement;
             window.mentionHandoff = {
-              options: options.map(option => ({ text: option.textContent?.replace(/Tab$/, ''), selected: option.getAttribute('aria-selected') })),
+              path: [...(focused?.querySelectorAll('p .ProseMirror-widget') ?? [])]
+                .find(widget => widget.textContent.includes('›'))?.textContent,
+              options: options.map(({ text, selected }) => ({ text, selected })),
               editorFocused: focused?.matches('.tiptap[contenteditable=true]'),
               activeDescendantSelected: focused?.getAttribute('aria-activedescendant') === options[0].id,
             };
@@ -127,11 +134,16 @@ test('WebKit: insert, round-trip, navigate, rename and jump back to an exact men
           observer.observe(document.body, { childList: true, subtree: true, attributes: true });
         });
       }
-      await page.keyboard.press('ArrowDown'); await page.keyboard.press('Tab');
+      const biology = page.getByRole('option', { name: 'Biology', exact: true });
+      if (await biology.getAttribute('aria-selected') !== 'true') await page.keyboard.press('ArrowDown');
+      await page.getByRole('option', { name: 'Biology', exact: true, selected: true }).waitFor();
+      await page.keyboard.press('Tab');
+      await page.getByRole('region', { name: 'Mention preview' }).waitFor();
+      await page.keyboard.press('Tab');
       if (immediate) {
         await page.waitForFunction(() => window.mentionHandoff !== null);
         assert.deepEqual(await page.evaluate(() => window.mentionHandoff), {
-          options: [{ text: 'Cells', selected: 'true' }], editorFocused: true, activeDescendantSelected: true,
+          path: 'Biology › ', options: [{ text: 'Cells', selected: 'true' }], editorFocused: true, activeDescendantSelected: true,
         }, 'the first nested option must be selected when it appears');
       } else {
         await page.getByRole('option', { name: 'Cells', exact: true }).waitFor();
@@ -154,7 +166,8 @@ test('WebKit: insert, round-trip, navigate, rename and jump back to an exact men
     await page.getByRole('button', { name: '@Biology › Cells', exact: true }).waitFor();
     await page.waitForTimeout(1600); await page.reload();
     await page.evaluate(async () => {
-      const { saveModuleView } = await import('/src/lib/store.ts');
+      const { saveModuleView, setModulePage } = await import('/src/lib/store.ts');
+      setModulePage('m2', 'questions');
       saveModuleView('m2', { scrollTop: 0, anchor: 1, head: 1, focusedSection: null, foldedSections: [] });
     });
     await page.getByRole('button', { name: '@Biology › Cells', exact: true }).click(); await page.waitForURL(`${origin}/m2`);
@@ -216,8 +229,8 @@ test('WebKit: insert, round-trip, navigate, rename and jump back to an exact men
     await page.getByRole('button', { name: '@Life science › Living cells', exact: true }).waitFor();
     await page.reload(); await page.getByRole('button', { name: '@Life science › Living cells', exact: true }).waitFor();
     await editor.click(); await page.keyboard.press('Control+End'); await page.keyboard.type(' @Field');
-    await page.getByRole('option', { name: 'Field guide.pdf', exact: true }).click();
-    await page.getByRole('button', { name: '@Field guide.pdf', exact: true }).click();
+    await page.getByRole('option', { name: 'Field guide', exact: true }).click();
+    await page.getByRole('button', { name: '@Field guide', exact: true }).click({ modifiers: ['Meta'] });
     await page.waitForURL(`${origin}/files/pdf1`);
     await page.locator('.textLayer span').first().waitFor();
     await page.getByRole('button', { name: /^1 incoming reference/, exact: false }).click();
@@ -264,13 +277,13 @@ test('remote source changes refresh backlinks', async () => {
     await page.goto(`http://localhost:${server.httpServer.address().port}/m2`);
     await page.locator('.tiptap h1').hover();
     await page.getByRole('button', { name: '1 incoming reference to Cells', exact: true }).click();
-    await page.getByRole('dialog').getByText('› Original source', { exact: true }).waitFor();
+    await page.getByRole('dialog').getByText('Original source', { exact: true }).waitFor();
     await page.evaluate(async bytes => {
       const update = { id: 9000, bytes }; window.remoteContents.m1.updates.push(update);
       (await import('/src/lib/sync/apply-remote.ts')).onRemote({ updates: [{ moduleId: 'm1', update }], modulesChanged: false, deleted: [], reviewsChanged: false, filesChanged: false });
     }, bytes);
-    await page.getByRole('dialog').getByText('› Renamed remotely', { exact: true }).waitFor({ timeout: 5000 });
-    assert.equal(await page.getByRole('dialog').getByText('› Original source', { exact: true }).count(), 0);
+    await page.getByRole('dialog').getByText('Renamed remotely', { exact: true }).waitFor({ timeout: 5000 });
+    assert.equal(await page.getByRole('dialog').getByText('Original source', { exact: true }).count(), 0);
   } finally { await browser?.close(); await server.close(); }
 });
 
@@ -310,7 +323,7 @@ test('insert and follow image, PDF page, question and worksheet mentions', async
           return update;
         }
         if (command === 'document_path') return '/study-guide.pdf';
-        if (command === 'list_documents') return [{ id: 'pdf1', moduleId: 'm2', moduleName: 'Biology', name: 'Study guide.pdf', size: 1, pageCount, available: true }];
+        if (command === 'list_documents') return [{ kind: 'pdf', contentId: 'pdf-content', id: 'pdf1', moduleId: 'm2', moduleName: 'Biology', name: 'Study guide.pdf', size: 1, pageCount, available: true }];
         if (command === 'set_document_page_count') { pageCount = args.pageCount; return; }
         if (command === 'question_bank_enabled') return true;
         if (command === 'question_bank_get') return args.moduleId === 'm2' ? bank : null;
@@ -355,7 +368,7 @@ test('insert and follow image, PDF page, question and worksheet mentions', async
     for (const _ of '@Cell') await page.keyboard.press('Backspace');
     await insertQuery('@Study');
     await option('Study cell diagram Biology').waitFor();
-    await option('Study guide.pdf pages').waitFor();
+    await option('Study guide pages').waitFor();
     await option('Study cell structure Biology').waitFor();
     await option('Study practice worksheet Biology').waitFor();
     await pause(page);
@@ -386,15 +399,15 @@ test('insert and follow image, PDF page, question and worksheet mentions', async
     };
     await backToNote();
     await insertQuery('@Study guide');
-    await option('Study guide.pdf pages').click();
+    await option('Study guide pages').click();
     await option('Page 12').waitFor();
     await type(' 12');
     await option('Page 12').waitFor();
     await pause(page);
     await option('Page 12').click();
-    await chip('@Study guide.pdf p.12').waitFor();
+    await chip('@Study guide p.12').waitFor();
     await pause(page);
-    await chip('@Study guide.pdf p.12').click();
+    await chip('@Study guide p.12').click({ modifiers: ['Meta'] });
     await page.waitForURL(`${origin}/files/pdf1?page=12`);
     await page.waitForFunction(() => {
       const viewport = document.querySelector('.pdf-viewport')?.getBoundingClientRect();
@@ -433,7 +446,7 @@ test('insert and follow image, PDF page, question and worksheet mentions', async
     await page.waitForURL(url => url.pathname === '/questions' && url.searchParams.get('worksheet') === 'a1');
     const header = page.locator('header');
     await header.getByText('Study practice worksheet', { exact: true }).waitFor();
-    await header.getByRole('button', { name: 'Question 1: Study cell structure', exact: true }).waitFor();
+    await header.getByRole('button', { name: 'Question Study cell structure', exact: true }).waitFor();
     await pause(page);
     await page.close();
   } finally { await server.close(); }
@@ -461,13 +474,13 @@ test('a stale PDF page mention reports the missing page', async () => {
         if (command === 'modules') return [{ id: 'm1', name: 'Research' }];
         if (command === 'get_content') return { state: source, updates: [], files: [] };
         if (command === 'document_path') return '/short-guide.pdf';
-        if (command === 'list_documents') return [{ id: 'pdf1', moduleId: 'm1', name: 'Guide.pdf', pageCount: 12, available: true }];
+        if (command === 'list_documents') return [{ kind: 'pdf', contentId: 'pdf-content', id: 'pdf1', moduleId: 'm1', name: 'Guide.pdf', pageCount: 12, available: true }];
         return [];
       } } });
     }, source);
     await page.route('**/short-guide.pdf', route => route.fulfill({ contentType: 'application/pdf', body: textPdfBytes(10) }));
     await page.goto(`http://localhost:${server.httpServer.address().port}/m1`);
-    await page.getByRole('button', { name: '@Guide.pdf p.12', exact: true }).click();
+    await page.getByRole('button', { name: '@Guide p.12', exact: true }).click();
     const input = page.getByRole('textbox', { name: 'Page number' });
     await page.waitForFunction(() => !document.querySelector('[aria-label="Page number"]')?.disabled &&
       !!document.querySelector('.pdf-viewport'));
@@ -507,7 +520,7 @@ test('the warmed mention menu shows cached results without loading', async t => 
         await page.addInitScript(({ notes, contents, holdBank }) => {
           Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
           const files = Array.from({ length: 50 }, (_, index) => ({
-            id: 'pdf-' + index, moduleId: 'note-1', name: 'Course guide ' + index + '.pdf',
+            kind: 'pdf', contentId: 'pdf-content-' + index, id: 'pdf-' + index, moduleId: 'note-1', name: 'Course guide ' + index + '.pdf',
             available: true, pageCount: 100,
           }));
           const loads = window.mentionLoads = { content: 0, fullBanks: 0, indexes: 0, inFlight: 0, peak: 0 };

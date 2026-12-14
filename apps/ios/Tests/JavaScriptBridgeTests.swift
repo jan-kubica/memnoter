@@ -3,6 +3,28 @@ import WebKit
 @testable import Memnoter
 
 @MainActor final class JavaScriptBridgeTests: XCTestCase {
+    func testProcessTerminationInvalidatesReadyStateAndSkipsDeadEditorFlush() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let client = try await CoreClient.open(directory)
+        let session = WebSession(client: client, directory: directory)
+        defer { session.dispose() }
+        session.web.stopLoading()
+        session.ready = true
+        session.saveStatus = "Saving…"
+        let before = session.generation
+        session.webViewWebContentProcessDidTerminate(session.web)
+        XCTAssertFalse(session.ready)
+        XCTAssertNotEqual(session.generation, before)
+        XCTAssertEqual(session.saveStatus, "")
+        XCTAssertNotNil(session.onReady)
+        do {
+            try await session.flushForBackup()
+            XCTFail("An interrupted editor cannot confirm saved changes")
+        } catch let error as URLError { XCTAssertEqual(error.code, .resourceUnavailable) }
+        try await session.flush()
+    }
+
     func testAsyncAndVoidResultsDoNotBecomeUserErrors() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

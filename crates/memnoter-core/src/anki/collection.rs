@@ -169,11 +169,6 @@ fn media_name(archive: &AnkiArchive, reference: &str) -> String {
     }
 }
 
-struct NoteCard {
-    did: i64,
-    card: AnkiCard,
-}
-
 struct EnhancedSet {
     item: usize,
     svg: Option<String>,
@@ -195,15 +190,15 @@ pub fn read(path: &Path, archive: &AnkiArchive) -> CommandResult<AnkiPackage> {
         legacy_meta(&conn)?
     };
     let (raw_cards, mut reviews, created) = schedule::read(&conn)?;
-    let mut cards: HashMap<i64, Vec<NoteCard>> = HashMap::new();
+    let mut cards: HashMap<i64, Vec<AnkiCard>> = HashMap::new();
     let mut card_counts: HashMap<i64, usize> = HashMap::new();
     for raw in raw_cards {
         let (nid, did) = (raw.nid, raw.did);
         *card_counts.entry(did).or_default() += 1;
-        cards.entry(nid).or_default().push(NoteCard {
-            did,
-            card: raw.into_card(created, &mut reviews),
-        });
+        cards
+            .entry(nid)
+            .or_default()
+            .push(raw.into_card(created, &mut reviews));
     }
 
     let mut warnings = Vec::new();
@@ -227,7 +222,7 @@ pub fn read(path: &Path, archive: &AnkiArchive) -> CommandResult<AnkiPackage> {
         let (Some(notetype), Some(note_cards)) = (notetypes.get(&mid), cards.get(&note_id)) else {
             continue;
         };
-        let deck_id = note_cards[0].did;
+        let deck_id = note_cards[0].deck_id;
         let fields: Vec<&str> = flds.split('\x1f').collect();
         let field = |name: &str| {
             field_index(notetype, name)
@@ -239,7 +234,7 @@ pub fn read(path: &Path, archive: &AnkiArchive) -> CommandResult<AnkiPackage> {
             note_id,
             deck_id,
             notetype: notetype.name.clone(),
-            cards: note_cards.iter().map(|c| c.card.clone()).collect(),
+            cards: note_cards.clone(),
             content,
         };
 
@@ -307,7 +302,7 @@ pub fn read(path: &Path, archive: &AnkiArchive) -> CommandResult<AnkiPackage> {
                 card
             };
             if let Some(set) = sets.get_mut(&key) {
-                let card = masked(note_cards[0].card.clone(), &id);
+                let card = masked(note_cards[0].clone(), &id);
                 items[set.item].cards.push(card);
                 set.wanted.push(id);
                 continue;
@@ -332,7 +327,7 @@ pub fn read(path: &Path, archive: &AnkiArchive) -> CommandResult<AnkiPackage> {
                     notetype: notetype.name.clone(),
                 },
             });
-            first.cards = vec![masked(note_cards[0].card.clone(), &id)];
+            first.cards = vec![masked(note_cards[0].clone(), &id)];
             items.push(first);
         } else if notetype.cloze {
             items.push(item(AnkiContent::Cloze {
@@ -345,7 +340,7 @@ pub fn read(path: &Path, archive: &AnkiArchive) -> CommandResult<AnkiPackage> {
                 back: nth(1),
                 extra: field("Notes").to_owned(),
                 // "Basic (and reversed card)" and its optional variant.
-                reversed: notetype.templates == 2 && note_cards.iter().any(|c| c.card.ord == 1),
+                reversed: notetype.templates == 2 && note_cards.iter().any(|c| c.ord == 1),
             }));
         } else {
             *unsupported.entry(notetype.name.clone()).or_default() += 1;

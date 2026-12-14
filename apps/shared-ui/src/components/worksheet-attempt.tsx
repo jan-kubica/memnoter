@@ -1,10 +1,10 @@
 import { WorksheetBeside } from "./worksheet-beside";
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { isNativeHost, postNativeEvent } from "@/lib/backend";
 import { editorHost } from "@/lib/editor-host";
-import { useSyncedImageUrl } from "@/lib/synced-image";
+import { QuestionCropImage } from "./question-crop-image";
 import { partOutline, questionLabel, type Bank } from "@/lib/question-bank";
 import type { WorksheetRevision } from "@/lib/worksheets";
 import { answerKey, useWorksheetAnswers } from "@/lib/worksheet-session";
@@ -13,9 +13,9 @@ import { Button } from "./ui/button";
 import { IconTooltip } from "./ui/icon-tooltip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { WorksheetAnswerEditor } from "./worksheet-answer-editor";
-import { ownPartLabel, questionCropClass, questionHeadingClass, questionReadingLayout, questionReadingWidth } from "./question-reading-layout";
+import { ownPartLabel, questionCropSeams, questionHeadingClass, questionPartCountClass, questionReadingLayout, questionReadingWidth } from "./question-reading-layout";
 import { cn } from "@/lib/utils";
-import { WORKSHEET_ACTIONS_SLOT, WORKSHEET_CRUMB_SLOT } from "@/lib/pdf-pane";
+import { WORKSHEET_ACTIONS_SLOT, WORKSHEET_CRUMB_SLOT, worksheetView } from "@/lib/pdf-pane";
 
 // Validate before walking: missing or cyclic historical content must not crash
 // the whole bank, and must never silently fall back to the latest revision.
@@ -38,27 +38,30 @@ function savedHasContent(text: string) {
   if (xml.querySelector("parsererror")) return true; // legacy literal plain text
   return !!xml.documentElement.textContent?.trim() || !!xml.querySelector("image, inlineImage, horizontalRule, mention, pdfTextQuote");
 }
-export function worksheetProgress(bank: Bank, attemptId: string, drafts: Record<string, { text: string; hasContent?: boolean }> = {}) {
+type AnswerDrafts = Record<string, { text: string; hasContent?: boolean }>;
+function isAnswered(bank: Bank, key: string, drafts: AnswerDrafts) {
+  return (drafts[key]?.hasContent ?? savedHasContent(drafts[key]?.text ?? bank.answers[key]?.text ?? ""))
+    || Object.values(bank.answers[key]?.canvases ?? {}).some(canvas => canvas.revision || canvas.copies.length);
+}
+export function worksheetProgress(bank: Bank, attemptId: string, drafts: AnswerDrafts = {}) {
   let total = 0; let answered = 0;
   for (const pin of bank.attempts[attemptId]?.questions ?? []) {
     for (const part of pinnedOutline(bank.revisions[pin.revisionId], "") ?? []) if (part.leaf) {
       total++;
       const key = answerKey(attemptId, pin.revisionId, part.id);
-      if ((drafts[key]?.hasContent ?? savedHasContent(drafts[key]?.text ?? bank.answers[key]?.text ?? "")) || Object.values(bank.answers[key]?.canvases ?? {}).some(canvas => canvas.revision || canvas.copies.length)) answered++;
+      if (isAnswered(bank, key, drafts)) answered++;
     }
   }
   return { total, answered };
 }
-function WorksheetCropImage({ assetId, label }: { assetId: string; label: string }) {
-  const [failed, setFailed] = useState(false);
-  const image = useSyncedImageUrl("bank-image", assetId);
-  if (failed || image.isError) return <p role="alert" className="text-sm text-destructive">Question crop unavailable on this device.</p>;
-  return image.data ? <figure className="relative w-fit max-w-full"><img src={image.data} alt={label} className={questionCropClass} onError={() => setFailed(true)} /></figure> : <p className="text-sm text-muted-foreground">Loading question crop…</p>;
-}
 export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onBack }: { moduleId: string; attemptId: string; bank: Bank; nativeToolbar: boolean; onBack: () => void }) {
   const answers = useWorksheetAnswers(moduleId, attemptId);
-  const [index, setIndex] = useState(0);
-  const [folded, setFolded] = useState<Set<string>>(() => new Set());
+  // Leaving for a full-screen PDF and coming back keeps the place.
+  const [view] = useState(() => worksheetView(moduleId, attemptId));
+  const [index, setIndex] = useState(view.index);
+  const [folded, setFolded] = useState(view.folded);
+  view.index = index;
+  view.folded = folded;
   const attempt = bank.attempts[attemptId];
   const [confirmFinish, setConfirmFinish] = useState(false);
   const [replacement, setReplacement] = useState<{ revisionId: string; partId: string; expected: string } | null>(null);
@@ -75,6 +78,11 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState("");
   const finished = attempt?.finished === true;
+  const requestFinish = () => {
+    if (finished || finishing) return;
+    setFinishError("");
+    setConfirmFinish(true);
+  };
   const finish = async () => {
     if (finishing) return;
     setFinishing(true); setFinishError("");
@@ -86,7 +94,7 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
       }
       await answers.finish();
       onBack();
-    } catch (cause) { setFinishError(String(cause)); }
+    } catch (cause) { setFinishError(cause instanceof Error ? cause.message : String(cause)); }
     finally { setFinishing(false); }
   };
   const close = () => { void answers.flush(); onBack(); };
@@ -103,12 +111,15 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
   });
   const labelsKey = questionLabels.join("\n");
   const currentIndex = Math.min(index, Math.max(0, questionCount - 1));
-  const describeQuestion = (questionId: string, position: number) => {
-    const title = bank.questions[questionId]?.title?.trim();
-    return title ? `Question ${position + 1}: ${title}` : `Question ${position + 1}`;
+  const labelCounts = new Map<string, number>();
+  for (const name of questionLabels) labelCounts.set(name, (labelCounts.get(name) ?? 0) + 1);
+  const describeQuestion = (position: number) => {
+    const label = questionLabels[position];
+    return labelCounts.get(label) === 1
+      ? `Question ${label}` : `Question ${label} (${position + 1}/${questionCount})`;
   };
   const page = useRef<HTMLElement>(null);
-  const questionScroll = useRef(new Map<number, number>());
+  const questionScroll = useRef(view.scroll);
   const pendingScroll = useRef<number | null>(null);
   const goToQuestion = (next: number) => {
     if (!Number.isInteger(next) || next < 0 || next >= questionCount || next === currentIndex) return;
@@ -127,6 +138,9 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
       observer.disconnect();
     };
     const restore = () => {
+      // Opening the side pane moves the worksheet into its own scroller.
+      const scroller = editorHost.scrollContainer(content);
+      if (!scroller) return;
       scroller.scrollTop = top;
       if (Math.abs(scroller.scrollTop - top) < 1) stop();
     };
@@ -134,16 +148,25 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
     const observer = new ResizeObserver(restore);
     observer.observe(content);
     observer.observe(scroller);
+    const stopOnInput = (event: Event) => {
+      if (editorHost.scrollContainer(content)?.contains(event.target as Node)) stop();
+    };
     const input = ["pointerdown", "touchstart", "wheel", "keydown"] as const;
-    for (const event of input) scroller.addEventListener(event, stop, { passive: true });
+    for (const event of input) document.addEventListener(event, stopOnInput, { passive: true });
     restore();
     return () => {
       stop();
-      for (const event of input) scroller.removeEventListener(event, stop);
+      for (const event of input) document.removeEventListener(event, stopOnInput);
     };
   }, [currentIndex]);
-  const actions = useRef({ close, goToQuestion, finish: () => setConfirmFinish(true), retry: () => { void answers.flush(); } });
-  actions.current = { close, goToQuestion, finish: () => { if (!finished) setConfirmFinish(true); }, retry: () => { void answers.flush(); } };
+  const lastScroll = useRef(() => {});
+  lastScroll.current = () => {
+    const scroller = page.current && editorHost.scrollContainer(page.current);
+    if (scroller) questionScroll.current.set(currentIndex, pendingScroll.current ?? scroller.scrollTop);
+  };
+  useLayoutEffect(() => () => lastScroll.current(), []);
+  const actions = useRef({ close, goToQuestion, finish: requestFinish, retry: () => { void answers.flush(); } });
+  actions.current = { close, goToQuestion, finish: requestFinish, retry: () => { void answers.flush(); } };
   useEffect(() => {
     if (!isNativeHost() || !nativeToolbar) return;
     const back = () => actions.current.close();
@@ -168,11 +191,12 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
   useEffect(() => {
     if (isNativeHost() && nativeToolbar) postNativeEvent("worksheetState", { title: attempt?.title || "Worksheet", answered: progress.answered, total: progress.total, status: nativeStatus, finished, index: currentIndex, count: questionCount, labels: questionLabels });
   }, [nativeToolbar, attempt?.title, progress.answered, progress.total, nativeStatus, finished, currentIndex, questionCount, labelsKey]);
-  if (!attempt || attempt.deleted) return <section className="space-y-3"><Button variant="ghost" onClick={close}>Back to questions</Button><p role="alert">This worksheet is unavailable.</p></section>;
+  if (!attempt || attempt.deleted) return <section className="space-y-3"><Button variant="ghost" onClick={close}>Back to questions</Button><p role="alert" className="text-sm text-destructive">This worksheet is unavailable.</p></section>;
   const pin = attempt.questions[currentIndex];
   const revision = pin && bank.revisions[pin.revisionId];
   const label = pin ? questionLabels[currentIndex] : "";
   const outline = pinnedOutline(revision, label);
+  const seams = revision && outline ? questionCropSeams(revision, outline, id => folded.has(JSON.stringify([moduleId, answerKey(attemptId, pin!.revisionId, id)]))) : null;
   const answerEditor = (partId: string, partLabel: string) => {
     const key = answerKey(attemptId, pin!.revisionId, partId);
     return <WorksheetAnswerEditor readOnly={finished || finishing} moduleId={moduleId} attemptId={attemptId} revisionId={pin!.revisionId} leafPartId={partId} answer={bank.answers[key]}
@@ -182,18 +206,18 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
       refresh={(...args) => answers.refreshDocument(pin!.revisionId, partId, ...args)}
       save={(document, expected, text, hasContent) => answers.setDocument(pin!.revisionId, partId, document, expected, text, hasContent)} flush={() => { void answers.flush(); }} />;
   };
-  return <WorksheetBeside toolbar={slots.actions}><section ref={page} aria-label={attempt.title || "Worksheet"} className={cn(questionReadingWidth, "question-bank-page space-y-5")}>
+  return <WorksheetBeside moduleId={moduleId} attemptId={attemptId} toolbar={slots.actions}><section ref={page} aria-label={attempt.title || "Worksheet"} className={cn(questionReadingWidth, "question-bank-page space-y-5")}>
     <Dialog open={confirmFinish} onOpenChange={open => { if (!finishing) setConfirmFinish(open); }}>
       <DialogContent><DialogTitle>Finish worksheet?</DialogTitle>
         <p className="text-sm text-muted-foreground">Answers become read-only.</p>
-        {finishError && <p role="alert" className="text-sm text-destructive">{finishError}</p>}
-        <div className="flex justify-end gap-2"><Button variant="ghost" disabled={finishing} onClick={() => setConfirmFinish(false)}>Cancel</Button><Button disabled={finishing} onClick={() => void finish()}>{finishing ? "Finishing…" : "Finish"}</Button></div>
+        {finishError && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{finishError}</p>}
+        <div className="flex flex-wrap justify-end gap-2"><Button variant="ghost" disabled={finishing} onClick={() => setConfirmFinish(false)}>Cancel</Button><Button disabled={finishing} onClick={() => void finish()}>{finishing ? "Finishing…" : "Finish"}</Button></div>
       </DialogContent>
     </Dialog>
     <Dialog open={replacement !== null} onOpenChange={open => { if (!open) setReplacement(null); }}>
       <DialogContent><DialogTitle>Replace the synced answer?</DialogTitle>
         <p className="text-sm text-muted-foreground">Your local draft will replace the text and drawings saved on the other device.</p>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="ghost" onClick={() => setReplacement(null)}>Cancel</Button>
           <Button variant="destructive" disabled={answers.saving} onClick={() => {
             if (replacement) void retryAnswer(replacement.revisionId, replacement.partId, replacement.expected);
@@ -203,42 +227,46 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
     </Dialog>
     {slots.crumb && createPortal(<div className="flex min-w-0 items-center gap-0.5">
       <IconTooltip label="Back to questions"><Button size="icon-sm" variant="ghost" aria-label="Back to questions" onClick={close}><ChevronLeft /></Button></IconTooltip>
-      <h2 className="min-w-0 truncate text-sm font-medium text-foreground" data-tauri-drag-region="deep">{attempt.title || "Worksheet"}</h2>
+      <h2 title={attempt.title || "Worksheet"} className="min-w-0 truncate text-sm font-medium text-foreground" data-tauri-drag-region="deep">{attempt.title || "Worksheet"}</h2>
     </div>, slots.crumb)}
     {slots.actions && createPortal(<div className="flex items-center gap-1">
-      {answers.saving || pending ? <span role="status" className="mr-1 text-xs text-muted-foreground">Saving…</span> : null}
-      {answers.error && <IconTooltip label="Save failed. Retry"><Button size="icon-sm" variant="ghost" className="text-destructive" aria-label="Save failed. Retry" onClick={() => void answers.flush()}><AlertTriangle /></Button></IconTooltip>}
-      {questionCount > 0 && <nav aria-label="Worksheet questions" className="flex items-center gap-0.5">
-        <IconTooltip label="Previous question"><Button size="icon-xs" variant="ghost" aria-label="Previous question" disabled={currentIndex === 0} onClick={() => goToQuestion(currentIndex - 1)}><ChevronLeft /></Button></IconTooltip>
-        {questionCount <= 3 ? attempt.questions.map((question, number) => <Button key={`${question.revisionId}:${number}`} size="xs" className="min-w-6 px-1.5 tabular-nums" variant={number === currentIndex ? "default" : "ghost"} aria-label={describeQuestion(question.questionId, number)} aria-current={number === currentIndex ? "step" : undefined} onClick={() => goToQuestion(number)}>{number + 1}</Button>)
+      {!finished && <div className="flex w-14 shrink-0 justify-end">
+        {answers.error
+          ? <IconTooltip label="Save failed. Retry"><Button size="icon-sm" variant="ghost" className="text-destructive" aria-label="Save failed. Retry" onClick={() => void answers.flush()}><AlertTriangle /></Button></IconTooltip>
+          : <span role="status" className="text-xs text-muted-foreground">{answers.saving || pending ? "Saving…" : ""}</span>}
+      </div>}
+      {questionCount > 0 && <nav aria-label="Worksheet questions" className="flex shrink-0 items-center gap-0.5">
+        {questionCount > 1 && <IconTooltip label="Previous question"><Button size="icon-xs" variant="ghost" aria-label="Previous question" disabled={currentIndex === 0} onClick={() => goToQuestion(currentIndex - 1)}><ChevronLeft /></Button></IconTooltip>}
+        {questionCount <= 3 ? attempt.questions.map((question, number) => <Button key={`${question.revisionId}:${number}`} size="xs" className="min-w-6 max-w-[min(10vw,10rem)] px-1.5 tabular-nums" title={describeQuestion(number)} variant={number === currentIndex ? "default" : "ghost"} aria-label={describeQuestion(number)} aria-current={number === currentIndex ? "step" : undefined} onClick={() => goToQuestion(number)}><span className="truncate">{questionLabels[number]}</span></Button>)
           : <DropdownMenu>
-            <DropdownMenuTrigger render={<Button size="xs" variant="ghost" className="gap-1 tabular-nums" aria-label={`Choose question, ${currentIndex + 1} of ${questionCount}`}>{currentIndex + 1}/{questionCount}<ChevronDown className="size-3" /></Button>} />
-            <DropdownMenuContent align="end" className="max-h-80 min-w-36">
+            <DropdownMenuTrigger render={<Button size="xs" variant="ghost" className="gap-1 tabular-nums" title={describeQuestion(currentIndex)} aria-label={`Choose question, ${label}, ${currentIndex + 1} of ${questionCount}`}><span className="max-w-[min(15vw,10rem)] truncate">{label}</span><span>({currentIndex + 1}/{questionCount})</span><ChevronDown className="size-3" /></Button>} />
+            <DropdownMenuContent align="end" className="max-h-[min(20rem,var(--available-height))] max-w-[min(24rem,var(--available-width))]">
               <DropdownMenuRadioGroup value={String(currentIndex)} onValueChange={value => goToQuestion(Number(value))}>
-                {attempt.questions.map((question, number) => <DropdownMenuRadioItem key={`${question.revisionId}:${number}`} value={String(number)} showIndicator={false} closeOnClick><span className="min-w-0 truncate">{describeQuestion(question.questionId, number)}</span></DropdownMenuRadioItem>)}
+                {attempt.questions.map((question, number) => <DropdownMenuRadioItem key={`${question.revisionId}:${number}`} value={String(number)} showIndicator={false} title={describeQuestion(number)} closeOnClick><span className="min-w-0 truncate">{describeQuestion(number)}</span></DropdownMenuRadioItem>)}
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>}
-        <IconTooltip label="Next question"><Button size="icon-xs" variant="ghost" aria-label="Next question" disabled={currentIndex + 1 >= questionCount} onClick={() => goToQuestion(currentIndex + 1)}><ChevronRight /></Button></IconTooltip>
+        {questionCount > 1 && <IconTooltip label="Next question"><Button size="icon-xs" variant="ghost" aria-label="Next question" disabled={currentIndex + 1 >= questionCount} onClick={() => goToQuestion(currentIndex + 1)}><ChevronRight /></Button></IconTooltip>}
       </nav>}
-      {finished ? <IconTooltip label="Close worksheet"><Button size="icon-xs" variant="ghost" aria-label="Close worksheet" onClick={close}><X /></Button></IconTooltip>
-        : <Button size="xs" className="ml-1 rounded-full px-3" disabled={finishing} onClick={() => setConfirmFinish(true)}>Finish</Button>}
+      {!finished && <Button size="xs" className="ml-1 rounded-full px-3" disabled={finishing} onClick={requestFinish}>Finish</Button>}
     </div>, slots.actions)}
     <header className="space-y-2 empty:hidden">
-      {answers.error && <p role="alert" className="text-sm text-destructive">{answers.error} Your draft is retained.</p>}
-      {answers.backupError && <p role="alert" className="text-sm text-destructive">{answers.backupError}</p>}
+      {answers.error && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{answers.error} Your draft is retained.</p>}
+      {answers.backupError && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{answers.backupError}</p>}
     </header>
-    {!pin ? <p role="alert">This worksheet has no questions.</p> : !outline || !revision || revision.questionId !== pin.questionId ? <p role="alert" className="text-sm text-destructive">The pinned question revision is unavailable. Return to questions and try reopening the worksheet.</p> : <article aria-label={`Question ${label}`}>
+    {!pin ? <p role="alert" className="text-sm text-destructive">This worksheet has no questions.</p> : !outline || !revision || revision.questionId !== pin.questionId ? <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">The pinned question revision is unavailable. Return to questions and try reopening the worksheet.</p> : <article aria-label={`Question ${label}`}>
       {outline.map((part, partIndex) => {
         const key = answerKey(attemptId, pin.revisionId, part.id);
         const foldKey = JSON.stringify([moduleId, key]);
         const collapsed = folded.has(foldKey);
         const root = part.depth === 0;
         const cropIds = revision.parts[part.id].cropIds;
-        const layout = questionReadingLayout(part.depth, collapsed, cropIds.length > 0);
+        const layout = questionReadingLayout(part.depth, collapsed, true);
         const descendants = outline.slice(partIndex + 1);
         const end = descendants.findIndex(child => child.depth <= part.depth);
-        const parts = descendants.slice(0, end < 0 ? undefined : end).filter(child => child.depth === part.depth + 1).length;
+        const inside = descendants.slice(0, end < 0 ? undefined : end);
+        const parts = inside.filter(child => child.depth === part.depth + 1).length;
+        const answered = collapsed && [part, ...inside].every(item => !item.leaf || isAnswered(bank, answerKey(attemptId, pin.revisionId, item.id), answers.values));
         const toggle = () => {
           void answers.flush();
           setFolded(current => { const next = new Set(current); if (next.has(foldKey)) next.delete(foldKey); else next.add(foldKey); return next; });
@@ -253,23 +281,26 @@ export function WorksheetAttempt({ moduleId, attemptId, bank, nativeToolbar, onB
           ancestorDepth = ancestor.depth;
           if (folded.has(JSON.stringify([moduleId, answerKey(attemptId, pin.revisionId, ancestor.id)]))) hidden = true;
         }
-        return <section key={foldKey} hidden={hidden} className={cn(layout.partClass, root && "worksheet-root-question")} style={{ marginLeft: layout.marginLeft, display: hidden ? "none" : undefined }}>
+        return <section key={foldKey} hidden={hidden} className={layout.partClass} style={{ marginLeft: layout.marginLeft }}>
           <h3 className={cn(questionHeadingClass, "worksheet-question-heading")}>
             <span className="bank-disclosure flex h-7 w-4 shrink-0 items-center justify-center"><button type="button" className="text-muted-foreground hover:text-foreground" aria-expanded={!collapsed} aria-label={`${collapsed ? "Expand" : "Fold"} ${part.label}`} onClick={toggle}><ChevronRight size={14} className={collapsed ? "" : "rotate-90"} /></button></span>
             <button type="button" className={cn(layout.labelClass, "worksheet-question-label")} aria-expanded={!collapsed} onClick={toggle}>{root ? label : ownPartLabel(revision.parts[part.id].label)}</button>
-            {parts > 0 && collapsed && <button type="button" aria-label={`Show parts of ${part.label}`} aria-expanded={false} className="bank-part-count ml-2 flex h-7 shrink-0 items-center self-center rounded-sm text-sm text-muted-foreground hover:bg-accent hover:text-foreground" onClick={toggle}>{parts} {parts === 1 ? "part" : "parts"}</button>}
+            {parts > 0 && collapsed && <button type="button" aria-label={`Show parts of ${part.label}`} aria-expanded={false} className={questionPartCountClass} onClick={toggle}>{parts} {parts === 1 ? "part" : "parts"}</button>}
+            {answered && <span className="worksheet-answered relative ml-2 shrink-0 text-xs leading-7 font-normal text-muted-foreground">Answered</span>}
           </h3>
           <div hidden={collapsed} className={layout.contentClass}>
-          {cropIds.map(cropId => {
-            const crop = revision.crops[cropId];
-            return crop ? <WorksheetCropImage key={`${cropId}:${crop.assetId}`} assetId={crop.assetId} label={`Question ${part.label}`} /> : <p key={cropId} role="alert" className="text-sm text-destructive">A pinned question crop is unavailable.</p>;
-          })}
-          {!cropIds.length && !root && <p className="py-1 text-sm text-muted-foreground">No crops yet</p>}
-          {part.leaf && <>
-            {answerEditor(part.id, part.label)}
-            {answers.errors[key] && <p role="alert" className="text-sm text-destructive">Couldn't save: {answers.errors[key]} <Button size="sm" variant="ghost" disabled={answers.saving} onClick={() => void retryAnswer(pin.revisionId, part.id)}>Retry</Button><Button size="sm" variant="ghost" disabled={answers.saving} onClick={() => answers.discardAnswer(pin.revisionId, part.id)}>Discard</Button></p>}
-          </>}
+            {cropIds.map((cropId, cropIndex) => {
+              const crop = revision.crops[cropId];
+              return crop
+                ? <QuestionCropImage as="figure" key={`${cropId}:${crop.assetId}`} assetId={crop.assetId} alt={`Question ${part.label}, crop ${cropIndex + 1}`} seam={seams?.get(cropId)} />
+                : <p key={cropId} role="alert" className="question-sheet-note">A pinned question crop is unavailable.</p>;
+            })}
+            {!cropIds.length && !root && <p className="question-sheet-note">No crops yet</p>}
           </div>
+          {part.leaf && <div hidden={collapsed} className="question-sheet-answer">
+            {answerEditor(part.id, part.label)}
+            {answers.errors[key] && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">Couldn't save: {answers.errors[key]} <Button size="sm" variant="ghost" disabled={answers.saving} onClick={() => void retryAnswer(pin.revisionId, part.id)}>Retry</Button><Button size="sm" variant="ghost" disabled={answers.saving} onClick={() => answers.discardAnswer(pin.revisionId, part.id)}>Discard</Button></p>}
+          </div>}
         </section>;
       })}
     </article>}

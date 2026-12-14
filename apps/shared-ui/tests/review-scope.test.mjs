@@ -317,6 +317,7 @@ test("go to card selects its sentence in a long note; counts read learn / due / 
       Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
       window.installTestBridge({ tauri: { invoke: async (command, args) => {
         if (command.startsWith('plugin:')) return 1;
+        if (command === 'question_bank_enabled') return true;
         if (command === 'modules') return [{ id: 'a', name: 'Geography' }];
         if (command === 'get_content') return { state, updates: [], files: [] };
         if (command === 'add_update') return { id: 1, bytes: args.bytes };
@@ -342,6 +343,7 @@ test("go to card selects its sentence in a long note; counts read learn / due / 
         await page.getByRole('button', { name: 'Check for updates', exact: true }).waitFor();
         await page.screenshot({ path: `${process.env.PROOF_DIR}/PRI-317-${theme}.png` });
       }
+      await page.evaluate(async () => (await import('/src/lib/store.ts')).setModulePage('a', 'questions'));
       await page.getByRole('button', { name: 'Go to card in note', exact: true }).click();
       await page.waitForURL(`${url}/a`);
       await page.waitForFunction(() => document.getSelection()?.toString() === 'The capital of the UK is {{London}}!');
@@ -462,3 +464,75 @@ for (const scenario of ['deletion', 'schedule refresh']) {
     }
   });
 }
+
+test("an empty review picks up the next day's cards with skip-today off", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.clock.install({ time: new Date("2026-11-05T12:00:00") });
+    await page.addInitScript(() => {
+      const dueAt = new Date(2026, 10, 6, 1).getTime();
+      window.installTestBridge({ tauri: { invoke: async (command, args) => {
+        if (command === "due_cards" && args.now >= dueAt) return [{
+          id: "next", moduleId: "a", moduleName: "Alpha", section: [], kind: "basic",
+          front: [{ type: "text", text: "Tomorrow's question" }], back: [],
+          dueAt, state: 0, reps: 0,
+        }];
+        return [];
+      } } });
+    });
+    await page.goto(`${url}/review`);
+    await page.getByRole("heading", { name: "All caught up" }).waitFor();
+    await page.clock.fastForward(14 * 60 * 60 * 1000);
+    await page.getByText("Tomorrow's question").waitFor();
+  } finally {
+    await page.close();
+  }
+});
+
+test("a missing image can be skipped, retried after sync and inspected by keyboard", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.addInitScript(() => {
+      const front = {
+        version: 1, fileId: "file", imageId: "image", targetMaskId: "target", revealed: false,
+        masks: ["target", "other"].map((id, index) => ({
+          id, shape: "rectangle", x: index / 2, y: 0, width: 0.5, height: 0.5,
+        })),
+      };
+      window.installTestBridge({ tauri: { invoke: async command => {
+        if (command === "due_cards") return [{
+          id: "image:o:target", moduleId: "a", moduleName: "Alpha", section: [], kind: "occlusion",
+          front, back: { ...front, revealed: true }, dueAt: 1, state: 0, reps: 0,
+        }];
+        if (command === "resolve_card_image") {
+          if (!window.imageArrived) throw new Error("not yet synced");
+          return "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"/>');
+        }
+        return [];
+      } } });
+    });
+    await page.goto(`${url}/review`);
+    await page.getByText(/Image unavailable/).waitFor();
+    await page.keyboard.press("Space");
+    assert.equal(await page.getByRole("button", { name: /Good/ }).count(), 0);
+    await page.getByRole("button", { name: "Skip this card" }).click();
+    await page.getByRole("button", { name: /Retry skipped cards/ }).click();
+    await page.getByText(/Image unavailable/).waitFor();
+    await page.evaluate(async () => {
+      window.imageArrived = true;
+      (await import("/src/lib/sync/file-requests.ts")).syncedFileArrived();
+    });
+    await page.getByRole("button", { name: /Show answer/ }).waitFor();
+    const mask = page.getByRole("button", { name: "Show this area" });
+    // Only the mask editor captures drags. Swiping a review image should scroll the card.
+    assert.equal(await mask.evaluate(el => getComputedStyle(el.closest(".occlusion-frame")).touchAction), "auto");
+    await mask.focus();
+    await page.keyboard.press("Space");
+    await page.getByRole("button", { name: "Cover this area" }).waitFor();
+    await page.keyboard.press("Enter");
+    await mask.waitFor();
+    assert.ok(await page.getByRole("button", { name: /Show answer/ }).isVisible());
+  } finally {
+    await page.close();
+  }
+});

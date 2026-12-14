@@ -39,6 +39,7 @@ run "script lifecycle contracts" python3 scripts/with-build-slot.py --resource w
 run "build" pnpm build
 run "marketing editor freshness" node scripts/check-marketing-demo.mjs
 run "lint" pnpm lint
+run "fetch locked Rust sources for browser tests" cargo fetch --locked
 run "shared-ui tests" pnpm --filter memnoter-shared-ui test:ci
 run "cargo test" cargo test --workspace
 run "cargo clippy" cargo clippy --workspace --all-targets -- -D warnings

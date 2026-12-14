@@ -1,8 +1,7 @@
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { renderChangelog } from './changelog.mjs';
-
-const releasesUrl = 'https://api.github.com/repos/princhman/memnoter/releases';
+import { releasesUrl, latestCompleteRelease } from './releases.mjs';
 
 async function fetchReleases(url, description) {
   const response = await fetch(url, {
@@ -67,31 +66,24 @@ await cp(new URL('../shared-ui/src/assets/fonts/InterVariable.woff2', root), new
 // Refresh at build time: shipped pages have real links even with JavaScript disabled.
 // Fail rather than publish stale or invented installer URLs.
 const release = await fetchReleases(`${releasesUrl}/latest`, 'latest release').then((response) => response.json());
-const formats = { 'mac-arm': /_aarch64\.dmg$/, 'mac-intel': /_x64\.dmg$/, windows: /_x64-setup\.exe$/, linux: /_amd64\.AppImage$/ };
-const installers = {};
-for (const [platform, pattern] of Object.entries(formats)) {
-  const asset = release.assets.find(({ name }) => pattern.test(name));
-  if (!asset) throw new Error(`Latest release has no ${platform} installer`);
-  const url = new URL(asset.browser_download_url);
-  if (url.origin !== 'https://github.com' || !url.pathname.startsWith('/princhman/memnoter/releases/download/')) {
-    throw new Error('Unexpected release asset URL');
-  }
-  installers[platform] = url.href;
-}
+const { releases, incomplete } = await listPublishedReleases(release);
+const complete = latestCompleteRelease([release, ...releases]);
+if (!complete) throw new Error('No published release has all four desktop installers');
+const { tag, installers } = complete;
 for (const name of ['index.html', 'download.html']) {
   let html = await readFile(new URL(name, root), 'utf8');
   for (const [platform, url] of Object.entries(installers)) {
     html = html.replaceAll(`{{${platform}}}`, url);
   }
-  html = html.replaceAll('{{version}}', release.tag_name.replace(/^v/, ''));
+  html = html.replaceAll('{{version}}', tag.slice(1));
   await writeFile(new URL(name, output), html);
 }
 const changelog = await readFile(new URL('changelog.html', root), 'utf8');
-const { releases, incomplete } = await listPublishedReleases(release);
 const olderReleases = incomplete
   ? '<p class="prose release"><a href="https://github.com/princhman/memnoter/releases">See older release notes on GitHub</a></p>'
   : '';
 await writeFile(new URL('changelog.html', output), changelog
+  .replace('{{published}}', releases[0].published_at)
   .replace('{{older-releases}}', olderReleases)
   .replace('{{releases}}', () => renderChangelog(releases)));
-console.log(`Built ${release.tag_name} → ${fileURLToPath(output)}`);
+console.log(`Built ${tag} → ${fileURLToPath(output)}`);

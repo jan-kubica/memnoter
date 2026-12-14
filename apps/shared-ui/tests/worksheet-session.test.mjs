@@ -340,3 +340,46 @@ test('remote sync refreshes an open worksheet and keeps conflicting local typing
   assert.match(await answer.innerText(), /Synced after local save my draft/);
   assert.equal(await page.evaluate(() => window.lastExpected), 'Synced after local save');
 });
+
+test('worksheet image paste follows its destination through edits during upload', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    window.installTestBridge({ tauri: { invoke: async (command, args) => {
+      if (command === 'save_file') {
+        await new Promise(resolve => { window.finishUpload = resolve; });
+        return { id: 'photo', path: 'photo.png', file_type: args.mimeType };
+      }
+      if (command.startsWith('plugin:')) return 1;
+      if (command === 'sync_status') return { enabled: false, account: null };
+      return [];
+    } } });
+  });
+  await page.goto(url);
+  await page.evaluate(async cacheDir => {
+    const { default: React } = await import(`/@fs/${cacheDir}/deps/react.js`);
+    const { default: { createRoot } } = await import(`/@fs/${cacheDir}/deps/react-dom_client.js`);
+    const { WorksheetAnswerEditor } = await import('/src/components/worksheet-answer-editor.tsx');
+    createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(WorksheetAnswerEditor, {
+      moduleId: 'm', attemptId: 'a', revisionId: 'r', leafPartId: 'p', label: 'Paste',
+      load: async () => ({ document: [0, 0], expected: 'base', plainText: null }),
+      save: () => {}, flush: () => {}, flushDurable: async () => {},
+    }));
+  }, server.config.cacheDir);
+  const answer = page.locator('.worksheet-answer-input');
+  await answer.evaluate(node => {
+    const editor = node.editor;
+    editor.commands.insertContent('Target');
+    editor.commands.setTextSelection(7);
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File(['photo'], 'photo.png', { type: 'image/png' }));
+    node.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  });
+  await page.waitForFunction(() => !!window.finishUpload);
+  await answer.evaluate(node => {
+    node.editor.commands.insertContentAt(1, 'Earlier ');
+    window.finishUpload();
+  });
+  await answer.locator('.node-image').waitFor({ state: 'attached' });
+  assert.equal(await answer.evaluate(node => node.editor.state.doc.firstChild.textContent), 'Earlier Target');
+});

@@ -7,8 +7,8 @@
 import { call as invoke } from "@/lib/backend";
 import type { FileType } from "@/lib/content";
 import { deleteObject, getObject, putObject, SyncApiError } from "./account";
-import { SYNC_CONTRACT } from "./protocol";
-import { decryptBlob, encryptBlob } from "./crypto";
+import { MAX_FILE_BYTES, SYNC_CONTRACT } from "./protocol";
+import { decryptBlob, encryptBlob, ENCRYPTED_BLOB_OVERHEAD } from "./crypto";
 
 type MissingFile = { fileId: string; moduleId: string; fileType: string };
 
@@ -26,9 +26,12 @@ export type FileSyncOptions = {
   key: CryptoKey;
   onStored: (moduleId: string, file: FileType) => void;
   onUnauthorized: () => void;
+  onUploadResult?: (error: string | null) => void;
+  ownershipFence?: string;
+  canTransfer?: () => boolean;
 };
 
-export function createFileSync({ generation, signal, server, token, key, onStored, onUnauthorized }: FileSyncOptions) {
+export function createFileSync({ generation, signal, server, token, key, onStored, onUnauthorized, onUploadResult, ownershipFence, canTransfer = () => true }: FileSyncOptions) {
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort, { once: true });
@@ -49,10 +52,17 @@ export function createFileSync({ generation, signal, server, token, key, onStore
   const notYet = new Set<string>();
   const notYetAttempts = new Map<string, number>();
 
+  // Files are immutable. Keep the local copy and the pending upload, but
+  // don't repeatedly load or encrypt a file that cannot fit on the server.
+  const oversized = new Set<string>();
   async function upload(fileId: string) {
     const contents = await invoke<{ bytes: number[] }>("read_file", { moduleId: "", fileId });
+    if (contents.bytes.length + ENCRYPTED_BLOB_OVERHEAD > MAX_FILE_BYTES) {
+      oversized.add(fileId);
+      return;
+    }
     const blob = await encryptBlob(key, fileDoc(fileId), new Uint8Array(contents.bytes));
-    await putObject(server, token, "files", fileId, blob, controller.signal);
+    await putObject(server, token, "files", fileId, blob, controller.signal, ownershipFence);
     if (!running) return;
     await invoke("sync_upload_done", { fileId, generation });
   }
@@ -76,7 +86,7 @@ export function createFileSync({ generation, signal, server, token, key, onStore
     });
     notYetAttempts.delete(file.fileId);
     wanted.delete(file.fileId);
-    onStored(file.moduleId, stored);
+    onStored(file.fileType === "application/pdf" ? "" : file.moduleId, stored);
   }
 
   async function attempt(fileId: string, task: () => Promise<void>) {
@@ -106,19 +116,27 @@ export function createFileSync({ generation, signal, server, token, key, onStore
   }
 
   async function uploadPending(): Promise<string | null> {
+    if (!canTransfer()) return null;
     let uploadError: string | null = null;
     for (const fileId of await invoke<string[]>("sync_pending_uploads", { generation })) {
       if (!running) break;
-      const error = await attempt(fileId, () => upload(fileId));
+      const error = oversized.has(fileId) ? null : await attempt(fileId, () => upload(fileId));
+      if (oversized.has(fileId)) {
+        uploadError ??= `A file is saved only on this device. Its encrypted size exceeds the ${MAX_FILE_BYTES / 1024 / 1024} MiB sync limit.`;
+      }
       if (error !== null) uploadError ??= `Image upload failed: ${error}`;
     }
     return uploadError ?? (running ? null : stoppedError);
   }
 
   function queueUploads(): Promise<string | null> {
-    const next = uploads.then(uploadPending);
-    uploads = next.catch(() => null);
-    return next.catch(error => `Image upload failed: ${error instanceof Error ? error.message : String(error)}`);
+    const next = uploads.then(uploadPending).catch(error =>
+      `Image upload failed: ${error instanceof Error ? error.message : String(error)}`);
+    uploads = next;
+    return next.then(error => {
+      if (uploads === next && !controller.signal.aborted) onUploadResult?.(error);
+      return error;
+    });
   }
 
   async function pass(): Promise<string | null> {
@@ -127,7 +145,7 @@ export function createFileSync({ generation, signal, server, token, key, onStore
     for (const fileId of await invoke<string[]>("sync_pending_deletes", { generation })) {
       if (!running) return uploadError;
       await attempt(fileId, async () => {
-        await deleteObject(server, token, fileId, controller.signal);
+        await deleteObject(server, token, fileId, controller.signal, ownershipFence);
         if (!running) return;
         await invoke("sync_delete_done", { fileId, generation });
       });
@@ -169,7 +187,7 @@ export function createFileSync({ generation, signal, server, token, key, onStore
   }
 
   function run() {
-    if (!running) return Promise.resolve(null);
+    if (!running || !canTransfer()) return Promise.resolve(null);
     if (draining) {
       again = true;
       return draining;
@@ -183,6 +201,10 @@ export function createFileSync({ generation, signal, server, token, key, onStore
     kick() {
       window.clearTimeout(kickTimer);
       kickTimer = window.setTimeout(() => void run(), KICK_DELAY_MS);
+    },
+    checkUploads() {
+      if (!running) onUploadResult?.(stoppedError);
+      else void queueUploads();
     },
     flushUploads() {
       window.clearTimeout(kickTimer);
@@ -203,7 +225,7 @@ export function createFileSync({ generation, signal, server, token, key, onStore
       signal?.removeEventListener("abort", abort);
       window.clearTimeout(kickTimer);
       window.clearTimeout(retryTimer);
-      return draining;
+      return Promise.all([draining, uploads]);
     },
   };
 }

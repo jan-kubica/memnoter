@@ -7,7 +7,7 @@ import { call, capabilities } from "./backend";
 import { applySavedContent, type GetContentResponse } from "./content";
 import { listDocuments } from "./documents";
 import { isNoteFromNewerVersion } from "./editor-schema";
-import { jsonToMarkdown, markdownLabel } from "./markdown-export";
+import { backupDocument, documentBoundary, jsonToMarkdown, markdownLabel } from "./markdown-export";
 import { TOC_ID_ATTRIBUTE } from "./outline";
 import { queryClient } from "./query-client";
 import { flushSaves } from "./saves";
@@ -42,8 +42,8 @@ export function backupImageExtension(mime: string) {
 
 export function backupPdfAppendix(pdfs: Awaited<ReturnType<typeof listDocuments>>, moduleId: string, prefix = "") {
   const links = pdfs.filter(pdf => pdf.moduleId === moduleId)
-    .map(pdf => `- [${markdownLabel(pdf.name)}](${prefix}attachments/${pdf.id}.pdf)`);
-  return links.length ? ["## PDFs", ...links].join("\n") : "";
+    .map(pdf => `- [${markdownLabel(pdf.name)}](${prefix}attachments/${backupDocument(pdf).filename})`);
+  return links.length ? [documentBoundary, "## Documents", ...links].join("\n") : "";
 }
 
 export type BackupSectionLayout = "h1" | "all-headings";
@@ -134,7 +134,7 @@ async function buildSnapshot(splitByHeading: boolean, shouldContinue: () => bool
         continue;
       }
       for (const pdf of pdfs) {
-        if (pdf.moduleId === module.id) attachmentLink(pdf.id, "pdf");
+        if (pdf.moduleId === module.id) attachments[backupDocument(pdf).filename] = pdf.contentId;
       }
       const pdfAppendix = backupPdfAppendix(pdfs, module.id, sections ? "../" : "");
       snapshot[module.id] = {
@@ -155,7 +155,9 @@ async function buildSnapshot(splitByHeading: boolean, shouldContinue: () => bool
       doc.destroy();
     }
   }
-  return { modules: snapshot };
+  const unassigned_documents = Object.fromEntries(pdfs.filter(doc => doc.moduleId === null)
+    .map(doc => [doc.id, backupDocument(doc)]));
+  return { modules: snapshot, unassigned_documents };
 }
 
 let backupTask: Promise<unknown> = Promise.resolve();
