@@ -1,6 +1,6 @@
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { renderChangelog } from './changelog.mjs';
+import { listPublishedReleases, renderChangelog } from './changelog.mjs';
 import { releasesUrl, latestCompleteRelease } from './releases.mjs';
 
 async function fetchReleases(url, description) {
@@ -15,36 +15,11 @@ async function fetchReleases(url, description) {
   return response;
 }
 
-async function listPublishedReleases(latest) {
-  const releases = new Map([[latest.tag_name, latest]]);
-  let incomplete = false;
-  const url = new URL(releasesUrl);
-  url.searchParams.set('per_page', '100');
-  for (let page = 1; ; page += 1) {
-    url.searchParams.set('page', String(page));
-    try {
-      const response = await fetchReleases(url, `release history page ${page}`);
-      for (const release of await response.json()) {
-        if (!release.draft && release.published_at) releases.set(release.tag_name, release);
-      }
-      if (!response.headers.get('link')?.includes('rel="next"')) break;
-    } catch (error) {
-      console.warn(`Could not load release history page ${page}: ${error.message}`);
-      incomplete = true;
-      break;
-    }
-  }
-  return {
-    releases: [...releases.values()].sort((a, b) => b.published_at.localeCompare(a.published_at)),
-    incomplete,
-  };
-}
-
 const root = new URL('./', import.meta.url);
 const output = new URL('./dist/', root);
 await rm(output, { recursive: true, force: true });
 await mkdir(new URL('assets/', output), { recursive: true });
-for (const name of ['index.html', 'support.html', 'privacy.html', 'styles.css', 'demo.js', 'robots.txt', 'sitemap.xml']) {
+for (const name of ['index.html', 'support.html', 'privacy.html', 'compare.html', 'styles.css', 'demo.js', 'changelog-navigation.js', 'robots.txt', 'sitemap.xml']) {
   await cp(new URL(name, root), new URL(name, output));
 }
 await cp(new URL('editor/', root), new URL('editor/', output), { recursive: true });
@@ -66,7 +41,7 @@ await cp(new URL('../shared-ui/src/assets/fonts/InterVariable.woff2', root), new
 // Refresh at build time: shipped pages have real links even with JavaScript disabled.
 // Fail rather than publish stale or invented installer URLs.
 const release = await fetchReleases(`${releasesUrl}/latest`, 'latest release').then((response) => response.json());
-const { releases, incomplete } = await listPublishedReleases(release);
+const { releases, incomplete } = await listPublishedReleases(fetchReleases, release);
 const complete = latestCompleteRelease([release, ...releases]);
 if (!complete) throw new Error('No published release has all four desktop installers');
 const { tag, installers } = complete;

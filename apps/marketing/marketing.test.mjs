@@ -28,26 +28,56 @@ test('a partial rollout keeps links on one complete release until every upload f
   assert.equal(latestCompleteRelease([next]), null);
 });
 
-test('worker adds newer changelog entries once and falls back to baked pages on API errors', async (t) => {
+test('worker refreshes paginated changelog history once and preserves the baked page if the refresh is incomplete or stale', async (t) => {
+  const baked = release(2);
+  const recent = release(3);
+  const older = release(1);
+  const original = globalThis.HTMLRewriter;
+  t.after(() => { if (original) globalThis.HTMLRewriter = original; else delete globalThis.HTMLRewriter; });
+  let history;
+  globalThis.HTMLRewriter = class {
+    on(selector, handler) {
+      assert.equal(selector, '[data-release-history]');
+      handler.element({
+        getAttribute: () => baked.published_at,
+        setInnerContent: (html) => { history = html; },
+      });
+      return this;
+    }
+    transform(page) { return page; }
+  };
+  const firstPage = () => Response.json([recent, baked], { headers: { link: '<https://api.github.com/releases?page=2>; rel="next"' } });
+  const api = t.mock.method(globalThis, 'fetch', async (url) => url.searchParams.get('page') === '1'
+    ? firstPage()
+    : Response.json([baked, older]));
+  const env = { ASSETS: { fetch: async () => new Response('static', { headers: { 'content-type': 'text/html' } }) } };
+  const request = new Request('https://memnoter.com/changelog');
+  await worker.fetch(request, env);
+  assert.deepEqual([...history.matchAll(/<h2 id="(v[^"]+)">/g)].map(([, tag]) => tag), [recent.tag_name, baked.tag_name, older.tag_name]);
+
+  history = undefined;
+  api.mock.mockImplementation(async () => Response.json([older]));
+  assert.equal(await (await worker.fetch(request, env)).text(), 'static');
+  assert.equal(history, undefined);
+  api.mock.mockImplementation(async (url) => url.searchParams.get('page') === '1'
+    ? firstPage()
+    : new Response('', { status: 403 }));
+  assert.equal(await (await worker.fetch(request, env)).text(), 'static');
+  assert.equal(history, undefined);
+});
+
+test('worker uses one complete installer release and falls back to baked downloads on API errors', async (t) => {
   const baked = release(1);
   const recent = release(2);
   const original = globalThis.HTMLRewriter;
   t.after(() => { if (original) globalThis.HTMLRewriter = original; else delete globalThis.HTMLRewriter; });
-  let added;
   const links = {};
   globalThis.HTMLRewriter = class {
     on(selector, handler) {
-      if (selector !== '[data-history-since]') {
-        handler.element({
-          getAttribute: () => 'linux',
-          setAttribute: (_, value) => { links[selector] = value; },
-          setInnerContent: (value) => { links[selector] = value; },
-        });
-        return this;
-      }
       handler.element({
-        getAttribute: () => baked.published_at,
-        prepend: (html) => { added = html; },
+        getAttribute: () => 'linux',
+        setAttribute: (_, value) => { links[selector] = value; },
+        setInnerContent: (value) => { links[selector] = value; },
       });
       return this;
     }
@@ -55,9 +85,6 @@ test('worker adds newer changelog entries once and falls back to baked pages on 
   };
   const api = t.mock.method(globalThis, 'fetch', async () => Response.json([recent, baked]));
   const env = { ASSETS: { fetch: async () => new Response('static', { headers: { 'content-type': 'text/html' } }) } };
-  await worker.fetch(new Request('https://memnoter.com/changelog'), env);
-  assert.match(added, /<strong>Update 2<\/strong>/);
-  assert.doesNotMatch(added, /Update 1/);
   recent.assets.pop();
   await worker.fetch(new Request('https://memnoter.com/download'), env);
   assert.deepEqual(links, {

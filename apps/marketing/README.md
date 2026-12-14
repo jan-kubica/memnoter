@@ -27,9 +27,13 @@ complete release can be found.
 The build renders GitHub release history at `/changelog` using the standalone
 Markdown-It 15.0.3 bundle and MIT license in `vendor/`. Between site builds,
 `worker.js` uses a five-minute cached GitHub API request for the ten most recent
-releases to refresh the installer links and add new release notes. If GitHub is
-unavailable the site serves the static pages. Run the offline regression tests
-with `node --test apps/marketing/marketing.test.mjs`.
+releases to refresh desktop installer links. For `/changelog`, it caches the
+full release history for five minutes and uses the same Markdown renderer as
+the build. If a refresh fails or can't supply a complete set of installers or
+release notes, the Worker serves the build-time content. iPhone and iPad
+downloads go directly to the App Store.
+
+Run the offline regression tests with `node --test apps/marketing/marketing.test.mjs`.
 
 ## Hosting
 
@@ -47,7 +51,7 @@ dashboard's Git integration; never deploy it by hand.
 - `styles.css`: responsive styles and reduced-motion support.
 - `screenshots/`: cropped product frames, light and dark, in AVIF and WebP. The TanStack dev badge is painted out. Review was only captured in light, so that frame stays on the light shot.
 - `build.mjs`: asset packaging and verified release links.
-- `worker.js`: keeps download links on the latest release between deploys.
+- `worker.js`: keeps release notes and download links current between deploys.
 
 The homepage starts with a static note and a native answer disclosure. As the
 desk approaches the viewport, it loads a self-contained iframe with the shared
