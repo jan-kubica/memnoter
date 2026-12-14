@@ -4,6 +4,8 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import skipPolicy from './support/skip-policy.mjs';
+import { fileURLToPath } from 'node:url';
 
 test('the CI runner rejects skipped and todo cases without rejecting passing or filtered cases', () => {
   const directory = mkdtempSync(join(tmpdir(), 'memnoter-test-policy-'));
@@ -26,4 +28,17 @@ test('the CI runner rejects skipped and todo cases without rejecting passing or 
     const filtered = run("test('selected', () => {}); test('other', () => {});", ['--test-name-pattern=selected']);
     assert.equal(filtered.status, 0, filtered.stderr);
   } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('only the opt-in native LaTeX case can skip when the toolchain is absent', async () => {
+  const file = fileURLToPath(new URL('./latex-diagnostics.test.mjs', import.meta.url));
+  const name = 'real pdfTeX diagnostics in 15/78-page multi-file papers locate errors, navigate, settle warnings and recover';
+  const report = data => skipPolicy([{ type: 'test:pass', data: { file, name, skip: true, ...data } }]).next();
+  if (process.env.MEMNOTER_LATEX_TREE) {
+    await assert.rejects(report(), /Unexpected skipped/);
+  } else {
+    assert.equal((await report()).done, true);
+  }
+  await assert.rejects(report({ name: 'the regular diagnostics test' }), /Unexpected skipped/);
+  await assert.rejects(report({ todo: true }), /Unexpected skipped/);
 });
