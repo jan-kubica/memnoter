@@ -1,13 +1,13 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 /** Preserve both ends of a name as its available width changes. */
-export function MiddleTruncate({ text }: { text: string }) {
+export function MiddleTruncate({ text, title = text }: { text: string; title?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(text);
   useLayoutEffect(() => {
     const element = ref.current;
-    const context = document.createElement("canvas").getContext("2d");
-    if (!element || !context) return;
+    if (!element) return;
+    let context: CanvasRenderingContext2D | null = null;
     let active = true;
     const fit = () => {
       if (!active) return;
@@ -16,7 +16,10 @@ export function MiddleTruncate({ text }: { text: string }) {
       const width = element.clientWidth;
       const full = element.scrollWidth;
       if (full <= width) { setVisible(text); return; }
-      context.font = getComputedStyle(element).font;
+      context ??= document.createElement("canvas").getContext("2d");
+      if (!context) return;
+      const style = getComputedStyle(element);
+      context.font = style.font || `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
       // Canvas ignores letter spacing and font features; scale to the layout.
       const scale = full / (context.measureText(text).width || full);
       // Whole graphemes, so a cut never splits an emoji or an accent from its letter.
@@ -26,7 +29,9 @@ export function MiddleTruncate({ text }: { text: string }) {
       let high = Math.max(0, chars.length - 1);
       while (low < high) {
         const mid = Math.ceil((low + high) / 2);
-        if (context.measureText(candidate(mid)).width * scale <= width) low = mid;
+        // CSS rounds the two layout widths independently. Leave a pixel for
+        // that rounding so the last character never triggers a second ellipsis.
+        if (context.measureText(candidate(mid)).width * scale <= width - 1) low = mid;
         else high = mid - 1;
       }
       setVisible(candidate(low));
@@ -42,10 +47,10 @@ export function MiddleTruncate({ text }: { text: string }) {
   return (
     <span
       ref={ref}
-      title={text}
+      title={title}
       aria-label={text}
       data-full={text}
-      className="block min-w-0 max-w-full overflow-hidden whitespace-nowrap after:invisible after:block after:h-0 after:content-[attr(data-full)]"
+      className="block min-w-0 max-w-full overflow-hidden text-clip! whitespace-nowrap after:invisible after:block after:h-0 after:content-[attr(data-full)]"
     >
       {visible}
     </span>

@@ -12,7 +12,7 @@ import { queryClient } from "@/lib/query-client";
 import { PdfQuoteNavigation } from "@/lib/pdf-quote-navigation";
 import { PdfQuoteControls } from "@/components/pdf-quote-controls";
 import { PdfFileList } from "@/components/pdf-file-list";
-import { PdfViewer } from "@/components/pdf-viewer";
+import { DocumentViewer } from "@/components/document-viewer";
 import { pdfReaderControls } from "@/lib/pdf-reader-controls";
 import { acceptsPdfShortcut, action, matchesShortcut } from "@/lib/shortcuts";
 import type { EditorApi, PdfCommand, PdfReaderState } from "./protocol";
@@ -20,19 +20,19 @@ import type { EditorApi, PdfCommand, PdfReaderState } from "./protocol";
 export type NativePdfActions = Pick<EditorApi, "toggleFiles" | "refreshDocuments" | "pdfCommand"> & { closeFiles(): void };
 
 function PdfPanel({ moduleId }: { moduleId: string }) {
-  const { data: docs = [] } = useDocuments(moduleId);
+  const { data: docs = [] } = useDocuments();
   const pane = usePdfPane(moduleId);
-  const doc = docs.find(doc => doc.id === pane.active);
-  return doc ? <PdfViewer key={doc.id} doc={doc} nativeTools /> : <PdfFileList moduleId={moduleId} docs={docs} hideHeader />;
+  const doc = docs.find(doc => doc.id === pane.active && doc.moduleId === moduleId);
+  return doc ? <DocumentViewer key={doc.id} doc={doc} nativeTools /> : <PdfFileList moduleId={moduleId} hideHeader />;
 }
 
-function FullscreenPdf({ documentId }: { documentId: string }) {
+function FullscreenPdf({ documentId, noteModuleId }: { documentId: string; noteModuleId: string | null }) {
   const { data: docs, error } = useDocuments();
   const doc = docs?.find(doc => doc.id === documentId);
   const page = useRouterState({ select: state => state.location.search.page });
   const initialPage = typeof page === "number" && Number.isSafeInteger(page) && page > 0 ? page : undefined;
-  return doc ? <div className="min-h-0 flex-1"><PdfViewer key={`${doc.id}:${initialPage ?? "saved"}`} doc={doc} fullscreen nativeTools initialPage={initialPage} /></div>
-    : <p role={error ? "alert" : "status"} className="p-4 text-sm text-muted-foreground">{error?.message ?? (docs ? "Source PDF is no longer available. Your saved quote is still available." : "Loading PDF…")}</p>;
+  return doc ? <div className="min-h-0 flex-1"><DocumentViewer key={`${doc.id}:${initialPage ?? "saved"}`} doc={doc} fullscreen nativeTools quoteInNote={!!doc.moduleId && doc.moduleId !== noteModuleId} initialPage={initialPage} /></div>
+    : <p role={error ? "alert" : "status"} className="p-4 text-sm text-muted-foreground">{error?.message ?? (docs ? "Source PDF is no longer available. Your saved quote is still available." : "Loading document…")}</p>;
 }
 
 /** The note stays mounted, with the native host's original scroll container. */
@@ -98,9 +98,12 @@ export function NativePdfWorkspace({ moduleId, actions, children, sourceDocument
   const reader: PdfReaderState | null = open && readerModuleId ? {
     moduleId: readerModuleId, activeId: activeDoc ? activeDoc.id : null, title: activeDoc ? documentName(activeDoc.name) : "Files", fullscreen: !!documentId,
     files: files.map(doc => ({ id: doc.id, name: documentName(doc.name) })),
+    supportsReaderTools: view !== null,
     page: view?.page ?? 0, pageCount: view?.pageCount ?? 0, zoom: view?.zoom ?? 100,
     selecting: view?.selecting ?? false, annotating: view?.annotating ?? false, canSelect: view?.canSelect ?? false,
     questionCropping: view?.questionCropping ?? false, canCropQuestion: view?.canCropQuestion ?? false,
+    drawingTool: view?.drawingTool ?? "read", drawingColor: view?.drawingColor ?? "primary",
+    canDraw: view?.canDraw ?? false, canUndo: view?.canUndo ?? false, canRedo: view?.canRedo ?? false,
     canAnnotate: view?.canAnnotate ?? false, canZoomIn: view?.canZoomIn ?? false, canZoomOut: view?.canZoomOut ?? false,
   } : null;
   const readerJson = JSON.stringify(reader);
@@ -113,6 +116,10 @@ export function NativePdfWorkspace({ moduleId, actions, children, sourceDocument
       case "zoomIn": reader?.zoomIn(); break;
       case "zoomOut": reader?.zoomOut(); break;
       case "toggleSelect": reader?.toggleSelect(); break;
+      case "setDrawingTool": if (value === "read" || value === "pen" || value === "eraser" || value === "text") reader?.setDrawingTool(value); break;
+      case "setDrawingColor": if (typeof value === "string") reader?.setDrawingColor(value); break;
+      case "undo": reader?.undo(); break;
+      case "redo": reader?.redo(); break;
       case "toggleAnnotate": reader?.toggleAnnotate(); break;
       case "toggleQuestionCrop": reader?.toggleQuestionCrop(); break;
       case "toggleFind": reader?.toggleFind?.(); break;
@@ -150,7 +157,7 @@ export function NativePdfWorkspace({ moduleId, actions, children, sourceDocument
       if (coveringNote && router.state.location === location && current.current.moduleId === moduleId && current.current.pdf === (documentId ?? pane.active)) showNote();
     }} /></>}
     {open && <aside aria-label="Files" className={`native-pdf-pane ${coveringNote ? "native-pdf-cover" : "native-pdf-beside"}`}>
-      {documentId ? <FullscreenPdf documentId={documentId} /> : moduleId && <PdfPanel moduleId={moduleId} />}
+      {documentId ? <FullscreenPdf documentId={documentId} noteModuleId={moduleId} /> : moduleId && <PdfPanel moduleId={moduleId} />}
     </aside>}
   </div>;
 }

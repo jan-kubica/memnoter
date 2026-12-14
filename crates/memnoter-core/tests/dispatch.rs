@@ -127,7 +127,8 @@ fn sync_dispatch_upgrades_existing_database_and_applies_to_fresh_device() {
         .lock()
         .unwrap()
         .execute_batch(
-            "drop table sync_outbox; drop table sync_state; drop table sync_docs;
+            "drop table document_assets; drop table word_document_conflicts;
+         drop table sync_outbox; drop table sync_state; drop table sync_docs;
          drop table sync_file_uploads; drop index review_log_sync_id;
          alter table review_log drop column sync_id; PRAGMA user_version = 0;",
         )
@@ -388,7 +389,10 @@ fn sidebar_table_is_added_to_existing_version_3_database() {
         .db
         .lock()
         .unwrap()
-        .execute_batch("drop table sidebar_items; PRAGMA user_version = 3;")
+        .execute_batch(
+            "drop table document_assets; drop table word_document_conflicts;
+             drop table sidebar_items; PRAGMA user_version = 3;",
+        )
         .unwrap();
     let upgraded = Core::open(&f.dir).unwrap();
     assert_eq!(dispatch(&upgraded, "sidebar_items", "{}").unwrap(), "[]");
@@ -409,7 +413,8 @@ fn synced_module_with_files_deletes_after_upgrading_a_version_6_database() {
         .lock()
         .unwrap()
         .execute_batch(
-            "drop table sync_files_gone; drop table sync_file_deletes; PRAGMA user_version = 6;",
+            "drop table document_assets; drop table word_document_conflicts;
+             drop table sync_files_gone; drop table sync_file_deletes; PRAGMA user_version = 6;",
         )
         .unwrap();
     let upgraded = Core::open(&f.dir).unwrap();
@@ -1023,4 +1028,29 @@ fn file_folder_entries_seed_and_converge_through_the_vault_outbox() {
         )
         .is_err());
     }
+}
+
+#[test]
+fn home_counts_reviews_by_local_day() {
+    let f = Fixture::new();
+    let id = f.call("create_module", json!({"name":"Logic"}));
+    f.call(
+        "sync_cards",
+        json!({"moduleId":id,"cards":[{"id":"c","kind":"basic","front":[],"back":[]}]}),
+    );
+    f.core.db.lock().unwrap().execute_batch(
+        "insert into review_log(card_id, rating, review_time, duration_ms, fsrs_model, state,
+            schedule_status, due_at, stability, stability_fast, difficulty, scheduled_days, learning_step)
+         values ('c', 3, 100000000, 1500, 'fsrs', 0, 'new', 0, 0, 0, 0, 0, 0),
+                ('c', 1, 300000000, 90000, 'fsrs', 2, 'review', 0, 0, 0, 0, 35, 0);"
+    ).unwrap();
+    let rows = f.call("home_activity", json!({}));
+    let rows = rows.as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_ne!(rows[0]["day"], rows[1]["day"]);
+    assert!(rows.iter().all(|row| row["moduleId"] == id && row["reviews"] == 1));
+    f.call("sync_cards", json!({"moduleId":id,"cards":[]}));
+    assert_eq!(f.call("home_activity", json!({})), json!(rows));
+    f.call("delete_module", json!({"moduleId":id}));
+    assert_eq!(f.call("home_activity", json!({})), json!([]));
 }

@@ -9,8 +9,10 @@ use uuid::Uuid;
 
 const KEEP_BACKUPS: usize = 7;
 const BACKUP_INTERVAL: TimeDelta = TimeDelta::hours(24);
-// Sorts chronologically and is safe as a directory name.
+// IDs sort in creation order and are safe as directory names.
 const ID_FORMAT: &str = "%Y-%m-%dT%H-%M-%S%.3fZ";
+// Record the actual time separately when a clock change forces a later ID.
+const WALL_CLOCK: &str = "created-at";
 
 // A restore moves the live data here until the restored database is in place.
 const RESTORE_OLD: &str = "restore-old";
@@ -86,9 +88,13 @@ pub fn list(app_dir: &Path) -> CommandResult<Vec<Backup>> {
         };
         let Some(time) = parse_id(&id) else { continue };
         if entry.path().join("main.db").is_file() {
+            let created_at = std::fs::read_to_string(entry.path().join(WALL_CLOCK))
+                .ok()
+                .and_then(|stamp| parse_id(&stamp))
+                .unwrap_or(time);
             backups.push(Backup {
                 id,
-                created_at: time.timestamp_millis(),
+                created_at: created_at.timestamp_millis(),
             });
         }
     }
@@ -117,6 +123,10 @@ pub fn create(conn: &Connection, app_dir: &Path, now: DateTime<Utc>) -> CommandR
     let partial = dir.join(format!(".partial-{}", Uuid::new_v4()));
     let result = (|| {
         std::fs::create_dir(&partial).map_err(db_err)?;
+        if time.timestamp_millis() != now.timestamp_millis() {
+            std::fs::write(partial.join(WALL_CLOCK), now.format(ID_FORMAT).to_string())
+                .map_err(db_err)?;
+        }
         let db_path = partial.join("main.db");
         let db_path = db_path
             .to_str()
@@ -131,7 +141,7 @@ pub fn create(conn: &Connection, app_dir: &Path, now: DateTime<Utc>) -> CommandR
     result?;
 
     Ok(Backup {
-        created_at: parse_id(&id).unwrap_or(time).timestamp_millis(),
+        created_at: now.timestamp_millis(),
         id,
     })
 }
@@ -216,7 +226,7 @@ fn maintenance(result: CommandResult<()>) {
 fn stage_restore(
     source: &Path,
     app_dir: &Path,
-    account: Option<&str>,
+    sync_state: &crate::sync::RestoreSync,
     gone: &[String],
     annotation_deleted: &[String],
 ) -> CommandResult<PathBuf> {
@@ -243,7 +253,7 @@ fn stage_restore(
     for id in annotation_deleted {
         crate::pdf_annotations::retire(&conn, id)?;
     }
-    super::sync::reconcile_restored_account(&mut conn, account)?;
+    super::sync::reconcile_restored_account(&mut conn, sync_state)?;
     Ok(staging)
 }
 
@@ -272,13 +282,13 @@ pub fn restore(
     }
     // Keep the current data restorable in case this restore was a mistake.
     create(conn, app_dir, now)?;
-    let account = super::sync::status(conn)?.account;
+    let sync_state = super::sync::restore_sync(conn)?;
     let gone = super::sync::deleted_file_ids(conn)?;
     let annotation_deleted = crate::pdf_annotations::tombstones(conn)?;
     let staging = match stage_restore(
         &source,
         app_dir,
-        account.as_deref(),
+        &sync_state,
         &gone,
         &annotation_deleted,
     ) {
@@ -432,6 +442,24 @@ mod tests {
     }
 
     #[test]
+    fn clock_rollback_does_not_rotate_history_on_every_launch() {
+        let dir = TempDir::new();
+        let conn = open_db(&dir.0).unwrap().conn.into_inner().unwrap();
+        for day in 1..=7 {
+            create(&conn, &dir.0, at(day * 24)).unwrap();
+        }
+        let fresh = backup_if_due(&conn, &dir.0, at(0)).unwrap().unwrap();
+        let retained = ids(&dir.0);
+        assert_eq!(retained[0], fresh.id);
+        assert_eq!(list(&dir.0).unwrap()[0].created_at, at(0).timestamp_millis());
+        for hour in 1..24 {
+            assert!(backup_if_due(&conn, &dir.0, at(hour)).unwrap().is_none());
+        }
+        assert_eq!(ids(&dir.0), retained);
+        assert!(backup_if_due(&conn, &dir.0, at(24)).unwrap().is_some());
+    }
+
+    #[test]
     fn clock_rollback_keeps_fresh_and_pre_restore_snapshots() {
         let dir = TempDir::new();
         let mut conn = open_db(&dir.0).unwrap().conn.into_inner().unwrap();
@@ -567,7 +595,7 @@ mod tests {
     }
 
     #[test]
-    fn restore_brings_back_the_database_and_images() {
+    fn restore_brings_back_the_database_and_assets() {
         let dir = TempDir::new();
         let db = open_db(&dir.0).unwrap();
         let conn = db.lock().unwrap();
@@ -579,6 +607,10 @@ mod tests {
         let image = save_image(&dir.0, "note", b"image bytes");
         let image_path = dir.0.join("files").join(&image);
         drop(conn);
+        let pdf =
+            crate::add_document_bytes(&dir.0, &db, None, "Loose.pdf".into(), b"%PDF-1.7".to_vec())
+                .unwrap();
+        let pdf_path = dir.0.join("files").join(&pdf.id);
         super::super::index_note(
             &db,
             "note".into(),
@@ -610,13 +642,22 @@ mod tests {
              delete from files;",
         )
         .unwrap();
+        conn.execute("delete from documents where id=?1", [&pdf.id])
+            .unwrap();
         std::fs::remove_file(&image_path).unwrap();
+        std::fs::remove_file(&pdf_path).unwrap();
         std::fs::write(dir.0.join("files").join("later"), b"later").unwrap();
 
         restore(&mut conn, &dir.0, &backup.id, at(1)).unwrap();
 
         assert_eq!(state(&conn), vec![1]);
         drop(conn);
+        let restored = crate::list_documents(&dir.0, &db, None).unwrap();
+        assert_eq!(
+            (restored[0].id.as_str(), restored[0].module_id.as_str()),
+            (pdf.id.as_str(), "")
+        );
+        assert_eq!(std::fs::read(pdf_path).unwrap(), b"%PDF-1.7");
         assert_eq!(
             super::super::search_notes(&db, "original".into(), 10)
                 .unwrap()

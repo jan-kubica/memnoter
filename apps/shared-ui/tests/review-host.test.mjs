@@ -135,6 +135,12 @@ test('a same-scope reload advances past a deleted card and clears native control
     assert.equal(state.canShowNow, false);
     assert.equal(state.cardId, null);
     assert.deepEqual(state.counts, { new: 0, learning: 0, review: 0, laterToday: { new: 0, learning: 0, review: 0 } });
+    await page.evaluate(async () => {
+      window.__unindexed = [{ id: 'first0', name: 'Missing note' }];
+      await window.memnoterReview.load('first0');
+    });
+    await page.getByRole('heading', { name: 'No due cards in checked notes' }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'All caught up' }).count(), 0);
   } finally {
     await browser?.close();
     await server.close();

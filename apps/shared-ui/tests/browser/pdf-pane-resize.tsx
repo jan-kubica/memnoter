@@ -14,7 +14,9 @@ import { NoteWithPdfs } from "@/components/note-with-pdfs";
 import { queryClient } from "@/lib/query-client";
 import { FilesPanelButton } from "@/components/pdf-header-actions";
 import { updatePdfPane } from "@/lib/pdf-pane";
-import { pendingPdfQuote } from "@/lib/pending-pdf-quote";
+import { pdfQuoteStore } from "@/lib/pending-pdf-quote";
+
+const pendingPdfQuote = pdfQuoteStore("resize-module");
 function ActiveFind({ editor }: { editor: Editor | null }) {
   const { setActiveEditor } = useActiveEditor();
   useEffect(() => {

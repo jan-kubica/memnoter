@@ -6,6 +6,7 @@ import { useActiveEditor } from "./active-editor-context";
 import { getFocusedSectionRange, sectionFocusKey } from "./section-focus";
 import { getFoldedRanges, headingFoldKey } from "./heading-fold";
 import { toast } from "sonner";
+import { setModulePage } from "./store";
 
 type Target = { moduleId: string; quoteId: string; cancel: () => void };
 const pending = createStore<Target | null>(null);
@@ -22,9 +23,11 @@ function feedback(message: string) {
   toast(message, { duration: 6000 });
 }
 
-export function usePdfQuoteNavigation(moduleId: string): (quoteId: string) => void {
+export function usePdfQuoteNavigation(owner: string | null): (quoteId: string, sourceModuleId?: string) => void {
   const router = useRouter();
-  return useCallback((quoteId: string) => {
+  return useCallback((quoteId: string, sourceModuleId?: string) => {
+    const moduleId = sourceModuleId ?? owner;
+    if (!moduleId) return;
     if (active) clear(active);
     if (!quoteId) { feedback("This quote is no longer available in the note."); return; }
     const destination = router.buildLocation({ to: "/$moduleId", params: { moduleId } });
@@ -40,7 +43,11 @@ export function usePdfQuoteNavigation(moduleId: string): (quoteId: string) => vo
       if (sameNote || !isDestination(event.toLocation.pathname) ||
         !("pdfQuoteNavigation" in state) || state.pdfQuoteNavigation !== token) clear(target);
     });
-    if (sameNote) { pending.setState(() => target); return; }
+    const revealInNote = () => {
+      setModulePage(moduleId, "notes");
+      pending.setState(() => target);
+    };
+    if (sameNote) { revealInNote(); return; }
     void router.navigate({ to: "/$moduleId", params: { moduleId },
       state: previous => ({ ...previous, pdfQuoteNavigation: token }),
     }).then(() => {
@@ -50,14 +57,14 @@ export function usePdfQuoteNavigation(moduleId: string): (quoteId: string) => vo
         clear(target);
         feedback("Could not open the note. Try again.");
       } else if (isDestination(location.pathname) && "pdfQuoteNavigation" in location.state && location.state.pdfQuoteNavigation === token) {
-        pending.setState(() => target);
+        revealInNote();
       } else clear(target);
     }).catch(() => {
       if (active !== target) return;
       clear(target);
       feedback("Could not open the note. Try again.");
     });
-  }, [moduleId, router]);
+  }, [owner, router]);
 }
 
 export function PdfQuoteNavigation({ moduleId, onReveal }: { moduleId: string; onReveal?: () => void }) {

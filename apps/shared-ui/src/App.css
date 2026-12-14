@@ -1,3 +1,5 @@
+@source "../node_modules/@stll/folio-react/dist";
+@source not inline("group-has-data-[sidebar=menu-action]/menu-item:pr-8");
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
@@ -5,6 +7,14 @@
 @import "@fontsource-variable/dm-sans";
 
 @custom-variant dark (&:is(.dark *));
+
+/* Keep :has() on the sidebar item. Tailwind's nested :is(... *) form
+   invalidates unrelated editor subtrees when their content changes. */
+@layer utilities {
+    [data-sidebar="menu-item"]:has([data-sidebar="menu-action"]) :where([data-sidebar="menu-button"]) {
+        padding-right: calc(var(--spacing) * 8);
+    }
+}
 
 :root {
     --background: oklch(1 0 0);
@@ -155,6 +165,21 @@ body {
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     touch-action: manipulation;
     -webkit-text-size-adjust: 100%;
+}
+
+.app-header-path {
+    /* The inset ends at the wrapper's right edge, so the difference in widths
+       is its left offset, including every frame of the sidebar transition. */
+    --navigation-space: max(8px, calc(
+        100% - 100vw + env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)
+        + var(--app-toolbar-controls-width, 6.5rem) + var(--app-traffic-lights-width, 0px) + 12px
+    ));
+    padding-left: var(--navigation-space);
+}
+
+/* Let actions wrap below the path before they cover its two menus. */
+.app-header-path:has([data-slot="breadcrumb-separator"]) {
+    min-width: min(100%, calc(var(--navigation-space) + 9rem));
 }
 
 .app-scroll-container {
@@ -429,17 +454,13 @@ body {
 }
 
 .tiptap .note-code-block {
+    container: note-code / inline-size;
     display: grid;
     grid-template-columns: minmax(0, 1fr) fit-content(100%);
     margin: 1.25rem 0;
     border-radius: 0.75rem;
     background: var(--secondary);
     color: var(--secondary-foreground);
-    --code-keyword: #7b267b;
-    --code-literal: #226140;
-    --code-number: #8d3a17;
-    --code-name: #1f558b;
-    --code-comment: #53636f;
 }
 
 .tiptap .note-code-block pre {
@@ -462,9 +483,24 @@ body {
     font-size: 0.75rem;
 }
 
+/* In phone and split panes the picker can take most of every code line.
+   Keep the controls visible in their own row when the block itself is narrow. */
+@container note-code (width < 28rem) {
+    .note-code-toolbar {
+        grid-area: 1 / 1 / 2 / -1;
+        padding-top: 0.5rem;
+    }
+
+    .tiptap .note-code-block pre {
+        grid-area: 2 / 1 / 3 / -1;
+        padding: 0.25rem 1.1rem 1rem;
+    }
+}
+
 .note-code-language {
     position: relative;
-    display: inline-flex;
+    display: grid;
+    grid-template-columns: minmax(0, max-content) auto;
     align-items: center;
     gap: 0.25rem;
     min-width: 0;
@@ -483,7 +519,7 @@ body {
 
 .note-code-language::after {
     content: "";
-    flex: 0 0 0.3125rem;
+    width: 0.3125rem;
     height: 0.3125rem;
     border: solid currentColor;
     border-width: 0 1px 1px 0;
@@ -499,7 +535,11 @@ body {
     cursor: pointer;
 }
 
-.note-code-language:has(select:hover) {
+.note-code-language:has(select:disabled)::after {
+    visibility: hidden;
+}
+
+.note-code-language:has(select:enabled:hover) {
     background: var(--accent);
     color: var(--accent-foreground);
 }
@@ -520,11 +560,6 @@ body {
 
 .dark .tiptap .note-code-block {
     background: oklch(0.25 0 0);
-    --code-keyword: #e5a1e7;
-    --code-literal: #9ed4a9;
-    --code-number: #edb294;
-    --code-name: #9cc9f5;
-    --code-comment: #a6b3be;
 }
 
 .note-code-block :is(.hljs-keyword, .hljs-selector-tag, .hljs-meta) { color: var(--code-keyword); }
@@ -900,24 +935,8 @@ body {
     background: color-mix(in oklch, black 55%, transparent);
 }
 .image-crop-dialog {
-    width: min(44rem, 100%);
-    max-height: min(90vh, 52rem);
-    overflow: auto;
-    padding: 1.25rem;
-    border-radius: 0.75rem;
-    background: var(--background);
-    color: var(--foreground);
-    box-shadow: 0 12px 40px color-mix(in oklch, black 28%, transparent);
-}
-.image-crop-dialog h2 {
-    margin: 0;
-    font-size: 1.1rem;
-    font-weight: 600;
-}
-.image-crop-dialog > p {
-    margin: 0.35rem 0 1rem;
-    color: var(--muted-foreground);
-    font-size: 0.85rem;
+    max-width: min(44rem, calc(100vw - 2rem));
+    max-height: min(calc(100dvh - 2rem), 52rem);
 }
 .image-crop-preview {
     display: flex;
@@ -933,7 +952,7 @@ body {
 .image-crop-frame > img {
     display: block;
     max-width: 100%;
-    max-height: min(60vh, 32rem);
+    max-height: min(60dvh, 32rem);
     width: auto;
     height: auto;
     margin: 0;
@@ -954,6 +973,7 @@ body {
     position: absolute;
     box-sizing: border-box;
     border: 2px solid white;
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 45%);
     cursor: move;
     touch-action: none;
 }
@@ -977,17 +997,6 @@ body {
 .image-crop-handle-ne { top: -7px; right: -7px; cursor: nesw-resize; }
 .image-crop-handle-se { bottom: -7px; right: -7px; cursor: nwse-resize; }
 .image-crop-handle-sw { bottom: -7px; left: -7px; cursor: nesw-resize; }
-.image-crop-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    margin-top: 1rem;
-}
-.image-crop-error {
-    color: var(--destructive);
-    font-size: 0.85rem;
-}
-
 /* Inline math, styled to match the app's theme tokens (shadcn / Tailwind vars).
    Light/dark is handled by the CSS variables, so no media queries are needed. */
 
@@ -1001,7 +1010,8 @@ body {
         "SFMono-Regular", "Cascadia Code", "Liberation Mono", Menlo, monospace;
     font-size: 0.86em;
     padding: 0.18em 0.35em;
-    white-space: pre;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .tiptap .inline-math.is-editing::before,
@@ -1071,6 +1081,30 @@ body {
     padding: 0 0.25em;
 }
 
+/* Include both panes in the popup's measured bounds. On phones, keep
+   suggestions above the scrollable example instead of pushing it offscreen. */
+.note-latex-menu {
+    display: grid;
+    width: min(31rem, 100vw - 1rem);
+    grid-template-columns: minmax(0, 1fr) 15rem;
+    --panel-height: min(18rem, var(--suggestion-max-height, 18rem));
+}
+
+.note-latex-menu > div { max-height: var(--panel-height); }
+
+@media (width >= 32rem) {
+    .note-latex-menu-reversed { grid-template-columns: 15rem minmax(0, 1fr); }
+    .note-latex-menu-reversed > :first-child { grid-column: 2; grid-row: 1; }
+}
+
+@media (width < 32rem) {
+    .note-latex-menu {
+        width: min(20rem, 100vw - 1rem);
+        grid-template-columns: minmax(0, 1fr);
+        --panel-height: min(10rem, var(--suggestion-max-height, 20rem) / 2);
+    }
+}
+
 /* ---------- Floating live preview (while editing): popover look ---------- */
 .tiptap .inline-math-preview {
     position: relative;
@@ -1083,7 +1117,9 @@ body {
 
 .tiptap .inline-math-preview > span {
     position: absolute;
-    bottom: 1.4em;
+    visibility: hidden;
+    width: max-content;
+    top: 0;
     left: 0;
     z-index: var(--z-popup);
     padding: 0.35rem 0.65rem;
@@ -1099,7 +1135,15 @@ body {
     gap: 0.5rem;
 }
 
+/* Scroll only the formula so both conversion actions remain reachable. */
+.tiptap .inline-math-preview > span > :first-child {
+    min-width: 0;
+    overflow-x: auto;
+    pointer-events: auto;
+}
+
 .tiptap .inline-math-preview-actions {
+    flex: none;
     display: flex;
     gap: 0.125rem;
     padding-left: 0.375rem;
@@ -1272,10 +1316,25 @@ body {
 }
 
 .tiptap .math-block-cloze[aria-pressed="true"] {
-    color: var(--cloze);
+    color: var(--cloze-text);
 }
 
 /* ---------- Floating table of contents ---------- */
+/* Narrow notes need room for the Contents rail even when the Files pane
+   takes most of a wide window. Keep that space stable as headings change. */
+.note-with-pdfs > .app-scroll-container {
+    container: note-pane / inline-size;
+}
+
+@container note-pane (width < 840px) {
+    .note-with-pdfs .toc {
+        right: calc(1rem + var(--pdf-pane-width, 0px));
+    }
+    .toc .toc-rail, .toc .toc-dash { padding-left: 0; }
+    .toc .toc-dash > span { max-width: 1rem; }
+    .tiptap { padding-right: 1.75rem; }
+}
+
 .toc {
     position: fixed;
     z-index: var(--z-sticky);
@@ -1287,10 +1346,21 @@ body {
 .toc-rail {
     display: flex;
     flex-direction: column;
-    align-items: flex-end;
+    align-items: stretch;
     height: min(calc(var(--toc-rows, 1) * 8px), 60vh);
     max-height: 60vh;
     padding-left: 0.75rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    /* The rail is fixed outside the note's layout. */
+    .toc-rail { transition: height 120ms cubic-bezier(0.25, 0.46, 0.45, 0.94); }
+    .toc-dash > span { animation: toc-dash-enter 120ms cubic-bezier(0.25, 0.46, 0.45, 0.94); }
+}
+
+@keyframes toc-dash-enter {
+    from { opacity: 0.65; }
+    to { opacity: 1; }
 }
 
 /* All rows shrink together; no heading is lost to a rail scrollbar. */
@@ -1309,16 +1379,24 @@ body {
     height: 2px;
     max-height: 50%;
     border-radius: 1px;
-    background: var(--muted-foreground);
+    background: color-mix(in oklch, var(--muted-foreground) 75%, var(--background));
     pointer-events: none;
 }
 
+.toc-dash > span { width: var(--toc-dash-width); }
+/* Only the hovered group turns white; parents of the current section stay grey. */
 .toc-dash[data-related="true"] > span,
-.toc-dash[data-related="true"]::before { background: var(--rail-related); }
+.toc-dash[data-related="true"]::before { background: color-mix(in oklch, var(--foreground) 85%, transparent); }
 .toc-dash[data-active="true"] > span,
-.toc-dash[data-active="true"]::before { background: var(--link); }
+.toc-dash[data-active="true"]::before {
+    background: var(--primary);
+}
+.toc-dash[data-active="true"] > span {
+    width: max(18px, var(--toc-dash-width));
+    height: 2px;
+}
 .toc-dash:focus-visible { outline: none; }
-.toc-dash:focus-visible > span { background: var(--link); }
+.toc-dash:focus-visible > span { box-shadow: 0 0 0 1px var(--link); }
 
 .toc-dash[data-folded="true"]::before {
     content: "";
@@ -1330,40 +1408,44 @@ body {
 
 .toc-popup {
     position: absolute;
-    right: 100%;
     display: flex;
     flex-direction: column;
     width: max-content;
-    max-width: min(22rem, calc(100vw - 5rem));
+    min-width: min(8rem, var(--toc-panel-width, 100vw));
+    max-width: min(22rem, var(--toc-panel-width, 100vw));
     gap: 0.125rem;
     padding: 0.5rem;
-    overflow: auto;
+    overflow: hidden auto;
     overscroll-behavior: contain;
-    border-radius: 1rem;
-    background: var(--popover);
-    color: var(--popover-foreground);
-    box-shadow: 0 12px 32px color-mix(in oklch, black 30%, transparent);
 }
 
 .toc-row {
-    display: flex;
+    --toc-chevron-gutter: 1.25rem;
+    display: grid;
+    grid-template: "chevron title actions" auto / var(--toc-chevron-gutter) minmax(0, 1fr) auto;
     flex: none;
     align-items: center;
-    gap: 0.5rem;
     padding-right: 0.25rem;
     border-radius: 0.625rem;
 }
+/* The section heading never has a chevron, so it starts at the panel's edge. */
+.toc-row:not(.toc-child) { --toc-chevron-gutter: 0px; }
+.toc-row > .toc-item { grid-area: title; justify-content: start; }
+.toc-scope .toc-item { font-weight: 600; }
+/* The accent purple; text stays foreground so it reads in dark mode. */
 .toc-row[data-active="true"] {
-    background: color-mix(in oklch, var(--sidebar-primary) 12%, transparent);
+    background: color-mix(in oklch, var(--primary) 22%, transparent);
 }
-.toc-row[data-active="true"] .toc-item { color: var(--sidebar-primary); font-weight: 600; }
-.toc-row:is(:hover, :focus-within) { background: var(--accent); }
-.toc-row[data-active="true"]:is(:hover, :focus-within) {
-    background: color-mix(in oklch, var(--sidebar-primary) 17%, transparent);
+.toc-row[data-active="true"] .toc-item { color: var(--foreground); font-weight: 600; }
+/* --accent barely shows on the dark popup; a foreground tint reads in both modes. */
+.toc-row:is(:hover, :focus-within, [data-expanded="true"]) {
+    background: color-mix(in oklch, var(--foreground) 10%, transparent);
+}
+.toc-row[data-active="true"]:is(:hover, :focus-within, [data-expanded="true"]) {
+    background: color-mix(in oklch, var(--primary) 30%, transparent);
 }
 .toc-item {
     display: flex;
-    flex: 1;
     min-width: 0;
     min-height: 2rem;
     align-items: center;
@@ -1375,17 +1457,34 @@ body {
     text-align: left;
     cursor: pointer;
 }
-.toc-item:focus-visible, .toc-focus-action:focus-visible { outline: none; }
-.toc-item-title { min-width: 0; overflow-wrap: anywhere; }
+.toc-item:focus-visible, .toc-focus-action:focus-visible, .toc-fold-action:focus-visible,
+.toc-subsections-action:focus-visible { outline: none; }
+.toc-item-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .toc-item > svg { flex: none; width: 0.875rem; height: 0.875rem; }
 .toc-item .katex { font-size: 1em; }
+.toc-child { margin-inline-start: 0.625rem; }
+.toc-subsections-action {
+    grid-area: chevron;
+    display: grid;
+    place-items: center;
+    align-self: stretch;
+    border-radius: 0.375rem;
+    color: var(--muted-foreground);
+    cursor: pointer;
+}
+.toc-subsections-action:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--foreground); }
+.toc-subsections-action:focus-visible { background: var(--ghost-hover); }
+.toc-subsections-action svg { width: 0.75rem; height: 0.75rem; }
 .toc-row-actions {
+    --toc-action-fill: color-mix(in oklch, var(--foreground) 6%, transparent);
+    grid-area: actions;
     display: flex;
     flex: none;
+    margin-inline-start: 0.5rem;
     border-radius: 999px;
-    background: color-mix(in oklch, var(--foreground) 6%, transparent);
+    background: var(--toc-action-fill);
 }
-.toc-focus-action {
+:is(.toc-focus-action, .toc-fold-action) {
     display: grid;
     place-items: center;
     width: 1.625rem;
@@ -1394,30 +1493,40 @@ body {
     color: var(--muted-foreground);
     cursor: pointer;
 }
-.toc-focus-action:is(:hover, :focus-visible) { color: var(--foreground); background: var(--ghost-hover); }
-.toc-focus-action[aria-pressed="true"] { color: var(--sidebar-primary); }
-.toc-focus-action svg { width: 0.875rem; height: 0.875rem; }
+:is(.toc-focus-action, .toc-fold-action):is(:hover, :focus-visible) { color: var(--foreground); background: var(--ghost-hover); }
+.toc-focus-action[aria-pressed="true"] { color: var(--primary); }
+:is(.toc-focus-action, .toc-fold-action) svg { width: 0.875rem; height: 0.875rem; }
+.toc-fold-action[aria-expanded="false"] svg { transform: rotate(-90deg); }
 
 @media (hover: hover) and (pointer: fine) {
-    .toc-popup { min-width: 8rem; gap: 0; padding: 0.25rem; border-radius: 0.5rem; }
-    .toc-row { gap: 0.375rem; border-radius: 0.375rem; }
+    .toc-popup { gap: 0; padding: 0.25rem; }
+    .toc-row { border-radius: 0.375rem; }
     .toc-item {
+        gap: 0.375rem;
         min-height: 1.75rem;
         padding: 0.25rem 0.375rem;
         border-radius: 0.375rem;
         font-size: 0.875rem;
         line-height: 1.25rem;
     }
-    .toc-focus-action { width: 1.5rem; height: 1.5rem; }
-    .toc-row-actions { opacity: 0; pointer-events: none; }
-    .toc-row:is(:hover, :focus-within) .toc-row-actions,
-    .toc-row-actions:has([aria-pressed="true"]) { opacity: 1; pointer-events: auto; }
+    .toc-item > svg { width: 1rem; height: 1rem; }
+    :is(.toc-focus-action, .toc-fold-action) { width: 1.5rem; height: 1.5rem; }
+    .toc-row-actions { margin-inline-start: 0.375rem; background: transparent; }
+    /* On hover the row fill is enough; a second pill made the row two-tone. */
+    .toc-row:not(:hover, :focus-within) .toc-row-actions:has([aria-pressed="true"]) { background: var(--toc-action-fill); }
+    .toc-row-actions > button { opacity: 0; pointer-events: none; }
+    .toc-row:is(:hover, :focus-within) .toc-row-actions > button,
+    .toc-focus-action[aria-pressed="true"],
+    .toc-fold-action[aria-expanded="false"] { opacity: 1; pointer-events: auto; }
 }
-.toc-block { color: var(--muted-foreground); }
-.toc-block-icon { display: inline; width: 0.7rem; height: 0.7rem; margin-right: 0.35rem; vertical-align: -0.05em; }
+.toc-block { flex: none; margin-inline-start: 0.75rem; color: var(--muted-foreground); }
+.toc-block[data-nested="true"] { margin-inline-start: 1.375rem; }
+.toc-block:is(:hover, :focus-visible) { background: var(--accent); color: var(--accent-foreground); }
+.toc-block > svg { width: 0.7rem; height: 0.7rem; }
 
 @media (pointer: coarse) {
-    .toc-focus-action { width: 44px; height: 44px; }
+    :is(.toc-focus-action, .toc-fold-action) { width: 44px; height: 44px; }
+    .toc-row { --toc-chevron-gutter: 44px; }
     .toc-rail { height: min(calc(var(--toc-rows, 1) * 14px), 60vh); }
     .toc-dash { flex-basis: 14px; padding-left: 1rem; }
 }
@@ -1820,13 +1929,13 @@ body {
     content: "\2022";
 }
 
-.occlusion-dialog { margin: auto; width: min(960px, 95vw); max-height: 94vh; overflow: auto; padding: 24px; border: none; border-radius: 12px; background: var(--background); color: var(--foreground); box-shadow: 0 12px 40px color-mix(in oklch, black 28%, transparent); }
-.occlusion-dialog::backdrop { background: color-mix(in oklch, black 55%, transparent); }
-.occlusion-dialog h2 { margin: 0; font-size: 1.1rem; font-weight: 600; }
-.occlusion-dialog > p { margin: 0.35rem 0 0.75rem; color: var(--muted-foreground); font-size: 0.85rem; }
+.occlusion-dialog {
+    max-width: min(60rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+}
 .occlusion-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.75rem; }
-.occlusion-frame { position: relative; width: fit-content; max-width: 100%; margin: auto; line-height: 0; touch-action: none; user-select: none; }
-.occlusion-frame img { display: block; max-width: 100%; max-height: 60vh; pointer-events: none; }
+.occlusion-frame { position: relative; width: fit-content; max-width: 100%; margin: auto; line-height: 0; user-select: none; }
+.occlusion-frame img { display: block; max-width: 100%; max-height: 60dvh; pointer-events: none; }
 .occlusion-frame svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .occlusion-mask { fill: var(--color-sky-500); fill-opacity: 0.6; stroke: white; stroke-width: 1.5px; cursor: move; }
 .occlusion-mask.is-selected { fill: var(--color-amber-500); fill-opacity: 0.7; }
@@ -1835,6 +1944,7 @@ body {
 .occlusion-target { fill: var(--color-amber-500); stroke: white; stroke-width: 1.5px; }
 .occlusion-answer { fill: none; stroke: var(--color-amber-500); stroke-width: 3px; }
 .occlusion-other { fill: var(--muted); stroke: var(--muted-foreground); stroke-width: 1px; cursor: pointer; }
+.occlusion-other:focus-visible { outline: none; stroke: var(--ring); stroke-width: 3px; }
 .occlusion-other:hover { fill: color-mix(in oklch, var(--muted) 85%, var(--foreground)); }
 .occlusion-other.is-peeked { fill: transparent; stroke-dasharray: 4 3; }
 /* The card a mask belongs to, as a tab in its top-left corner in the mask's
@@ -1842,7 +1952,7 @@ body {
 .occlusion-number { position: absolute; margin: 3px; padding: 0 5px; border-radius: 4px; background: var(--color-sky-700); color: white; font-size: 11px; font-weight: 600; line-height: 16px; pointer-events: none; }
 .occlusion-number.is-selected { background: var(--color-amber-800); }
 /* The selected mask's box, with the crop dialog's handles. */
-.occlusion-selection { position: absolute; cursor: move; outline: 1.5px dashed white; outline-offset: 2px; }
+.occlusion-selection { position: absolute; cursor: move; outline: 1.5px dashed white; outline-offset: 2px; box-shadow: 0 0 0 4px rgb(0 0 0 / 45%); }
 
 .tiptap .heading-number {
   color: var(--muted-foreground);
@@ -1874,11 +1984,63 @@ body {
         color: var(--popover-foreground);
     }
 }
-.dark :is(.floating-surface, .note-image-menu-button, .toc-popup, .card-info-popup,
+.dark :is(.floating-surface, .note-image-menu-button, .card-info-popup,
           .image-crop-dialog, .occlusion-dialog, .inline-math-preview > span) {
     --muted: var(--accent);
     --ghost-hover: var(--accent);
     box-shadow: var(--floating-shadow);
+}
+/* Opt in per control so other native and vendor pickers keep their defaults. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+    select.form-menu-select,
+    select.form-menu-select::picker(select) {
+        appearance: base-select;
+    }
+
+    select.form-menu-select:focus-visible {
+        outline: 2px solid var(--ring);
+    }
+
+    select.form-menu-select::picker(select) {
+        box-sizing: border-box;
+        inline-size: max-content;
+        min-inline-size: min(8rem, calc(100vw - 1rem));
+        max-inline-size: calc(100vw - 1rem);
+        margin-block: calc(var(--spacing) * 1);
+        padding: var(--spacing);
+        border: 0;
+        border-radius: var(--radius-lg);
+        background: var(--popover);
+        color: var(--popover-foreground);
+        box-shadow: var(--floating-shadow, var(--shadow-md));
+        overflow: auto;
+    }
+
+    select.form-menu-select option {
+        gap: calc(var(--spacing) * 1.5);
+        min-block-size: auto;
+        padding: var(--spacing) calc(var(--spacing) * 1.5);
+        border-radius: var(--radius-md);
+        background: transparent;
+        color: var(--popover-foreground);
+        font-size: var(--text-sm);
+        line-height: var(--text-sm--line-height);
+        white-space: nowrap;
+    }
+
+    select.form-menu-select option:is(:checked, :enabled:hover, :focus-visible) {
+        background: var(--accent);
+        color: var(--accent-foreground);
+    }
+
+    select.form-menu-select option:focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: -2px;
+    }
+
+    select.form-menu-select option:disabled {
+        opacity: 0.5;
+    }
 }
 /* Semantic note colours stay softer than amber find matches. Selection's
    opaque indigo decoration takes precedence; clozes retain their underline. */
@@ -1948,8 +2110,8 @@ body {
   margin-block: 0.25em;
 }
 /* Paint cell selection behind its contents so the tint never washes out ink. */
-.tiptap .selectedCell { isolation: isolate; }
-.tiptap .selectedCell::after {
+.tiptap .selectedCell, .word-editor .layout-table-cell-selected { isolation: isolate; }
+.tiptap .selectedCell::after, .word-editor .layout-table-cell-selected::after {
   z-index: var(--z-behind);
   content: "";
   position: absolute;
@@ -1967,6 +2129,13 @@ body {
 .tiptap .inline-math-widget.is-selected * {
     color: var(--foreground) !important;
 }
+/* Reading-mode separators already draw an arrow over their hidden colons. */
+@media (forced-colors: none) {
+    .tiptap .card-block:not(.card-block-active) .card-sep.text-range-selected {
+        color: transparent !important;
+    }
+}
+
 .tiptap .text-range-selected :is(mark, code, .inline-math-widget) {
     background-color: transparent;
 }
@@ -2050,6 +2219,7 @@ body {
   border-radius: 4px;
   cursor: pointer;
 }
+body:has(> [data-resizing-table]) [data-table-controls] .table-edge { visibility: hidden; }
 .table-edge-column { width: 18px; }
 .table-edge-row { height: 18px; }
 .table-caret-toolbar {
@@ -2059,7 +2229,7 @@ body {
   flex-wrap: wrap;
   max-width: calc(100vw - 16px);
   gap: 2px;
-  padding: 4px;
+  padding: 2px 4px;
   border-radius: 8px;
 }
 .table-selection-toolbar {
@@ -2099,11 +2269,7 @@ body {
   stroke: var(--control-accent);
 }
 
-/* Keep the previous revision visible while its replacement downloads. */
 .note-image-block[data-loading] { position: relative; min-height: 96px; }
-.note-image-block[data-loading] .note-image-host { opacity: 0.45; }
-.note-image-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; pointer-events: none; font-size: 14px; color: var(--foreground); }
-.note-image-loading > span { padding: 4px 8px; border-radius: 6px; background: var(--background); }
 /* Overlaid, so marking a drawing unsaved never shifts the text around it. */
 .note-image-unsaved { position: absolute; top: 8px; left: 8px; z-index: 1; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; pointer-events: none; color: var(--primary-foreground); background: var(--primary); box-shadow: var(--floating-shadow); }
 /* Pages have explicit dimensions; isolate their text layers during sidebar
@@ -2206,7 +2372,7 @@ body {
     .pdf-viewer[data-pdf-ios]:not([data-pdf-ipad]) .pdf-reader-tools input[aria-label="Page number"], #pdf-toolbar[data-pdf-ios]:not([data-pdf-ipad]) input[aria-label="Page number"] {
         min-width: 44px;
         min-height: 44px;
-        padding: 0 4px 0 10px;
+        padding: 0 4px;
         border-radius: 999px;
         font-size: 16px;
         font-weight: 600;
@@ -2226,7 +2392,7 @@ body {
        round button, not a full-size target that dominates the menu. */
     .pdf-viewer .pdf-floating-menu {
         padding: 4px;
-        border-radius: 999px;
+        border-radius: 24px;
     }
     .pdf-viewer .pdf-floating-menu:has(> div + div) { border-radius: 22px; }
     .pdf-viewer .pdf-floating-menu > div:first-child button:not(.pdf-page button) {
@@ -2238,7 +2404,7 @@ body {
         gap: 6px;
     }
     .pdf-viewer .pdf-floating-menu > div:first-child button:not(.pdf-page button) svg { width: 17px; height: 17px; }
-    .pdf-viewer .pdf-floating-menu > div:first-child button[aria-label="Highlight colour"]:not(.pdf-page button) { padding-inline: 8px; min-width: 0; gap: 4px; }
+    .pdf-viewer .pdf-floating-menu > div:first-child button[aria-label="Highlight colour"]:not(.pdf-page button) { padding-inline: 8px; min-width: 45px; gap: 4px; }
     .pdf-viewer .pdf-floating-menu button[aria-label="Highlight colour"] > span { width: 12px; height: 12px; flex: none; box-shadow: 0 0 0 1.5px color-mix(in oklch, var(--foreground) 35%, transparent); }
     /* Colour swatches: 36px round targets around the drawn dot. */
     .pdf-viewer [aria-label="Highlight colours"] { gap: 2px; padding: 2px 0; }
@@ -2332,6 +2498,8 @@ body {
 .mention-chip { display: inline; }
 /* The button is an atomic inline, so the underline must be set on it. */
 .mention-chip button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   cursor: pointer;
   font: inherit;
   text-align: inherit;
@@ -2340,7 +2508,12 @@ body {
   text-decoration-color: color-mix(in srgb, var(--link) 45%, transparent);
   text-underline-offset: 0.18em;
 }
-.mention-chip button:hover { text-decoration-color: var(--link); }
+.mention-chip button:enabled:hover { text-decoration-color: var(--link); }
+.mention-chip button:disabled {
+  color: var(--muted-foreground);
+  text-decoration: none;
+  cursor: default;
+}
 
 /* The worksheet and its reference each keep their own scroll position. */
 .app-scroll-container:has(.worksheet-beside[data-split]):not(.worksheet-beside-main, .worksheet-beside-content *) {
@@ -2359,6 +2532,10 @@ body {
   min-width: 0;
   grid-template-columns: minmax(0, 1fr) 12px var(--beside-share);
   grid-template-rows: minmax(0, 1fr);
+}
+
+.worksheet-beside[data-desktop-pane][data-split] {
+  display: flex;
 }
 
 .worksheet-beside-main {
@@ -2445,10 +2622,79 @@ body {
 }
 
 .tiptap.table-resize-cursor, .tiptap.table-resize-cursor * { cursor: col-resize !important; }
+.tiptap.table-row-resize-cursor, .tiptap.table-row-resize-cursor * { cursor: row-resize !important; }
 .table-column-resize-handle {
   position: fixed;
   width: 2px;
   background: var(--primary);
   pointer-events: none;
   z-index: var(--z-drag);
+}
+
+.navigation-swipe-preview {
+    --swipe-progress: 0;
+    --swipe-side: 1;
+    position: fixed;
+    top: 50%;
+    left: 12px;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: 0 2px 12px rgb(0 0 0 / 25%);
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(calc(var(--swipe-side) * -24px), -50%);
+    transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+
+.navigation-swipe-preview[data-direction="forward"] {
+    --swipe-side: -1;
+    left: auto;
+    right: 12px;
+}
+
+.navigation-swipe-preview[data-tracking] {
+    opacity: calc(0.5 + var(--swipe-progress) * 0.5);
+    transform: translate(calc(var(--swipe-side) * (var(--swipe-progress) - 1) * 24px), -50%);
+    transition: none;
+}
+
+.navigation-swipe-preview[data-ready] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .navigation-swipe-preview,
+    .navigation-swipe-preview[data-tracking] {
+        transform: translateY(-50%);
+        transition: none;
+    }
+
+    .navigation-swipe-preview[data-tracking] {
+        opacity: 1;
+    }
+}
+
+.pdf-off-page-ink { stroke: currentColor; }
+.dark .pdf-off-page-ink { stroke: color-mix(in oklch, currentColor 65%, white); }
+
+:root {
+    --code-keyword: #7b267b;
+    --code-literal: #226140;
+    --code-number: #8d3a17;
+    --code-name: #1f558b;
+    --code-comment: #53636f;
+}
+.dark {
+    --code-keyword: #e5a1e7;
+    --code-literal: #9ed4a9;
+    --code-number: #edb294;
+    --code-name: #9cc9f5;
+    --code-comment: #a6b3be;
 }

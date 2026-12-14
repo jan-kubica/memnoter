@@ -1,8 +1,8 @@
-import { groupCardActions } from "./insert-menu";
+import { groupCardActions, insertItemHint } from "./insert-menu";
 import { ToolButton } from "./ui/tool-button";
 import { surfaceClass } from "./ui/surface";
 import { action, formatKeys } from "@/lib/shortcuts";
-import { isImageNode } from "../lib/cards.ts";
+import { selectionContainsImage } from "../lib/editor-input.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { posToDOMRect, type Command } from "@tiptap/core";
@@ -28,7 +28,8 @@ import {
   Underline,
 } from "lucide-react";
 import { HIGHLIGHT_COLORS, highlightColor } from "@/lib/highlight";
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { Kbd } from "@/components/ui/kbd";
 import { Button } from "@/components/ui/button";
 import { isLinkEditorOpen, TEXT_BUBBLE_MENU_KEY } from "@/lib/link-editor";
 
@@ -37,9 +38,9 @@ import { isLinkEditorOpen, TEXT_BUBBLE_MENU_KEY } from "@/lib/link-editor";
 const RAW_TEXT_NODES = new Set(["codeBlock", "mathBlock", "inlineMath"]);
 
 const BLOCK_TYPES = [
-  { label: "Text", type: "paragraph", attrs: {} },
+  { label: "Text", type: "paragraph", attrs: {}, shortcut: "block.text" },
   ...[1, 2, 3, 4, 5, 6].map(level => ({
-    label: `Heading ${level}`, type: "heading", attrs: { level },
+    label: `Heading ${level}`, type: "heading", attrs: { level }, shortcut: `heading.${level}`,
   })),
 ];
 
@@ -83,10 +84,11 @@ const IDLE_STATE = {
   canMathBlock: false, canMakeCard: false, canJoinClozes: false, canMakeClozeNote: false, inCloze: false, inMathBlock: false,
 };
 
-export function TextBubbleMenu({ editor, flashcards = true, compact = false }: {
+export function TextBubbleMenu({ editor, flashcards = true, compact = false, notesShortcuts = false }: {
   editor: Editor | null;
   flashcards?: boolean;
   compact?: boolean;
+  notesShortcuts?: boolean;
 }) {
   const pickerOpen = useRef(false);
   const menu = useRef<HTMLDivElement>(null);
@@ -95,16 +97,19 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false }: {
     if (!editor) return;
     const dom = editor.view.dom;
     const focusToolbar = (event: KeyboardEvent) => {
-      const trigger = compact ? menu.current?.querySelector<HTMLButtonElement>("button:not(:disabled)") : blockTypeTrigger.current;
-      // Tab is reserved for indentation inside the editor.
-      if (event.altKey && event.key === "F10" && trigger?.checkVisibility({ visibilityProperty: true })) {
+      if (!event.altKey || event.key !== "F10") return;
+      // Cells and formulas have their own toolbar without a block picker.
+      const trigger = blockTypeTrigger.current ?? Array.from(menu.current?.querySelectorAll<HTMLButtonElement>(
+        'button:not(:disabled, [aria-disabled="true"])',
+      ) ?? []).find(button => button.checkVisibility({ visibilityProperty: true }));
+      if (trigger?.checkVisibility({ visibilityProperty: true })) {
         event.preventDefault();
         trigger.focus({ preventScroll: true });
       }
     };
     dom.addEventListener("keydown", focusToolbar);
     return () => dom.removeEventListener("keydown", focusToolbar);
-  }, [editor, compact]);
+  }, [editor]);
   const [menuContainer] = useState(() => document.createElement("div"));
   useEffect(() => {
     // TipTap uses the menu parent's containment to decide whether focus left it.
@@ -227,7 +232,7 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false }: {
 
   return (
     <>
-    {!compact && <TableControls editor={editor} />}
+    {!compact && <TableControls editor={editor} notesShortcuts={notesShortcuts} />}
     <BubbleMenu
       editor={editor}
       ref={menu}
@@ -280,12 +285,7 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false }: {
         if (!(selection instanceof TextSelection) || selection.empty) return false;
         if (!state.doc.textBetween(from, to).trim()) return false;
 
-        let containsImage = false;
-        state.doc.nodesBetween(from, to, (node) => {
-          if (isImageNode(node)) containsImage = true;
-          return !containsImage;
-        });
-        if (containsImage) return false;
+        if (selectionContainsImage(selection)) return false;
         const { $from, $to } = selection;
         // A selection in one formula offers only to make it a cloze.
         if ($from.sameParent($to) && $from.parent.type.name === "mathBlock") return flashcards;
@@ -296,7 +296,7 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false }: {
         }
         return true;
       }}
-      className={`${surfaceClass} z-40 flex max-w-[calc(100vw-1rem)] flex-wrap items-center gap-x-2 gap-y-0.5 p-1 ${active.inTable ? "table-selection-toolbar" : ""}`}
+      className={`${surfaceClass} z-40 flex max-w-[calc(100vw-1rem)] flex-wrap items-center gap-x-2 gap-y-0.5 px-1 ${notesShortcuts ? "py-0.5" : "py-1"} ${active.inTable ? "table-selection-toolbar" : ""}`}
       // Keep the editor selection while clicking menu buttons.
       onMouseDown={(event) => event.preventDefault()}
       onContextMenu={event => {
@@ -314,7 +314,7 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false }: {
       }}
     >
       <div className={active.inTable ? "table-selection-groups" : "contents"}>
-      {active.cells ? <TableBubbleActions editor={editor} embedded /> : active.inMathBlock ? clozeButton : <>
+      {active.cells ? <TableBubbleActions editor={editor} embedded notesShortcuts={notesShortcuts} /> : active.inMathBlock ? clozeButton : <>
       {!compact && <>
       <div className="flex items-center gap-0.5">
       <DropdownMenu onOpenChange={open => { pickerOpen.current = open; }}>
@@ -334,6 +334,7 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false }: {
                   if (choice.label !== active.blockType) editor.commands.command(setSelectedBlockType(choice.type, choice.attrs));
                 }}>
                 {choice.label}
+                {notesShortcuts && <Kbd className="ml-auto">{formatKeys(action(choice.shortcut).keys)}</Kbd>}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
@@ -425,11 +426,14 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false }: {
             </DropdownMenuTrigger>
             <DropdownMenuContent className="min-w-40" onMouseDown={event => event.preventDefault()}
               finalFocus={() => { editor.commands.focus(); return false; }}>
-              {HIGHLIGHT_COLORS.map(color => <DropdownMenuItem key={color}
-                onClick={() => editor.chain().focus().setHighlight({ color }).run()}>
-                <span className="note-highlight size-4 rounded-sm" data-color={color} />
-                {color[0].toUpperCase() + color.slice(1)}{active.highlight && active.highlightColor === color ? " ✓" : ""}
-              </DropdownMenuItem>)}
+              <DropdownMenuRadioGroup value={active.highlight ? active.highlightColor ?? "" : ""}>
+                {HIGHLIGHT_COLORS.map(color => <DropdownMenuRadioItem key={color} value={color} closeOnClick
+                  onClick={() => editor.chain().focus().setHighlight({ color }).run()}>
+                  <span className="note-highlight size-4 rounded-sm" data-color={color} />
+                  {color[0].toUpperCase() + color.slice(1)}
+                </DropdownMenuRadioItem>)}
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => editor.chain().focus().unsetHighlight().run()}>Remove highlight</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>}
@@ -444,13 +448,13 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false }: {
         </MarkButton>}
       </div>
       {flashcards && <span aria-hidden="true" className="h-4 w-px bg-border" />}
-      {flashcards && <div role="group" aria-label="Flashcards" className="flex items-center gap-0.5">
+      {flashcards && <div role="group" aria-label="Flashcards" className="flex min-w-0 flex-wrap items-center gap-0.5">
         {clozeButton}
-        {groupCardActions.filter(item => active.groupActions.includes(item.title)).map(item => <button key={item.title} type="button" className="rounded-md px-2 py-1 text-xs hover:bg-accent" title={item.hint} onClick={() => item.run(editor, editor.state.selection, { insertImages: () => {} })}>{item.title}</button>)}
+        {groupCardActions.filter(item => active.groupActions.includes(item.title)).map(item => <button key={item.title} type="button" className="max-w-full truncate rounded-md px-2 py-1 text-xs hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground" title={notesShortcuts ? `${item.hint} (${insertItemHint(item, true)})` : item.hint} onClick={() => item.run(editor, editor.state.selection, { insertImages: () => {} })}>{item.title}</button>)}
         {!compact && active.canJoinClozes && (
           <MarkButton
             label="Join clozes"
-            hint="Hide selected answers together on one card"
+            hint={notesShortcuts ? formatKeys(action("card.joinClozes").keys) : "Hide selected answers together on one card"}
             pressed={false}
             onToggle={() => editor.chain().focus().joinClozes().run()}
           >
@@ -460,7 +464,7 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false }: {
         {!compact && active.canMakeClozeNote && (
           <MarkButton
             label="Make one note"
-            hint="Show these blocks together on each of their cloze cards"
+            hint={notesShortcuts ? formatKeys(action("card.makeNote").keys) : "Show these blocks together on each of their cloze cards"}
             pressed={false}
             onToggle={() => editor.chain().focus().makeClozeNote().run()}
           >
@@ -468,7 +472,7 @@ export function TextBubbleMenu({ editor, flashcards = true, compact = false }: {
           </MarkButton>
         )}
       </div>}
-      {!compact && active.inTable && <TableBubbleActions editor={editor} embedded />}
+      {!compact && active.inTable && <TableBubbleActions editor={editor} embedded notesShortcuts={notesShortcuts} />}
       </>}
       </div>
     </BubbleMenu>

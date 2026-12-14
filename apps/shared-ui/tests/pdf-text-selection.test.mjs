@@ -88,6 +88,14 @@ test('native PDF text selections quote only on demand, with per-page sources and
     await action.waitFor({ state: 'detached' });
     assert.equal((await draft()).kind, 'image');
     await clear();
+    await page.evaluate(async () => {
+      const { pdfQuoteStore } = await import('/src/lib/pending-pdf-quote.ts');
+      pdfQuoteStore('other').setState(() => ({ id: 'elsewhere', moduleId: 'other', kind: 'text', status: 'draft', parts: [] }));
+    });
+    await select(); await action.click();
+    assert.equal((await draft()).kind, 'text');
+    assert.equal(await page.evaluate(async () => (await import('/src/lib/pending-pdf-quote.ts')).pdfQuoteStore('other').state.id), 'elsewhere');
+    await clear();
     await select();
     await page.getByRole('button', { name: 'Replace document', exact: true }).click();
     await action.waitFor({ state: 'detached' }); assert.equal(await draft(), null);
@@ -103,7 +111,7 @@ test('PDF text menu stays in view on a zoomed PDF panned to the right', async ()
     browser = await chromium.launch();
     const page = await browser.newPage({ viewport: { width: 300, height: 800 } });
     await page.addInitScript(`(${installTestBridge.toString()})({ tauri: { invoke: async command => {
-      if (command === 'list_documents') return [{ id: 'pan', moduleId: 'note', name: 'Reading.pdf', size: 1000, pageCount: 3, available: true }];
+      if (command === 'list_documents') return [{ kind: 'pdf', id: 'pan', moduleId: 'note', name: 'Reading.pdf', size: 1000, pageCount: 3, available: true }];
       if (command === 'document_path') return '/reading.pdf';
       if (command === 'load_annotations') return { state: null, revision: 0, generation: 'pan-test' };
       return [];
@@ -147,7 +155,7 @@ test('PDF text menu stays anchored during selection and scrolling', async () => 
     browser = await chromium.launch();
     const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
     await page.addInitScript(`(${installTestBridge.toString()})({ tauri: { invoke: async command => {
-      if (command === 'list_documents') return [{ id: 'drag', moduleId: 'note', name: 'Reading.pdf', size: 1000, pageCount: 3, available: true }];
+      if (command === 'list_documents') return [{ kind: 'pdf', id: 'drag', moduleId: 'note', name: 'Reading.pdf', size: 1000, pageCount: 3, available: true }];
       if (command === 'document_path') return '/reading.pdf';
       if (command === 'load_annotations') return { state: null, revision: 0, generation: 'reading-test' };
       return [];

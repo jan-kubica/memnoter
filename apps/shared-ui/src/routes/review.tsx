@@ -1,12 +1,14 @@
+import { MiddleTruncate } from "@/components/middle-truncate";
 import { Kbd } from "@/components/ui/kbd";
 import { useEffect, useRef } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { CheckCircle2, Clock } from "lucide-react";
+import { ReviewStatus, UnindexedNotes } from "@/components/review-status";
 import { Button } from "@/components/ui/button";
 import { CardFace } from "@/components/card-face";
 import { ReviewControls } from "@/components/review-controls";
 import { flushCardSyncs } from "@/lib/card-sync";
-import { formatInterval, GRADES } from "@/lib/fsrs";
+import { GRADES } from "@/lib/fsrs";
+import { setModulePage } from "@/lib/store";
 import { requestCardReveal } from "@/lib/card-reveal";
 import { useNativeHistory } from "@/lib/native-history";
 import { reviewActionsStore } from "@/lib/review-actions";
@@ -31,7 +33,7 @@ function isTypingInField() {
 function Review() {
   const { module: moduleId } = Route.useSearch();
   const router = useRouter();
-  const { session, queue, card, now, revealed, reviewed, error, unindexed, preview,
+  const { session, queue, card, cardReady, skipped, loading, busy, now, revealed, reviewed, error, unindexed, preview,
     nextDueAt, canShowNow, counts, currentKind, canUndo, canRedo } = useReviewSession(moduleId);
   const { reveal, rate, undo, redo, showNow } = session;
   const source = card ? [...(moduleId ? [] : [card.moduleName || "Untitled module"]), ...card.section] : [];
@@ -48,6 +50,7 @@ function Review() {
       redo: () => void redo(),
       edit: card
         ? () => {
+            setModulePage(card.moduleId, "notes");
             requestCardReveal({ moduleId: card.moduleId, cardId: card.id });
             void router.navigate({ to: "/$moduleId", params: { moduleId: card.moduleId } });
           }
@@ -65,7 +68,7 @@ function Review() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
       const target = event.target as HTMLElement | null;
       // Typing in the command palette or another field is not reviewing.
       if (target?.closest("input, textarea, [contenteditable='true'], [role='dialog']")) return;
@@ -92,53 +95,36 @@ function Review() {
     <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col gap-5 pb-2 pt-2 sm:pt-8">
       <div className="flex flex-col gap-5">
         {unindexed.length > 0 && (
-          <section className="rounded-lg bg-muted/50 p-4 text-sm" aria-label="Notes awaiting card indexing">
-            <p>Review is incomplete: {unindexed.length} {unindexed.length === 1 ? "note" : "notes"} could not be checked for cards. Open each note below to include its cards, then return to review.</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {unindexed.map((note) => (
-                <Button key={note.id} variant="outline" onClick={() => void router.navigate({ to: "/$moduleId", params: { moduleId: note.id } })}>
-                  Open {note.name || "Untitled note"}
-                </Button>
-              ))}
-            </div>
-          </section>
+          <UnindexedNotes notes={unindexed} onOpen={moduleId => {
+            setModulePage(moduleId, "notes");
+            void router.navigate({ to: "/$moduleId", params: { moduleId } });
+          }} />
         )}
         {error && (
           <div className="grid justify-items-center gap-2 text-center">
-            <p role="alert" className="text-sm text-destructive">{error}</p>
+            <p role="alert" className="min-w-0 text-sm text-destructive [overflow-wrap:anywhere]">{error}</p>
             {queue === null && <Button variant="secondary" onClick={session.refresh}>Retry</Button>}
           </div>
         )}
-        {queue === null && !error && (
-          <p className="text-center text-muted-foreground">Loading cards…</p>
+        {!card && (loading || queue === null) && !error && (
+          <p role="status" className="text-center text-muted-foreground">Loading cards…</p>
         )}
-        {queue !== null && !card && nextDueAt !== null && (
-          <div className="grid justify-items-center gap-3 text-center">
-            <Clock className="size-10 text-muted-foreground" />
-            <h1 className="text-2xl font-semibold">Next card in {formatInterval(nextDueAt - now)}</h1>
-            <p className="text-muted-foreground">It shows here once it is due.</p>
+        {queue !== null && !card && !loading && (nextDueAt !== null || (!error && skipped === 0)) && (
+          <ReviewStatus nextDueAt={nextDueAt} now={now} reviewed={reviewed} incomplete={unindexed.length > 0}>
             <Button variant="secondary" className="mt-2" disabled={!canShowNow} onClick={() => showNow()}>
               Show now
               <Kbd>Space</Kbd>
             </Button>
-          </div>
+          </ReviewStatus>
         )}
-        {queue !== null && !card && nextDueAt === null && (
-          <div className="grid justify-items-center gap-3 text-center">
-            <CheckCircle2 className="size-10 text-emerald-800 dark:text-emerald-400" />
-            <h1 className="text-2xl font-semibold">{unindexed.length ? "No due cards in checked notes" : "All caught up"}</h1>
-            <p className="text-muted-foreground">
-              {reviewed > 0
-                ? `You reviewed ${reviewed} ${reviewed === 1 ? "card" : "cards"}.`
-                : "No cards are due right now."}
-            </p>
-          </div>
+        {!card && skipped > 0 && (
+          <Button variant="secondary" onClick={session.retrySkipped}>Retry skipped cards ({skipped})</Button>
         )}
         {card && (
           <section className="min-w-0 py-7 sm:py-8" aria-label="Review card">
             {/* Where the card is written. */}
             {source.length > 0 && (
-              <p className="mb-8 truncate text-xs text-muted-foreground">{source.join(" / ")}</p>
+              <p className="mb-8 text-xs text-muted-foreground"><MiddleTruncate text={source.join(" / ")} /></p>
             )}
             <CardFace
               // A card graded and shown again starts with its clozes hidden.
@@ -146,14 +132,16 @@ function Review() {
               kind={card.kind}
               front={card.front}
               back={card.back}
+              onImageReady={ready => session.setImageReady(card, ready)}
               revealed={revealed} revealedSteps={session.getSnapshot().revealedSteps}
             />
           </section>
         )}
       </div>
 
-      {card && (
-        <ReviewControls revealed={revealed} preview={preview} now={now} onReveal={reveal} onRate={rating => void rate(rating)} />
+      {card && !cardReady && <Button variant="secondary" disabled={loading || busy} onClick={session.skipImage}>Skip this card</Button>}
+      {card && cardReady && (
+        <ReviewControls gradingDisabled={busy || loading} revealed={revealed} preview={preview} now={now} onReveal={reveal} onRate={rating => void rate(rating)} />
       )}
     </div>
   );

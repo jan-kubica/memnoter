@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { AlignLeft, AlignCenter, AlignRight, Columns3, Rows3, Minus, BetweenHorizontalStart, BetweenHorizontalEnd, BetweenVerticalStart, BetweenVerticalEnd, Merge, Split, Trash2 } from "lucide-react";
-import { yUndoPluginKey } from "@tiptap/y-tiptap";
+import { alignTable, fullWidthTable, selectedTable } from "@/lib/table-alignment";
 import { Button } from "@/components/ui/button";
+import { action, formatKeys } from "@/lib/shortcuts";
 import { IconTooltip } from "@/components/icon-tooltip";
 
 // Each "between" icon draws two blocks; the filled one is where the new row
 // or column goes (first: above/left, last: below/right).
-const actions = [
+export const tableActions = [
   ["Merge cells", "mergeCells", <Merge />],
   ["Split cell", "splitCell", <Split />],
   ["Add row above", "addRowBefore", <BetweenHorizontalStart className="table-add-icon" data-new="first" />],
@@ -19,7 +20,11 @@ const actions = [
   ["Delete table", "deleteTable", <Trash2 />],
 ] as const;
 
-export function TableBubbleActions({ editor, embedded = false }: { editor: Editor; embedded?: boolean }) {
+export const tableAlignments = [["left", "Align left", AlignLeft], ["center", "Align center", AlignCenter], ["right", "Align right", AlignRight]] as const;
+
+export function TableBubbleActions({ editor, embedded = false, notesShortcuts = false }: {
+  editor: Editor; embedded?: boolean; notesShortcuts?: boolean;
+}) {
   const alignment = useEditorState({ editor, selector: ({ editor }) => editor.getAttributes("table").alignment ?? "left" });
   const [fullWidth, setFullWidth] = useState(true);
   useEffect(() => {
@@ -28,20 +33,13 @@ export function TableBubbleActions({ editor, embedded = false }: { editor: Edito
     let frame = 0;
     const measure = () => {
       frame = 0;
-      setFullWidth(!table || table.getBoundingClientRect().width >= (container?.clientWidth ?? 0) - 1);
+      setFullWidth(fullWidthTable(table));
     };
     const observer = new ResizeObserver(() => {
       if (!frame) frame = requestAnimationFrame(measure);
     });
     const trackTable = () => {
-      const { $from } = editor.state.selection;
-      let selected: HTMLTableElement | null = null;
-      for (let depth = $from.depth; depth > 0; depth--) {
-        if ($from.node(depth).type.name !== "table") continue;
-        const dom = editor.view.nodeDOM($from.before(depth));
-        if (dom instanceof HTMLElement) selected = dom.querySelector("table");
-        break;
-      }
+      const selected = selectedTable(editor);
       const parent = selected?.parentElement ?? null;
       if (selected === table && parent === container) return;
       observer.disconnect();
@@ -60,34 +58,49 @@ export function TableBubbleActions({ editor, embedded = false }: { editor: Edito
       cancelAnimationFrame(frame);
     };
   }, [editor]);
-  const align = (value: string) => {
-    const history = yUndoPluginKey.getState(editor.state)?.undoManager;
-    history?.stopCapturing();
-    editor.chain().focus().updateAttributes("table", { alignment: value === "left" ? null : value }).run();
-    history?.stopCapturing();
-  };
   const enabled = useEditorState({ editor, selector: ({ editor }) =>
-    actions.map(([, command]) => editor.can()[command]()),
+    tableActions.map(([, command]) => editor.can()[command]()),
   });
+  return <TableActionButtons embedded={embedded} notesShortcuts={notesShortcuts}
+    alignment={alignment} fullWidth={fullWidth} align={value => alignTable(editor, value)}
+    enabled={command => enabled[tableActions.findIndex(action => action[1] === command)]}
+    run={command => editor.chain().focus()[command]().run()} />;
+}
+
+export type TableAction = typeof tableActions[number][1];
+
+export function TableActionButtons({ enabled, run, align, alignment, fullWidth, embedded = false, notesShortcuts = false, children }: {
+  enabled: (command: TableAction) => boolean;
+  run: (command: TableAction) => void;
+  align: (value: typeof tableAlignments[number][0]) => void;
+  alignment: string;
+  fullWidth: boolean;
+  embedded?: boolean;
+  notesShortcuts?: boolean;
+  children?: ReactNode;
+}) {
   // Clip the first divider on each wrapped row; each group keeps its divider attached.
   return <div className={embedded ? "contents" : "min-w-0 max-w-full overflow-hidden py-1 -my-1"}><div className={embedded ? "table-action-groups contents" : "flex flex-wrap items-center gap-0.5 -ml-[11px]"}>
     <div role="group" aria-label="Table alignment" className="flex items-center gap-0.5">
       <span aria-hidden="true" className="h-4 w-px bg-border mx-1" />
-      {([["left", "Align left", AlignLeft], ["center", "Align center", AlignCenter], ["right", "Align right", AlignRight]] as const).map(([value, label, Icon]) => <IconTooltip key={value} label={label}>
-        <Button size="icon-sm" variant="ghost" aria-label={label} aria-pressed={alignment === value} disabled={fullWidth} className={alignment === value ? "bg-accent text-accent-foreground" : ""} onClick={() => align(value)}><Icon /></Button>
+      {tableAlignments.map(([value, label, Icon]) => <IconTooltip key={value} label={label} hint={notesShortcuts ? formatKeys(action(`table.align.${value}`).keys) : undefined}>
+        <Button size="icon-sm" variant={alignment === value ? "pressed" : "ghost"} aria-label={label} aria-pressed={alignment === value} disabled={fullWidth} className="focus-visible:ring-0 focus-visible:inset-ring-2 focus-visible:inset-ring-ring" onClick={() => align(value)}><Icon /></Button>
       </IconTooltip>)}
     </div>
-    {[actions.slice(0, 2), actions.slice(2, 6), actions.slice(6)].map((group, groupIndex) => {
-      const visible = group.filter(([, command]) => (command !== "mergeCells" && command !== "splitCell") || enabled[actions.findIndex(action => action[1] === command)]);
+    {[tableActions.slice(0, 2), tableActions.slice(2, 6), tableActions.slice(6)].map((group, groupIndex) => {
+      const visible = group.filter(([, command]) => (command !== "mergeCells" && command !== "splitCell") || enabled(command));
       if (!visible.length) return null;
       return <div key={groupIndex} className="flex items-center gap-0.5">
         <span aria-hidden="true" className="h-4 w-px bg-border mx-1" />
-        {visible.map(([label, command, icon]) => <IconTooltip key={command} label={label}>
+        {visible.map(([label, command, icon]) => <IconTooltip key={command} label={label} hint={notesShortcuts ? formatKeys(action(`table.${command}`).keys) : undefined}>
           <Button size="icon-sm" variant="ghost" aria-label={label}
-            disabled={!enabled[actions.findIndex(action => action[1] === command)]} onClick={() => editor.chain().focus()[command]().run()}>
+            className={`focus-visible:ring-0 focus-visible:inset-ring-2 focus-visible:inset-ring-ring ${groupIndex === 2 ? "hover:bg-destructive/10 hover:text-destructive focus-visible:text-destructive" : ""}`}
+            disabled={!enabled(command)} onClick={() => run(command)}>
             {icon}
           </Button>
         </IconTooltip>)}
+        {groupIndex === 2 && children}
       </div>;
-    })}</div></div>;
+    })}
+  </div></div>;
 }

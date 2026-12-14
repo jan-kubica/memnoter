@@ -1,6 +1,5 @@
 import MarkdownIt from './vendor/markdown-it.mjs';
-
-export const releasesUrl = 'https://api.github.com/repos/princhman/memnoter/releases';
+import { releasesUrl } from './releases.mjs';
 
 export async function listPublishedReleases(fetchReleases, latest) {
   const releases = new Map(latest ? [[latest.tag_name, latest]] : []);

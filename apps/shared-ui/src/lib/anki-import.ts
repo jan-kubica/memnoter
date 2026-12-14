@@ -7,7 +7,7 @@ import { maskCards, validMasks, type Mask } from "./occlusion.ts";
 
 // The contract with `memnoter-core`'s anki module: decks and notes as Anki
 // stores them, field values being Anki's HTML.
-export type AnkiCard = { ord: number; mask?: string; kind: "new" | "learning" | "review" | "relearning"; suspended: boolean; due?: number; intervalDays: number; ease: number; reps: number; lapses: number; reviews: { time: number; rating: number }[] };
+export type AnkiCard = { deckId?: number; ord: number; mask?: string; kind: "new" | "learning" | "review" | "relearning"; suspended: boolean; due?: number; intervalDays: number; ease: number; reps: number; lapses: number; reviews: { time: number; rating: number }[] };
 export type CardMapping = { cardId: string; anki: AnkiCard };
 export type AnkiDeck = { id: number; name: string; cardCount: number };
 export type AnkiContent =
@@ -153,7 +153,8 @@ function basicBlocks(context: Context, item: Extract<AnkiItem, { kind: "basic" }
   const front = htmlToLines(item.front);
   const back = htmlToLines(item.back);
   const extra = htmlToLines(item.extra);
-  if (hasContent(extra.lines)) { back.lines.push([], ...extra.lines); back.images.push(...extra.images); }
+  if (hasContent(extra.lines)) back.lines.push([], ...extra.lines);
+  back.images.push(...extra.images);
   const side = (inline: ReturnType<typeof htmlToLines>) => hasContent(inline.lines) ? joinLines(inline.lines) : inline.images.length ? [text(IMAGE_ONLY)] : undefined;
   const question = side(front), answer = side(back);
   if (!question || !answer) { warn(context, "A card with an empty front or back was skipped."); return { blocks: [], cards: 0 }; }
@@ -207,6 +208,7 @@ function occlusionBlocks(context: Context, item: Extract<AnkiItem, { kind: "occl
     blocks: [
       ...(hasContent(header.lines) ? [paragraph(defuse(joinLines(header.lines)))] : []),
       image,
+      ...imagesAfter(context, [...header.images, ...extra.images]),
       ...(hasContent(extra.lines) ? [paragraph(defuse(joinLines(extra.lines)))] : []),
     ],
     cards: maskCards(masks).length,
@@ -217,12 +219,45 @@ function ownValue<T>(values: Record<string, T> | undefined, key: string): T | un
   return values && Object.prototype.hasOwnProperty.call(values, key) ? values[key] : undefined;
 }
 
+// Anki permits siblings (including the two directions of a Basic note) to
+// live in different decks. Keep just the prompts and schedules of each deck.
+function itemsByCardDeck(item: AnkiItem): AnkiItem[] {
+  if (!item.cards?.length) return [item];
+  const singleDirection = item.kind === "basic" && item.reversed && item.cards.every(card => card.ord === 1);
+  if (!singleDirection && item.cards.every(card => (card.deckId ?? item.deckId) === item.deckId)) return [item];
+  const decks = new Map<number, AnkiCard[]>();
+  for (const card of item.cards) {
+    const id = card.deckId ?? item.deckId;
+    const group = decks.get(id);
+    if (group) group.push(card);
+    else decks.set(id, [card]);
+  }
+  return Array.from(decks, ([deckId, cards]): AnkiItem => {
+    const ordinals = new Set(cards.map(card => card.ord));
+    if (item.kind === "basic" && item.reversed) {
+      const reverseOnly = ordinals.has(1) && !ordinals.has(0);
+      return { ...item, deckId, cards, reversed: ordinals.has(0) && ordinals.has(1),
+        front: reverseOnly ? item.back : item.front, back: reverseOnly ? item.front : item.back };
+    }
+    if (item.kind === "cloze") {
+      const text = item.text.replace(/\{\{c(\d+)::([\s\S]*?)(?:::[^{}<>]*?)?\}\}/g,
+        (match, number, answer) => ordinals.has(Number(number) - 1) ? match : answer);
+      return { ...item, deckId, cards, text };
+    }
+    if (item.kind === "occlusion") {
+      const owners = new Set(cards.map(card => card.mask));
+      return { ...item, deckId, cards, masks: item.masks.filter(mask => owners.has(mask.group ?? mask.id)) };
+    }
+    return { ...item, deckId, cards };
+  });
+}
+
 /** Builds the module documents for the chosen decks; nothing is stored. */
 export function prepareAnkiImport(pkg: AnkiPackage, selection: AnkiSelection): AnkiImportPlan {
   const roots = deckTree(pkg.decks);
   const idToKey = new Map(pkg.decks.map(deck => [deck.id, deck.name]));
   const itemsByDeck = new Map<string, AnkiItem[]>();
-  for (const item of pkg.items) {
+  for (const item of pkg.items.flatMap(itemsByCardDeck)) {
     const key = idToKey.get(item.deckId);
     if (key === undefined) continue;
     const items = itemsByDeck.get(key);
@@ -239,7 +274,7 @@ export function prepareAnkiImport(pkg: AnkiPackage, selection: AnkiSelection): A
     if (made.cards) notes++;
     for (const anki of item.cards ?? []) {
       let cardId: string | undefined;
-      if (item.kind === "basic" && made.cards) cardId = made.blocks[0].attrs?.cardId + (anki.ord === 1 ? ":reverse" : "");
+      if (item.kind === "basic" && made.cards) cardId = made.blocks[0].attrs?.cardId + (item.reversed && anki.ord === 1 ? ":reverse" : "");
       if (item.kind === "cloze" && "owners" in made) {
         const owner = made.owners?.find(o => o.n === anki.ord + 1);
         if (owner) cardId = made.blocks[0].attrs?.cardId + ":" + owner.id;

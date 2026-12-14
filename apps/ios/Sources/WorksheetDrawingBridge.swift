@@ -184,7 +184,7 @@ struct WorksheetDrawingPane: View {
                 HStack {
                     Button { Task { try? await bridge.cancel() } } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
                         .buttonStyle(.plain).modifier(DrawingGlass()).accessibilityLabel("Cancel")
-                    Text(request.answerLabel ?? "Drawing").font(.headline).padding(.horizontal, 12).padding(.vertical, 10).modifier(DrawingGlass())
+                    Text(request.answerLabel ?? "Drawing").font(.headline).lineLimit(1).truncationMode(.middle).padding(.horizontal, 12).padding(.vertical, 10).modifier(DrawingGlass())
                     Spacer()
                     Menu {
                         Toggle("Draw with finger", isOn: Binding(get: { model.fingerDrawing }, set: { model.fingerDrawing = $0 }))
@@ -199,9 +199,7 @@ struct WorksheetDrawingPane: View {
                         }.disabled(!model.loaded || model.saving || model.usingTool)
                     } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
                     .buttonStyle(.plain).modifier(DrawingGlass()).disabled(!model.loaded || model.saving)
-                    Button("Done") { bridge.save(asCopy: model.requiresCopy) }
-                        .padding(.horizontal, 16).padding(.vertical, 12).buttonStyle(.plain).background(DrawingStyle.accent, in: Capsule()).foregroundStyle(.white)
-                        .disabled(!model.loaded)
+                    DrawingDoneButton(model: model) { bridge.save(asCopy: model.requiresCopy) }
                 }.padding(.horizontal, 12).padding(.top, 12)
                 ZStack {
                     Color.clear

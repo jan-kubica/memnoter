@@ -1,8 +1,9 @@
 import { sectionBlockAt } from "./section-order";
 import { appStore } from "./store";
-import { correctImageFile } from "./image-correction";
+import { isStaticRaster } from "./image-correction";
 import type { ImageTransfer } from "./editor-schema";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { TextSelection } from "@tiptap/pm/state";
 import { CommandManager, type Editor } from "@tiptap/core";
 import { addLineAfterPastedImage } from "./editor-schema/image-plugins";
 import { changesOutsideSection, getFocusedSectionRange, sectionContainsRange } from "./section-focus";
@@ -17,7 +18,7 @@ import { applySavedContent, contentQueryOptions, acknowledgeCompaction, contentK
 
 import type { CardTransfer, WithCardTransfers } from "./cloze-clipboard";
 import { parsePdfSource, quoteTarget } from "./pdf-quote";
-import { pendingPdfQuote, type PdfTextQuotePart, type QuoteDraft } from "./pending-pdf-quote";
+import { pdfQuoteStore, type PdfTextQuotePart, type QuoteDraft } from "./pending-pdf-quote";
 
 // Every load (opening a note, the palette outline, indexing) replays the
 // unmerged updates; 231 of them cost a large note ~50ms and ~0.5MB of IPC.
@@ -178,34 +179,50 @@ export function useNoteDocument(moduleId: string) {
     const heading = $heading ? sectionBlockAt(binding.type, $heading.index()) : null;
     // Put images from the start of the title after the heading. Anchor to the
     // heading's trailing edge so a peer's new chapter cannot move the destination.
-    let destination: Y.RelativePosition = $heading && heading instanceof Y.XmlElement && position >= $heading.pos && position <= $heading.pos + 1
+    const afterTitle = $heading && heading instanceof Y.XmlElement && position >= $heading.pos && position <= $heading.pos + 1;
+    let destination: Y.RelativePosition = afterTitle
       ? Y.createRelativePositionFromTypeIndex(binding.type, binding.type.toArray().indexOf(heading) + 1, -1)
       : absolutePositionToRelativePosition(position, binding.type, binding.mapping);
 
+    // Only replace the original text, once, after the first upload succeeds.
+    // A peer can move or edit the selection while the image is being saved.
+    const selection = state.selection;
+    const replacement = transfer === "paste" && !afterTitle && selection instanceof TextSelection && !selection.empty
+      ? {
+          end: absolutePositionToRelativePosition(selection.to, binding.type, binding.mapping),
+          content: state.doc.slice(selection.from, selection.to),
+        }
+      : null;
     let insertedCount = 0;
-    const prepareInsertion = (file: File, fileId?: string) => {
+    const prepareInsertion = (file: File, fileId?: string, adaptive = false) => {
       const { state } = currentEditor;
       const range = getFocusedSectionRange(state);
       const position = relativePositionToAbsolutePosition(yDoc, binding.type, destination, binding.mapping);
       if (position === null) throw new Error("The image destination was removed.");
+      const end = replacement && insertedCount === 0
+        ? relativePositionToAbsolutePosition(yDoc, binding.type, replacement.end, binding.mapping)
+        : null;
+      // Never overwrite text edited since paste, even if the endpoints survive.
+      const to = replacement && end !== null && end > position && state.doc.slice(position, end).eq(replacement.content)
+        ? end : position;
       if ((section && (!range || !(heading instanceof Y.XmlElement) ||
             binding.mapping.get(heading) !== state.doc.nodeAt(range.from))) ||
-          (range && !sectionContainsRange(range, { from: position, to: position }))) {
+          (range && !sectionContainsRange(range, { from: position, to }))) {
         throw new Error("The image destination is outside the focused section.");
       }
       const tr = state.tr;
       const inserted = new CommandManager({ editor: currentEditor }).createChain(tr)
-        .insertContentAt(position, { type: "image", attrs: { fileId, alt: file.name } })
+        .insertContentAt({ from: position, to }, { type: "image", attrs: { fileId, alt: file.name, adaptive } })
         .run();
       if (!inserted || !tr.docChanged) throw new Error("Could not insert the uploaded image.");
-      const nextPosition = tr.mapping.map(position);
+      const nextPosition = tr.mapping.map(to);
       if (transfer === "paste" && insertedCount === files.length - 1) addLineAfterPastedImage(tr, range?.to);
       if (range && changesOutsideSection(tr, range)) {
         throw new Error("The image destination is outside the focused section.");
       }
       return { tr, nextPosition };
     };
-    const correct = transfer !== undefined && appStore.state.autoCorrectPastedImages;
+    const adapt = transfer !== undefined && appStore.state.autoCorrectPastedImages;
     const checkTarget = (permit: WritePermit) => {
       assertWritable(permit);
       if (persistenceTarget.current !== yDoc || currentEditor.isDestroyed) {
@@ -215,15 +232,14 @@ export function useNoteDocument(moduleId: string) {
     return imageFilesOperation(files, {
       checkTarget,
       upload: async (file, permit) => {
-        if (correct) {
-          file = await correctImageFile(file);
-          checkTarget(permit);
-        }
+        const adaptive = adapt && await isStaticRaster(file).catch(() => false);
+        checkTarget(permit);
         prepareInsertion(file);
-        return uploadFileMutation.mutateAsync({ file, permit });
+        const saved = await uploadFileMutation.mutateAsync({ file, permit });
+        return { id: saved.id, adaptive };
       },
       insert: (saved, file) => {
-        const { tr, nextPosition } = prepareInsertion(file, saved.id);
+        const { tr, nextPosition } = prepareInsertion(file, saved.id, saved.adaptive);
         currentEditor.view.dispatch(tr);
         if (currentEditor.state.doc === tr.before) throw new Error("Could not insert the uploaded image.");
         insertedCount++;
@@ -250,7 +266,7 @@ export function useNoteDocument(moduleId: string) {
     const destination = quoteTarget(currentEditor, target);
     let inserted = false;
     const setStatus = (status: "saving" | "error", error?: unknown) => {
-      pendingPdfQuote.setState(current => current?.id === draft.id && current.moduleId === moduleId
+      pdfQuoteStore(moduleId).setState(current => current?.id === draft.id && current.moduleId === moduleId
         ? { ...current, status, error: error === undefined ? undefined : error instanceof Error ? error.message : String(error) }
         : current);
     };

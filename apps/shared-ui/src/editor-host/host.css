@@ -152,10 +152,6 @@ html .image-preview-dialog [data-slot="dialog-close"] {
 .native-editor-workspace { position: relative; display: flex; height: 100%; min-height: 0; min-width: 0; }
 .native-editor-workspace > .app-scroll-container { flex: 1; min-width: 0; }
 .native-editor-workspace[data-covering-note="true"] > .app-scroll-container { visibility: hidden; pointer-events: none; }
-/* Keep the shared bank actions reachable without hover on iPad. */
-@media (hover: none) {
-  .native-questions figure > .absolute { opacity: 1; }
-}
 .native-pdf-pane { display: flex; min-height: 0; min-width: 0; flex-direction: column; background: var(--background); padding-top: var(--top-inset, 0px); padding-bottom: var(--bottom-inset, 0px); }
 .native-pdf-beside { flex: 0 0 clamp(320px, 42%, 560px); border-left: 1px solid var(--border); }
 .native-pdf-cover { position: absolute; inset: 0; z-index: 10; }
@@ -333,13 +329,6 @@ html .image-preview-dialog [data-slot="dialog-close"] {
 .native-tablet .question-crop-bar > div::-webkit-scrollbar { display: none; }
 .native-tablet .question-crop-bar > button:last-child { align-self: center; }
 
-/* Crop "…": a round button on the crop's corner rather than a 44px-tall oval over the question text. */
-.native-questions .group\/crop > div:has(> .note-image-menu-button) { top: -10px; right: -10px; }
-.native-questions .group\/crop .note-image-menu-button { width: 36px; height: 36px; min-height: 36px; padding: 0; }
-/* Only the tapped crop shows its "…"; an open menu keeps it visible. */
-.native-questions .group\/crop:not([data-selected]) > div:has(> .note-image-menu-button):not(:has([data-popup-open], [data-open])) { opacity: 0; pointer-events: none; }
-.native-questions .group\/crop[data-selected] > div:has(> .note-image-menu-button) { opacity: 1; }
-.native-questions .group\/crop[data-selected] > img { outline: 2px solid var(--primary); outline-offset: 2px; }
 /* Answers reuse the note editor: its fold chevrons stay one line tall, as in notes. */
 .native-questions .tiptap :is(.foldable-block-toggle, .heading-fold-toggle) { min-height: 0; }
 
@@ -388,8 +377,6 @@ html .image-preview-dialog [data-slot="dialog-close"] {
 }
 .native-phone .native-questions .question-reading-content:not([hidden]) > :not(:last-child) { margin-block-end: 6px; }
 .native-phone .native-questions .question-reading-content.pl-14 { padding-left: 48px; }
-.native-phone .native-questions .group\/crop > div:has(> .note-image-menu-button) { top: -6px; right: -6px; }
-.native-phone .native-questions .group\/crop .note-image-menu-button { width: 44px; height: 44px; min-height: 44px; }
 .native-phone .native-questions .tiptap.worksheet-answer-input { min-height: 54px; padding: 8px 10px; }
 /* Let the hint size an empty answer even when it wraps to more lines. */
 .native-phone .native-questions .tiptap.worksheet-answer-input[data-answer-empty="true"] { display: grid; align-content: start; }

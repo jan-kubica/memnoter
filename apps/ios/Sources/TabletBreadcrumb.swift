@@ -45,15 +45,15 @@ struct TabletBreadcrumb: View {
         // Navigation bar menus add native button padding around their labels.
         let menuChrome: CGFloat = combinesMenus ? (showsCombinedSection ? 64 : 44) : (compact ? 114 : 78)
         let chrome = menuChrome + itemChrome
-        let available = max(40, maximumWidth - chrome - section)
+        let available = max(trailingTitle == nil ? 40 : 60, maximumWidth - chrome - section)
         let module = Self.textWidth(moduleTitle)
         guard let item = trailingTitle else { return (min(module, available), section, 0) }
         let itemWidth = Self.textWidth(item)
         if module + itemWidth <= available { return (module, section, itemWidth) }
         let half = available / 2
-        if module <= half { return (module, section, max(30, available - module)) }
-        if itemWidth <= half { return (max(40, available - itemWidth), section, itemWidth) }
-        return (max(40, half), section, max(30, half))
+        if module <= half { return (module, section, available - module) }
+        if itemWidth <= half { return (available - itemWidth, section, itemWidth) }
+        return (half, section, half)
     }
 
     var body: some View {
@@ -64,15 +64,7 @@ struct TabletBreadcrumb: View {
                     if let showWholeNote {
                         Button("Whole Note", systemImage: "arrow.up.left.and.arrow.down.right", action: showWholeNote)
                     }
-                    Section("Modules") {
-                        Picker("Module", selection: Binding(get: { scope }, set: { changeScope($0) })) {
-                            Text("All modules").tag(nil as String?)
-                            ForEach(modules) { module in
-                                Text(module.name).lineLimit(1).tag(Optional(module.id))
-                            }
-                        }
-                        .pickerStyle(.inline)
-                    }
+                    Section("Modules") { moduleActions }
                     Section { sectionActions }
                 } else {
                     moduleActions
@@ -88,7 +80,7 @@ struct TabletBreadcrumb: View {
                 }.accessibilityLabel("Select module section")
             }
             if let item = trailingTitle {
-                Text("›").foregroundStyle(.secondary)
+                Text(combinesMenus && distinctItem == nil ? "/" : "›").foregroundStyle(.secondary)
                 fittedText(item, width: widths.item, wraps: wrapsTitles)
             }
         }
@@ -100,17 +92,20 @@ struct TabletBreadcrumb: View {
     }
 
     @ViewBuilder private var moduleActions: some View {
-        Button("All modules") { changeScope(nil) }
-        ForEach(modules) { module in
-            Button { changeScope(module.id) } label: { Text(module.name).lineLimit(1) }
+        Picker("Module", selection: Binding(get: { scope }, set: { changeScope($0) })) {
+            if section != "notes" { Text("All modules").tag(nil as String?) }
+            ForEach(modules) { module in
+                Text(module.name).lineLimit(1).tag(Optional(module.id))
+            }
         }
+        .pickerStyle(.inline)
     }
 
     @ViewBuilder private var sectionActions: some View {
-        if !combinesMenus || showWholeNote == nil { Button("Notes") { changeSection("notes") } }
-        Button("Files") { changeSection("files") }
-        if questionsEnabled { Button("Questions") { changeSection("questions") } }
-        Button("Review") { changeSection("review") }
+        if !combinesMenus || showWholeNote == nil { Button("Notes", systemImage: "note.text") { changeSection("notes") } }
+        Button("Files", systemImage: "doc.text") { changeSection("files") }
+        if questionsEnabled { Button("Questions", systemImage: "questionmark.circle") { changeSection("questions") } }
+        Button("Review", systemImage: "rectangle.stack") { changeSection("review") }
     }
 
     private func breadcrumbLabel(_ title: String, width: CGFloat) -> some View {
@@ -123,7 +118,7 @@ struct TabletBreadcrumb: View {
 
 /// A label clamps only when its measured width was actually reduced. Otherwise it keeps its
 /// own size: a hard frame at the measured width truncates whenever SwiftUI's text is a hair wider.
-@ViewBuilder func fittedText(_ text: String, width: CGFloat, wraps: Bool = false) -> some View {
+@MainActor @ViewBuilder func fittedText(_ text: String, width: CGFloat, wraps: Bool = false) -> some View {
     if width >= TabletBreadcrumb.textWidth(text) {
         Text(text).lineLimit(1).fixedSize()
     } else {
@@ -136,6 +131,7 @@ struct TabletBreadcrumb: View {
 struct TabletBackControls: View {
     let showSidebar: Bool
     let back: (() -> Void)?
+    let backLabel: String
     let toggleSidebar: () -> Void
     var body: some View {
         HStack(spacing: 12) {
@@ -145,7 +141,7 @@ struct TabletBackControls: View {
             }
             if let back {
                 Button(action: back) { Image(systemName: "chevron.left") }
-                    .accessibilityLabel("Back to questions")
+                    .accessibilityLabel(backLabel)
             }
         }
     }

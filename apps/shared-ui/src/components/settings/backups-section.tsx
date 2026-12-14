@@ -1,3 +1,4 @@
+import { settingsCopy } from "./settings-copy";
 import { MUTATIONS } from "@/lib/write-lifecycle";
 import { restoreBackup } from "@/lib/sync/manager";
 import { useState } from "react";
@@ -21,7 +22,7 @@ import { useBackupNow, type Backup } from "@/lib/backups";
 const formatTime = (ms: number) =>
   new Date(ms).toLocaleString(undefined, {
     dateStyle: "medium",
-    timeStyle: "short",
+    timeStyle: "medium",
   });
 
 const RestoreBackup = ({
@@ -48,19 +49,20 @@ const RestoreBackup = ({
         onOpenChange(nextOpen);
       }}
     >
-      <DialogContent showCloseButton={!mutation.isPending}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" showCloseButton={!mutation.isPending}>
         <DialogHeader>
           <DialogTitle>Restore backup?</DialogTitle>
           <DialogDescription>
             All notes and images will be replaced with the backup from{" "}
             {backup && formatTime(backup.created_at)}. The current state is
             backed up first, so you can restore it again from this list.
-            {pending > 0 &&
-              " Pending edits must be saved before restoring."}
           </DialogDescription>
         </DialogHeader>
+        {pending > 0 && (
+          <p role="status" className="text-sm font-medium">Pending edits must be saved before restoring.</p>
+        )}
         {mutation.isError && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="wrap-anywhere whitespace-pre-line text-sm text-destructive">
             {String(mutation.error)}
           </p>
         )}
@@ -77,7 +79,7 @@ const RestoreBackup = ({
             disabled={mutation.isPending}
             onClick={() => backup && mutation.mutate(backup.id)}
           >
-            {mutation.isPending ? "Restoring..." : "Restore"}
+            {mutation.isPending ? "Restoring…" : "Restore"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -87,7 +89,7 @@ const RestoreBackup = ({
 
 const BackupsSection = () => {
   const [restoring, setRestoring] = useState<Backup | null>(null);
-  const { data: backups, isPending, error } = useQuery({
+  const { data: backups, isSuccess, error } = useQuery({
     queryKey: ["backups"],
     queryFn: () => invoke<Backup[]>("list_backups"),
   });
@@ -97,49 +99,51 @@ const BackupsSection = () => {
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col items-start justify-between gap-3 @min-[22rem]:flex-row @min-[22rem]:gap-4">
         <div className="flex flex-col gap-1">
-          <h2 className="font-medium">Backups</h2>
+          <h2 id={settingsCopy.backups.id} className="font-medium">{settingsCopy.backups.label}</h2>
           <p className="text-sm text-muted-foreground">
             {latest
               ? `Last backup: ${formatTime(latest.created_at)}.`
-              : !isPending && "No backups yet."}{" "}
-            A backup is made once a day when the app opens, and the newest 7
-            are kept.
+              : isSuccess && "No backups yet."}{" "}
+            {settingsCopy.backups.description}
           </p>
         </div>
         <Button
           variant="outline"
           size="sm"
+          id={settingsCopy.backupNow.id}
+          className="min-w-26"
           disabled={backupNow.isPending}
           onClick={() => backupNow.mutate()}
         >
-          {backupNow.isPending ? "Backing up..." : "Back up now"}
+          {backupNow.isPending ? "Backing up…" : settingsCopy.backupNow.label}
         </Button>
       </div>
 
       {backupNow.isError && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="wrap-anywhere whitespace-pre-line text-sm text-destructive">
           {String(backupNow.error)}
         </p>
       )}
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="wrap-anywhere whitespace-pre-line text-sm text-destructive">
           {String(error)}
         </p>
       )}
 
       {backups && backups.length > 0 && (
-        <ul className="divide-y rounded-lg bg-muted/50">
+        <ul className="rounded-lg bg-muted/50">
           {backups.map((backup) => (
             <li
               key={backup.id}
               className="flex items-center justify-between gap-2 py-1.5 pr-1.5 pl-3 text-sm"
             >
-              <span>{formatTime(backup.created_at)}</span>
+              <span className="min-w-0 tabular-nums">{formatTime(backup.created_at)}</span>
               <Button
                 variant="ghost"
-                size="xs"
+                size="sm"
+                aria-label={`Restore backup from ${formatTime(backup.created_at)}`}
                 onClick={() => setRestoring(backup)}
               >
                 Restore…

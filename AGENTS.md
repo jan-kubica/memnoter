@@ -24,7 +24,7 @@ and profiling details.
 
 | Command | Use |
 | --- | --- |
-| `pnpm check:ci` | What CI runs, plus the iOS build on the Mac. Run before a PR; `--quick` skips the iOS build. |
+| `pnpm check:ci` | What CI runs, plus the iOS build on the Mac. Run before a code PR; `--quick` skips the iOS build. |
 | `pnpm test` | shared-ui tests. One file: `node --experimental-strip-types --import ./tests/support/register.mjs --test tests/<name>.test.mjs` in `apps/shared-ui`. |
 | `cargo test -p memnoter-core` | Core tests. |
 | `pnpm dev:device` | LAN shared-ui server for `scripts/ios-install.sh --live` Debug installs. |
@@ -42,8 +42,11 @@ Never run a dev server in the foreground of a tool call.
   `pnpm build`, `cargo build` or `tsc` just to show the user a change.
 - **On a device:** run `scripts/ios-install.sh` (add `--core` after `crates/`
   changes). That build is needed every time, so batch fixes before installing.
-- **Before a PR:** `pnpm check:ci`. That is where the full build belongs.
-- **iOS changes:** CI has no iOS job. If your diff touches `apps/ios/` or
+- **Docs only:** Check the full PR diff with `git diff --check origin/main`
+  and read the changed guidance for consistency. Skip builds, application
+  tests, simulator checks and Sol review when only documentation changed.
+- **Before a code PR:** Run `pnpm check:ci`.
+- **iOS code changes:** CI has no iOS job. If your diff touches `apps/ios/` or
   `apps/apple-shared/`, run `pnpm check:ci` on the Mac and the simulator tests
   in `apps/ios/README.md` (Tests: iPad, then the phone suite on an iPhone)
   before you push, and report the results. Skip this when nothing under those
@@ -71,11 +74,15 @@ shared-ui also changes iPad and desktop) and which one you actually checked.
 The Linear issue description is the spec. Its sections are **Done means** (one
 concrete scenario), **First platform**, **Evidence required** and **Decisions**.
 
-- Read the description before starting. If it has no "Done means", ask on the
-  issue (see the `agentline-linear` skill) instead of guessing the outcome.
-- When the user answers a question or approves a behaviour, append it to
-  **Decisions** with `issue_update`, dated and in their words, in the same turn
-  you act on it. A comment or chat message alone gets lost.
+- Use local agents in Linear Workbench. Keep questions, answers, proof and
+  approvals together in the user's Workbench session. Delegates send these
+  to the orchestrator. Ask in Workbench if "Done means" or the first platform
+  is missing.
+- Use Workbench's native Linear tools to read the issue before starting and
+  maintain its description and status. Keep conversations out of issue comments.
+  These instructions supersede older skill guidance on issue comments and watchers.
+- When the user answers a product question or approves behaviour, append it
+  to **Decisions**, dated and in their words, in the same turn you act on it.
 - Product and UI behaviour belongs in the issue, never in an `AGENTS.md`.
   The guides hold how to work, not what a feature does.
 - Create issues only when the user asks; use the same sections.
@@ -105,8 +112,6 @@ Other agents often have uncommitted work in the same checkout.
 - No `git stash` / `reset` / `checkout --` here. If it happened anyway, `touch`
   changed Rust sources before rebuilding: cargo uses mtimes and reuses stale builds.
 - Don't add plans or notes to the repo; the backlog is in Linear.
-- Read and write Linear only through the `agentline` tools (see the
-  `agentline-linear` skill). Never post as the user.
 
 ## Branch names
 
@@ -120,7 +125,7 @@ Other agents often have uncommitted work in the same checkout.
 - Work without an issue: `<type>/<slug>` (`fix/`, `feat/`, `chore/`, `docs/`,
   `release/v<x.y.z>`).
 - A worktree tool or brief that hands you a branch with another prefix
-  (`novvladkyiv/…`, `codex/…`, `t3-…`): rename it with `git branch -m` before
+  (`linear/session/…`, `novvladkyiv/…`, `codex/…`): rename it with `git branch -m` before
   your first push. Renaming a branch on GitHub closes its open PR.
 
 ## Demo recordings
@@ -138,10 +143,12 @@ Other agents often have uncommitted work in the same checkout.
   size and zoom, so text is readable.
 - Watch it back once at normal speed before posting. Each pickup, drop target
   and result must be readable; re-record anything that goes by too fast.
-- Post videos in a format the Linear iPhone app plays: `.mp4` (H.264) or an
-  animated GIF, never `.webm`. A `PROOF_DIR` recording is `.webm`; turn it into
-  a GIF (frames from Playwright's ffmpeg in `~/.cache/ms-playwright`, then
-  Pillow) before uploading.
+- For each interaction, show a short H.264 MP4 and a matching PNG of the
+  result in Workbench. Convert browser WebM recordings before uploading.
+  A still alone is enough for a static change. Lead with what to look for.
+- Upload each file with Linear's `prepare_file_upload` and Workbench's
+  `upload_file`. After success, put the returned Markdown unchanged on its
+  own line. Local paths won't display on the user's phone.
 
 ## Data safety
 
@@ -177,14 +184,17 @@ Other agents often have uncommitted work in the same checkout.
 
 ## Report
 
-Push your branch but don't open a PR unless the brief says so: the
-orchestrator groups branches into one batch PR, because every PR and every
-merge to main runs the full CI. Put `Fixes PRI-<n>` in your commit message; for
-an issue you didn't fix (not reproduced, waiting on the user), write
-`Refs PRI-<n>` so merging doesn't close it.
-Once the branch is pushed and its proof is on the issue, move the issue to
-**In Review** in Linear, whether the fix is visual or behaviour-only.
-Don't wait for GitHub CI: push, report, and stop.
+Push your branch. Delegates send the branch, checks and proof to the
+orchestrator and stop. The orchestrator opens a draft PR or updates the
+existing PR. Group related changes from the same round when ready together.
+Use `Fixes PRI-<n>` in commits for completed issues and `Refs PRI-<n>` for
+unfinished ones.
+
+Record the outcome on each ready issue and move it to **In Review**,
+including behaviour-only fixes supported by checks alone. Share the PR link
+and proof in the original Workbench session, then stop. Leave CI and review
+notifications to Linear. Only follow up on failures, feedback or merges
+when the user asks.
 End with: commit SHA (or "uncommitted"), the evidence level reached and on
 which platform, what you verified, what you didn't.
 Never end on any other pending wait; finish waiting first.

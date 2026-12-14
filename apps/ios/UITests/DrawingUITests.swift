@@ -35,6 +35,7 @@ final class DrawingUITests: XCTestCase {
         XCTAssertTrue(actions.existsOrWait(timeout: 10), "Done must finish and return to the note")
         let drawing = app.webViews.images["Drawing"].firstMatch
         XCTAssertTrue(drawing.existsOrWait(timeout: 10), "The saved drawing must be embedded")
+        XCTAssertTrue(canvas.waitForNonExistence(timeout: 5), "Wait for the drawing sheet to finish dismissing")
         drawing.tap()
         let imageActions = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Image actions")).firstMatch
         let edit = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Edit drawing")).firstMatch
@@ -48,6 +49,7 @@ final class DrawingUITests: XCTestCase {
         app.buttons["Done"].tap()
         XCTAssertTrue(actions.existsOrWait(timeout: 10), "Done without edits must also dismiss without a responder cycle")
         XCTAssertFalse(imageActions.exists, "Returning from drawing editing must not leave the image toolbar selected")
+        XCTAssertTrue(canvas.waitForNonExistence(timeout: 5), "Wait for the drawing sheet to finish dismissing")
         drawing.tap()
         XCTAssertTrue(imageActions.existsOrWait(timeout: 5))
         XCTAssertFalse(canvas.exists, "The first tap after returning must select the drawing again")
@@ -60,6 +62,7 @@ final class DrawingUITests: XCTestCase {
         XCTAssertFalse(imageActions.exists, "Close must also return without an image selection")
         app.terminate(); app.launch()
         XCTAssertTrue(drawing.existsOrWait(timeout: 15))
+        XCTAssertTrue(canvas.waitForNonExistence(timeout: 5), "Wait for the drawing sheet to finish dismissing")
         drawing.tap()
         XCTAssertTrue(imageActions.existsOrWait(timeout: 5)); imageActions.tap()
         XCTAssertTrue(edit.existsOrWait(timeout: 5)); edit.tap()

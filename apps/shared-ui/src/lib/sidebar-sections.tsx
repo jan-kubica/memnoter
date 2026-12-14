@@ -106,7 +106,7 @@ export function useSidebarSections(moduleId: string, expanded: boolean) {
 }
 
 // Wait for the destination editor and its saved view before applying navigation.
-export function SidebarSectionNavigation() {
+export function SidebarSectionNavigation({ onNavigate }: { onNavigate: () => void }) {
   const { activeEditor } = useActiveEditor();
   const request = useSelector(destination, state => state);
   useEffect(() => {
@@ -118,6 +118,7 @@ export function SidebarSectionNavigation() {
       pendingRequest?.cancel();
       return;
     }
+    onNavigate();
     stopScrollRestore();
     const container = editorHost.scrollContainer(editor.view.dom);
     if (container) beginHostNavigation(container);
@@ -143,6 +144,6 @@ export function SidebarSectionNavigation() {
       }
     }
     if (destination.state === request) pendingRequest?.cancel();
-  }, [request, activeEditor]);
+  }, [request, activeEditor, onNavigate]);
   return null;
 }
