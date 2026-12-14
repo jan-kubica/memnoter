@@ -158,6 +158,7 @@ code { padding: 1px 6px; border-radius: 6px; background: #f0eef4; color: var(--i
     border-radius: 4px;
     font-size: .8125rem;
     opacity: 0;
+    pointer-events: none;
     color: var(--ink);
   }
   .release-outline a:is(:hover, :focus-visible) span { opacity: 1; }
