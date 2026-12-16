@@ -18,13 +18,26 @@ const invoke = (page, command, args) => page.evaluate(([command, args]) => windo
 
 const openFiles = (page, module) => page.evaluate(module => location.assign(`/files?module=${encodeURIComponent(module)}`), module);
 
+// Narrow windows show only one pane. Make it visible before editing or checking pixels.
+async function showPane(page, name) {
+  const pane = page.locator(name === 'PDF' ? '.latex-preview' : '.latex-source');
+  await pane.waitFor({ state: 'attached' });
+  if (await pane.isVisible()) return;
+  await page.getByRole('button', { name: 'View', exact: true }).click();
+  await page.getByRole('menuitemradio', { name, exact: true }).click();
+  await page.keyboard.press('Escape');
+  await pane.waitFor({ state: 'visible' });
+}
+
 async function replaceSource(page, text) {
+  await showPane(page, 'Source');
   await page.locator('.cm-content').click();
   await page.keyboard.press('Control+a');
   await page.keyboard.insertText(source(text));
 }
 
 async function waitForPdf(page, text, timeout) {
+  await showPane(page, 'PDF');
   const layer = page.locator('.latex-preview [data-pdf-page="1"] .textLayer');
   const deadline = Date.now() + timeout;
   for (;;) {
@@ -43,12 +56,6 @@ async function waitForPdf(page, text, timeout) {
   }, null, { timeout: 15000 });
 }
 
-const activeLine = page => page.evaluate(() => {
-  const line = document.getSelection()?.anchorNode;
-  const element = (line instanceof Element ? line : line?.parentElement)?.closest('.cm-line');
-  return element ? [...document.querySelectorAll('.cm-line')].indexOf(element) + 1 : 0;
-});
-
 async function checkNavigation(page) {
   // PDF to source: double-click the last page's text.
   await page.locator('.latex-preview .pdf-viewport').hover();
@@ -56,18 +63,15 @@ async function checkNavigation(page) {
   const text = page.locator('.latex-preview [data-pdf-page="2"] .textLayer span', { hasText: /Last|page/ }).first();
   await text.waitFor({ timeout: 15000 });
   await text.dblclick();
-  await assertEventually(() => activeLine(page), CLOSING_LINE, 'double-clicking the PDF selects its source line');
+  // WebView2 can clear the DOM selection when the PDF pane closes.
+  const lines = page.locator('.latex-source .cm-line');
+  const closing = lines.nth(CLOSING_LINE - 1).and(page.locator('.cm-activeLine'));
+  await closing.waitFor({ state: 'visible', timeout: 10000 });
+  assert.equal(await closing.textContent(), 'Last page text.');
   // Source to PDF: the shortcut marks the red line's place on page 1.
-  await page.locator('.cm-line').nth(TEXT_LINE - 1).click();
+  await lines.nth(TEXT_LINE - 1).click();
   await page.keyboard.press('Control+Shift+J');
   await page.locator('.latex-preview [data-pdf-page="1"] .ring-primary').waitFor({ state: 'attached', timeout: 5000 });
-}
-
-async function assertEventually(read, expected, message) {
-  const deadline = Date.now() + 10000;
-  let actual;
-  do { actual = await read(); if (actual === expected) return; await new Promise(done => setTimeout(done, 100)); } while (Date.now() < deadline);
-  assert.equal(actual, expected, message);
 }
 
 async function assertPlatform(page, origin) {
