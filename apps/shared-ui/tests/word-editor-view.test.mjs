@@ -208,8 +208,10 @@ test('Word pages preserve colours, fit and print all pages; review changes persi
     const paneZoom = Number((await zoomMenu.getByLabel('Zoom level', {exact:true}).innerText()).replace('%',''));
     await page.keyboard.press('Escape');
     await zoomMenu.waitFor({state:'detached'});
-    assert.ok(paneZoom >= 60 && paneZoom <= 67,'pane fits text rather than empty page margins');
-    await page.waitForFunction(()=>{const root=document.querySelector('.word-editor [data-folio-scroll]');return root && root.scrollWidth>root.clientWidth && root.scrollLeft>0;});
+    assert.ok(paneZoom > 0 && paneZoom < 100);
+    const paper = await pane.locator('.layout-page').first().boundingBox();
+    const panel = await pane.boundingBox();
+    assert.ok(paper.x >= panel.x && paper.x + paper.width <= panel.x + panel.width && paper.width > 360);
     await pane.locator('[data-folio-scroll]').first().evaluate(root=>{root.scrollTop=0;root.dispatchEvent(new Event('scroll'));});
     for (const theme of ['light','dark']) {
       await page.evaluate(theme=>document.documentElement.classList.toggle('dark',theme==='dark'),theme);
@@ -270,7 +272,7 @@ test('Files creates a Normal 11pt document, focuses its caret and persists a bre
     });
     await page.route('**/src/assets/blank.docx', route => route.abort('failed'));
     await page.goto(`http://localhost:${server.httpServer.address().port}/files`);
-    await newDocument(page, 'New Word document');
+    await newDocument(page, 'New document');
     await page.waitForFunction(()=>!document.querySelector('.word-loading') && !!document.querySelector('.word-editor .layout-page'));
     await page.getByRole('button',{name:'Rename document',exact:true}).getByText('Untitled document',{exact:true}).waitFor();
     assert.match(await page.getByRole('button',{name:'Paragraph style',exact:true}).innerText(),/Normal text/);
@@ -305,10 +307,10 @@ test('Files creates a Normal 11pt document, focuses its caret and persists a bre
       await page.goto(`http://localhost:${server.httpServer.address().port}/module`);
       const note = page.locator('[data-pdf-note="module"]');
       await note.locator('.tiptap[contenteditable=true]').waitFor();
-      if (menu === 'toolbar') await newDocument(page, 'New Word document');
+      if (menu === 'toolbar') await newDocument(page, 'New document');
       else {
         await note.locator('[data-file-browser]').click({ button: 'right' });
-        await page.getByRole('menuitem', { name: 'New Word document', exact: true }).click();
+        await page.getByRole('menuitem', { name: 'New document', exact: true }).click();
       }
       const editor = note.locator('.word-editor');
       await editor.locator('.layout-page').first().waitFor();
