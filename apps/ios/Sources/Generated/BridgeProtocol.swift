@@ -136,8 +136,10 @@ enum EditorApiMethod: String, Codable {
     case pdfCommand = "pdfCommand"
     case exec = "exec"
     case readSidebarSections = "readSidebarSections"
+    case reorderSidebarSection = "reorderSidebarSection"
     case setSidebarSectionsTracking = "setSidebarSectionsTracking"
     case navigateSidebar = "navigateSidebar"
+    case navigateMention = "navigateMention"
     case setOutlineTracking = "setOutlineTracking"
     case focus = "focus"
 }

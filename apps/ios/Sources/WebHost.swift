@@ -265,6 +265,7 @@ private struct PdfViewStateRecord: Codable {
     var libraryPreviewId: String?
     var requestedPdfImport: String?
     var requestedModule: String?
+    var requestedModuleReference: NoteMentionReference?
     var ready = false
     private(set) var sidebarSections: SidebarSectionSnapshot?
     func sidebarSections(for id: String) -> SidebarSectionSnapshot? {
@@ -276,6 +277,11 @@ private struct PdfViewStateRecord: Codable {
         }
         return try JSONDecoder().decode(SidebarSectionSnapshot.self, from: JSONSerialization.data(withJSONObject: result))
     }
+    func reorderSidebarSection(_ id: String, heading: String, anchor: String, after: Bool) async throws {
+        guard ready else { throw URLError(.resourceUnavailable) }
+        let move = ["moduleId": id, "headingId": heading, "anchorId": anchor, "edge": after ? "after" : "before"]
+        try await serialized(.reorderSidebarSection, ["move": move], parameters: ["move"])
+    }
     func trackSidebarSections(_ enabled: Bool) async {
         if !enabled { sidebarSections = nil }
         _ = try? await callEditor(.setSidebarSectionsTracking, ["enabled": enabled], parameters: ["enabled"])
@@ -285,6 +291,11 @@ private struct PdfViewStateRecord: Codable {
         let result = try await callEditor(.navigateSidebar, ["id": id, "target": target.arguments],
                                           parameters: ["id", "target"]) as? String
         return result.flatMap(SidebarNavigationResult.init(rawValue:)) ?? .unavailable
+    }
+    func navigateMention(_ id: String, to reference: NoteMentionReference) async throws -> Bool {
+        guard ready, moduleId == id else { return false }
+        return try await callEditor(.navigateMention, ["id": id, "reference": reference.arguments],
+                                    parameters: ["id", "reference"]) as? Bool == true
     }
     var headings: [Heading] = []
     var allHeadings: [Heading] = []
@@ -572,11 +583,16 @@ private struct PdfViewStateRecord: Codable {
         try await serialized(.flush)
         guard ready, generation == token else { throw URLError(.resourceUnavailable) }
     }
-    func openQuestions(_ scope: String?) async throws {
+    func openQuestions(_ scope: String?, reference: NoteMentionReference? = nil) async throws {
         guard ready else { throw URLError(.resourceUnavailable) }
         try await worksheetDrawing.cancel()
         try await flush()
-        try await serialized(.openQuestions, ["scope": scope as Any? ?? NSNull()], parameters: ["scope"])
+        if let reference {
+            try await serialized(.openQuestions, ["scope": scope as Any? ?? NSNull(), "reference": reference.arguments],
+                                 parameters: ["scope", "reference"])
+        } else {
+            try await serialized(.openQuestions, ["scope": scope as Any? ?? NSNull()], parameters: ["scope"])
+        }
         questionsRequested = true
         questionsScope = scope
         questionsModuleId = scope
@@ -602,7 +618,7 @@ private struct PdfViewStateRecord: Codable {
             sidebarSections = nil
             state = EditorState(); headings = []; allHeadings = []; currentHeadingId = nil
             filesOpen = false; pdfCoveringNote = false; pdfFocused = false; pdfReader = nil
-            requestedPdfImport = nil; requestedModule = nil
+            requestedPdfImport = nil; requestedModule = nil; requestedModuleReference = nil
         }
         try await serialized(.open, ["id": id], parameters: ["id"])
     }
@@ -632,7 +648,7 @@ private struct PdfViewStateRecord: Codable {
         generation = UUID(); ready = false; reportedViewport = []; sidebarSections = nil
         questionsOpen = false; worksheetChrome = nil; worksheetAnswerFocused = false; worksheetAnswerModule = nil; worksheetAnswerID = nil
         filesOpen = false; pdfCoveringNote = false; pdfFocused = false; pdfReader = nil
-        requestedPdfImport = nil; requestedModule = nil
+        requestedPdfImport = nil; requestedModule = nil; requestedModuleReference = nil
     }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
@@ -950,6 +966,8 @@ private struct PdfViewStateRecord: Codable {
                     requestedPdfImport = destination
                 case .openModule:
                     guard ready, moduleId != nil || questionsOpen || isReviewHost || libraryPreviewId != nil, let destination = payload["moduleId"] as? String, !destination.isEmpty else { return }
+                    requestedModuleReference = UIDevice.current.userInterfaceIdiom == .pad
+                        ? NoteMentionReference(payload["reference"] as? [String: Any]) : nil
                     requestedModule = destination
                 case .pdfState:
                     guard ready, let currentModule = questionsOpen ? questionsModuleId : moduleId, payload["moduleId"] as? String == currentModule else { return }

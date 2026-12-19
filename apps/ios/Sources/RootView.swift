@@ -74,6 +74,7 @@ struct RootView: View {
     @State private var expandedSidebarModules: Set<String> = []
     @State private var savedSidebarSections: [String: SidebarSectionSnapshot] = [:]
     @State private var sidebarSectionRevisions: [String: Int] = [:]
+    @State private var movingSidebarSection = false
     @State private var sidebarEditMode: EditMode = .inactive
     @State private var detailWidth: CGFloat = 0
     @State private var inkAnchor: CGRect?
@@ -537,7 +538,9 @@ struct RootView: View {
         AnyView(Group {
             Section {
                 let rows = SidebarLayout.rows(items: store.sidebarItems, modules: store.modules)
-                if sidebarSectionsEnabled && !sidebarEditMode.isEditing {
+                if sidebarSectionsEnabled && sidebarEditMode.isEditing && UIDevice.current.userInterfaceIdiom == .pad {
+                    tabletSidebarEditingRows(rows)
+                } else if sidebarSectionsEnabled && !sidebarEditMode.isEditing {
                     ForEach(rows) { row in
                         switch row {
                         case .folder(let item): folderRow(item)
@@ -582,6 +585,67 @@ struct RootView: View {
             }
         })
     }
+
+    private func tabletSidebarEditingRows(_ rows: [SidebarRow]) -> some View {
+        // Keep one List row per element so onMove offsets include the expanded chapters.
+        let editingRows = rows.flatMap { row -> [SidebarEditingRow] in
+            guard case .module(let item, let module) = row, sectionsEnabled(module.id),
+                  expandedSidebarModules.contains(module.id),
+                  let snapshot = session?.sidebarSections(for: module.id) ?? savedSidebarSections[module.id],
+                  snapshot.error == nil else { return [.item(row)] }
+            let canMove = snapshot.sections.count > 1 && session?.ready == true && !movingSidebarSection
+            return [.item(row)] + snapshot.sections.map {
+                .section(module, $0, inFolder: item.folder_id != nil, canMove: canMove)
+            }
+        }
+        return ForEach(editingRows) { row in
+            switch row {
+            case .item(.folder(let item)):
+                folderRow(item)
+            case .item(.module(let item, let module)):
+                moduleRow(module, inFolder: item.folder_id != nil, showsSections: sectionsEnabled(module.id))
+            case .section(let module, let section, let inFolder, let canMove):
+                SidebarChapterRow(
+                    module: module, section: section,
+                    focused: selected == module.id && session?.sidebarSections(for: module.id)?.focusedKey == section.key,
+                    inFolder: inFolder
+                ) { target in
+                    navigate(module.id, sidebarTarget: .section(target))
+                }
+                .moveDisabled(!canMove)
+            }
+        }
+        .onMove { source, destination in
+            guard let first = source.first, editingRows.indices.contains(first),
+                  (0...editingRows.count).contains(destination) else { return }
+            switch editingRows[first] {
+            case .item:
+                guard source.allSatisfy({ editingRows[$0].item != nil }) else { return }
+                let itemSource = IndexSet(source.map { editingRows.prefix($0).compactMap(\.item).count })
+                let itemDestination = editingRows.prefix(destination).compactMap(\.item).count
+                let items = store.sidebarItems
+                Task { await store.saveSidebar(SidebarLayout.move(items: items, rows: rows, from: itemSource, to: itemDestination)) }
+            case .section(let module, let heading, _, let canMove):
+                guard canMove, !movingSidebarSection, source.count == 1,
+                      destination != first, destination != first + 1, let session, session.ready else { return }
+                let movingDown = destination > first
+                let anchorIndex = movingDown ? destination - 1 : destination
+                guard let anchor = editingRows[anchorIndex].section(in: module.id) else { return }
+                movingSidebarSection = true
+                Task {
+                    defer {
+                        movingSidebarSection = false
+                        sidebarSectionRevisions[module.id, default: 0] += 1
+                    }
+                    do {
+                        try await session.reorderSidebarSection(module.id, heading: heading.key, anchor: anchor.key,
+                                                                after: movingDown)
+                    } catch { store.error = error.localizedDescription }
+                }
+            }
+        }
+    }
+
     private var sidebarResults: AnyView {
         AnyView(Group {
             if !search.isEmpty {
@@ -1261,8 +1325,10 @@ struct RootView: View {
     }
 
     private func handleModuleRequest() {
-        guard !busy, !showingPdfImporter, let destination = session?.requestedModule else { return }
-        session?.requestedModule = nil
+        guard !busy, !showingPdfImporter, let session, let destination = session.requestedModule else { return }
+        let reference = session.requestedModuleReference
+        session.requestedModule = nil
+        session.requestedModuleReference = nil
         // A request from a web surface that is no longer displayed must not
         // navigate away from Home or Review after an asynchronous source lookup.
         guard module != nil || selected == "questions" else { return }
@@ -1270,7 +1336,11 @@ struct RootView: View {
             store.error = "This note is no longer available."
             return
         }
-        navigate(destination)
+        if reference?.kind == .question || reference?.kind == .worksheet {
+            navigate("questions", questionScope: destination, mentionReference: reference)
+        } else {
+            navigate(destination, mentionReference: reference)
+        }
     }
     private func handlePdfImportRequest() {
         guard !busy, !showingPdfImporter, let destination = session?.requestedPdfImport else { return }
@@ -1714,9 +1784,9 @@ struct RootView: View {
         try await session.open(document.moduleId)
         _ = try await session.callEditor(.openDocument, ["documentId": document.id], parameters: ["documentId"])
     }
-    func navigate(_ destination: String, questionScope: String? = nil, sidebarTarget: SidebarNoteDestination? = nil, transferringQuote: Bool = false) {
+    func navigate(_ destination: String, questionScope: String? = nil, sidebarTarget: SidebarNoteDestination? = nil, transferringQuote: Bool = false, mentionReference: NoteMentionReference? = nil) {
         guard !busy else { return }
-        if sidebarTarget != nil && session?.ready != true { return }
+        if (sidebarTarget != nil || mentionReference != nil) && session?.ready != true { return }
         let generation = session?.generation
         busy = true
         Task {
@@ -1751,6 +1821,7 @@ struct RootView: View {
                     guard sectionsEnabled(destination), session?.ready == true, session?.generation == generation,
                           store.modules.contains(where: { $0.id == destination }) else { return }
                 }
+                if mentionReference != nil, session?.generation != generation { return }
                 closeFind()
                 showingContents = false
                 if destination == "files", returnToFiles {
@@ -1758,7 +1829,7 @@ struct RootView: View {
                 }
                 primaryLibraryDocumentId = nil
                 if destination == "questions", let session {
-                    if session.ready { try await session.openQuestions(questionScope) }
+                    if session.ready { try await session.openQuestions(questionScope, reference: mentionReference) }
                     else {
                         session.onReady = { [weak session] in
                             guard let session else { return }
@@ -1791,6 +1862,10 @@ struct RootView: View {
                 if let sidebarTarget, let session, session.generation == generation {
                     try await applySidebarDestination(sidebarTarget, to: destination, in: session)
                 }
+                if destination != "questions", let mentionReference, let session, session.generation == generation {
+                    let applied = try await session.navigateMention(destination, to: mentionReference)
+                    if !applied { store.error = "This reference is no longer available." }
+                }
                 await store.refresh()
             } catch { store.error = String(describing: error) }
         }
@@ -1818,6 +1893,21 @@ struct RootView: View {
         }
         store.error = "The editor isn't ready."
     }
+}
+
+struct NoteMentionReference {
+    enum Kind: String { case heading, image, question, worksheet }
+    let kind: Kind
+    let nodeId: String
+
+    init?(_ payload: [String: Any]?) {
+        guard let rawKind = payload?["kind"] as? String, let kind = Kind(rawValue: rawKind),
+              let nodeId = payload?["nodeId"] as? String, !nodeId.isEmpty else { return nil }
+        self.kind = kind
+        self.nodeId = nodeId
+    }
+
+    var arguments: [String: Any] { ["kind": kind.rawValue, "nodeId": nodeId] }
 }
 
 private struct SidebarTrackingRequest: Equatable {
